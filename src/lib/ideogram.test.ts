@@ -76,7 +76,7 @@ it("uses JSON for masked edits and rejects additional images without H3 picture 
   expect(edit).toMatchObject({ x: 0, y: 0, width: 512, height: 512, feather: 0 });
   config.imageScene.nodes[0].description = '{"high_level_description":"Red vase","compositional_deconstruction":{"background":"","elements":[]}}';
   expect(compileImageEdits(config, { modelType }).edits[0].prompt).toBe(config.imageScene.nodes[0].description);
-  config.references = [{ id: "ref", kind: "image", name: "Ref", relativePath: "ref.png", intendedUse: [], createdAt: config.createdAt }];
+  config.references = [{ id: "ref", kind: "image", name: "Ref", description: "", relativePath: "ref.png", intendedUse: [], createdAt: config.createdAt }];
   config.imageScene.nodes[0].description = "Use @[ref:ref]";
   expect(() => compileImageEdits(config, { modelType })).toThrow("source image only");
 });
