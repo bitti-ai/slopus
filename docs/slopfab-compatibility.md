@@ -3,9 +3,22 @@
 ## Ideogram 4.6 (experimental, API 1.54.0)
 
 Windows and Linux runtimes use SlopFab commit
-`8d219df` with CUDA and Vulkan enabled and FFmpeg disabled. Linux retains
+`dfa5d3e9a20552abfde3bf05457e0cd73c1fc17d` with CUDA and Vulkan enabled and FFmpeg disabled. Linux retains
 Ubuntu 22.04 compatibility (glibc requirements at most 2.35). Worker protocol
 35 requires workers with the new model routing and validation.
+
+This runtime includes batched wide attention, reused text/reference conditioning
+and position tables, recycled temporary buffers, chunked feed-forward activations,
+GPU indicator broadcasting and token-aware residency estimates. These changes
+reduce repeated work and memory overhead without changing Slopus's prompt or
+sampling contracts. The C API remains 1.54.0 and worker protocol remains 35.
+
+The optimization update was verified without GPU use: both runtime builds pass
+the embedded-tokenizer test and selected C API version, defaults, image-mask,
+sampling and arithmetic-policy checks. Slopus's Ideogram request planning,
+validation and crop-preservation tests pass against the updated Windows DLL;
+the Linux library passes the glibc 2.35 ceiling check. Generation and performance
+benchmarks were not rerun because the GPU was reserved.
 
 The `ideogram4.6` family uses Flash attention, 12 Euler updates by default,
 Qwen3-VL-8B-Instruct floating-point text weights and the FLUX.2 image VAE.
@@ -35,7 +48,7 @@ statistics and reference conditioning include assumptions inherited from the
 public V4 implementation, rather than verified parity with the official 4.6
 pipeline.
 
-Validation includes caption and submission tests, native planning on both
+The initial integration at `8d219df` was validated with caption and submission tests, native planning on both
 backends, runtime C API/tokenizer suites, and a real-weight CUDA render at
 512 × 512 in 12 updates followed by a four-update masked edit with exact
 preservation outside the selection.
