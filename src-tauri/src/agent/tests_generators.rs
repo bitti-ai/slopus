@@ -81,6 +81,20 @@ fn malformed_headers_are_reported_without_loading_payloads() {
 }
 
 #[test]
+fn ideogram_generator_defaults_and_explicit_steps_survive_agent_updates() {
+    let add = command(json!({"op":"generator.add","id":"ideogram","settings":{
+        "name":"Ideogram local", "modelType":"ideogram4.6"
+    }}));
+    let context = prepare(&GeneratorContext::default(), &[add]).unwrap();
+    let template = &context.settings["templates"][0];
+    assert_eq!(template["defaultSteps"], 12);
+    assert_eq!(template["attention"], "flash2");
+    assert_eq!(template["editingModel"], true);
+    let update = command(json!({"op":"generator.set","id":"ideogram","settings":{"defaultSteps":16}}));
+    assert_eq!(prepare(&context, &[update]).unwrap().settings["templates"][0]["defaultSteps"], 16);
+}
+
+#[test]
 fn krea_generator_recipes_are_generation_only_and_keep_explicit_steps() {
     for (variant, default_steps) in [("turbo", 8), ("raw", 52)] {
         let add = command(json!({"op":"generator.add","id":"krea","settings":{

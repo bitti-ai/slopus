@@ -1,5 +1,45 @@
 # Slopfab compatibility
 
+## Ideogram 4.6 (experimental, API 1.54.0)
+
+Windows and Linux runtimes use SlopFab commit
+`8d219df` with CUDA and Vulkan enabled and FFmpeg disabled. Linux retains
+Ubuntu 22.04 compatibility (glibc requirements at most 2.35). Worker protocol
+35 requires workers with the new model routing and validation.
+
+The `ideogram4.6` family uses Flash attention, 12 Euler updates by default,
+Qwen3-VL-8B-Instruct floating-point text weights and the FLUX.2 image VAE.
+The tokenizer is embedded; H3's shared 32B encoder is not substituted.
+Vulkan uses portable arithmetic. Custom update counts remain available.
+
+Image scenes compile to the inherited Ideogram caption schema:
+`high_level_description`, optional `style_description`, and
+`compositional_deconstruction` with `background` and `elements`. The compiler
+preserves the photo/art field ordering, converts placement boxes to
+`[y_min,x_min,y_max,x_max]`, writes uppercase palettes and keeps literal Unicode
+lettering. Complete JSON captions in the root description are preserved;
+reference chips inside string values are resolved before JSON serialization.
+Separate composition/style controls must be cleared when pasting a complete
+caption. No external prompt-expansion service is called.
+
+Generation supports up to nine ordered image references (the current C API
+limit). Single-source rectangular and lasso edits cannot take additional image
+references. Small edit crops are padded to the minimum 256-pixel canvas while
+preserving selection coordinates and merging only selected pixels. Output sides
+must be multiples of 16 in 256–8192, with at most 4096 × 4096 pixels and a 6:1
+aspect ratio. CFG, negative prompts, LoRAs, H3 effects, previews, latent features
+and outpainting are unavailable for this family.
+
+SlopFab labels this a compatibility implementation: the 4.6 schedule, latent
+statistics and reference conditioning include assumptions inherited from the
+public V4 implementation, rather than verified parity with the official 4.6
+pipeline.
+
+Validation includes caption and submission tests, native planning on both
+backends, runtime C API/tokenizer suites, and a real-weight CUDA render at
+512 × 512 in 12 updates followed by a four-update masked edit with exact
+preservation outside the selection.
+
 ## H3 updates after 0.2.0 (API 1.54.0)
 
 Windows and Linux runtimes use SlopFab commit

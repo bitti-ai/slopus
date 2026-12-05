@@ -6,6 +6,126 @@ use crate::settings::{ProviderOption, ProviderSetting};
 use std::collections::BTreeMap;
 
 #[test]
+#[ignore = "requires Ideogram weights and a GPU; set SLOPUS_IDEOGRAM_WEIGHTS and SLOPUS_IDEOGRAM_OUTPUT"]
+fn ideogram_real_weights_generate_and_preserve_masked_pixels() {
+    let weights = std::path::PathBuf::from(std::env::var("SLOPUS_IDEOGRAM_WEIGHTS").unwrap());
+    let output = std::path::PathBuf::from(std::env::var("SLOPUS_IDEOGRAM_OUTPUT").unwrap());
+    std::fs::create_dir_all(&output).unwrap();
+    let mut configuration = Configuration::from_settings(&BTreeMap::new());
+    configuration.model_type = "ideogram4.6".into();
+    configuration.attention = "flash2";
+    configuration.models[0].2 = Some(weights.join("transformer/ideogram_4.6_bf16.safetensors"));
+    configuration.models[1].2 = Some(weights.join("qwen3-vl-8b-instruct.safetensors"));
+    configuration.models[3].2 = Some(weights.join("vae/flux2-vae.safetensors"));
+    let platform = if std::env::var("SLOPUS_IDEOGRAM_BACKEND").as_deref() == Ok("vulkan") { ComputePlatform::Vulkan } else { ComputePlatform::Cuda13 };
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
+    let api = ffi::Api::load(&path).unwrap();
+    let mut request = GenerationRequest { still_image: true, frames: 1, steps: 12, seed: 42, canvas_width: 512, canvas_height: 512,
+        prompt: r#"{"high_level_description":"A blue ceramic vase on a wooden table.","style_description":{"aesthetics":"minimal","lighting":"soft daylight","photo":"product photography","medium":"photograph"},"compositional_deconstruction":{"background":"A plain cream wall.","elements":[{"type":"obj","bbox":[150,300,850,700],"desc":"A blue ceramic vase with a rounded body and narrow neck."}]}}"#.into(), ..Default::default() };
+    let mut original = Vec::new();
+    for edit in [false, true] {
+        if edit {
+            request.steps = 4;
+            request.image_edit = Some(serde_json::from_value(serde_json::json!({"sourceRelativePath":"source.png","edits":[{
+                "prompt":r#"{"high_level_description":"Change the vase to red.","compositional_deconstruction":{"background":"Preserve the table and wall.","elements":[]}}"#,
+                "x":128,"y":128,"width":256,"height":256,"feather":0
+            }]})).unwrap());
+            request.image_edit_pixels = Some(original.chunks_exact(4).flat_map(|pixel| pixel[..3].iter().copied()).collect::<Vec<_>>().into());
+        }
+        let handle = RequestHandle::new(&api).unwrap();
+        configure_request(&api, &handle, &request, &configuration, platform, RequestPurpose::Generate, &ReferenceVideos::default()).unwrap();
+        let mut generation = handle.start(Some(Box::new(|progress| eprintln!("Ideogram stage {} step {}/{}", progress.stage, progress.step, progress.total_steps)))).unwrap();
+        assert!(generation.wait(-1).unwrap());
+        let finished = generation.finish().unwrap();
+        let metadata = finished.output().unwrap();
+        assert_eq!((metadata.width, metadata.height, metadata.frames, metadata.steps_computed), (512, 512, 1, request.steps));
+        assert!(metadata.audio.is_empty());
+        let pixels = finished.frame_rgba8(0, 512, 512).unwrap();
+        assert!(pixels.chunks_exact(4).any(|pixel| pixel[..3] != pixels[..3]));
+        if edit {
+            for y in 0..512 { for x in 0..512 {
+                if !(128..384).contains(&x) || !(128..384).contains(&y) {
+                    let at = (y * 512 + x) * 4;
+                    assert_eq!(&pixels[at..at + 4], &original[at..at + 4]);
+                }
+            }}
+        }
+        image::save_buffer(output.join(if edit { "masked-edit.png" } else { "generated.png" }), &pixels, 512, 512, image::ColorType::Rgba8).unwrap();
+        original = pixels;
+    }
+}
+
+#[test]
+fn ideogram_routes_json_references_and_masks_on_both_backends() {
+    let mut configuration = Configuration::from_settings(&BTreeMap::new());
+    configuration.model_type = "ideogram4.6".into();
+    configuration.attention = "flash2";
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
+    let api = ffi::Api::load(&path).unwrap();
+    let prompt = r#"{"high_level_description":"A blue vase","compositional_deconstruction":{"background":"A table","elements":[]}}"#;
+    let base = GenerationRequest { still_image: true, frames: 1, steps: 12, prompt: prompt.into(),
+        canvas_width: 512, canvas_height: 512, ..Default::default() };
+    for platform in [ComputePlatform::Cuda13, ComputePlatform::Vulkan] {
+        for purpose in [RequestPurpose::Plan, RequestPurpose::Generate] {
+            for mode in ["text", "references", "mask"] {
+                let mut request = base.clone();
+                if mode == "references" { request.reference_paths = vec!["reference.png".into(); 9]; }
+                if mode == "mask" {
+                    request.image_edit = Some(serde_json::from_value(serde_json::json!({"sourceRelativePath":"source.png","edits":[{
+                        "prompt":prompt,"x":64,"y":64,"width":256,"height":256,"feather":0,"strength":0.5
+                    }]})).unwrap());
+                    request.image_edit_pixels = Some(vec![128; 512 * 512 * 3].into());
+                }
+                validate_generation_controls(&request).unwrap();
+                let handle = RequestHandle::new(&api).unwrap();
+                assert!(configure_request(&api, &handle, &request, &configuration, platform, purpose, &ReferenceVideos::default()).unwrap().is_none());
+                let plan = api.resolve(&handle).unwrap();
+                assert_eq!((plan.canvas_width, plan.canvas_height, plan.aligned_frames, plan.num_model_evaluations), (512, 512, 1, if mode == "mask" { 6 } else { 12 }));
+                let description = api.describe(&handle).unwrap();
+                assert!(description.contains("Ideogram 4.6"), "{description}");
+            }
+        }
+    }
+    for (width, height) in [(240, 512), (513, 512), (4112, 4096), (8192, 512)] {
+        let handle = RequestHandle::new(&api).unwrap();
+        let request = GenerationRequest { canvas_width: width, canvas_height: height, ..base.clone() };
+        let configured = configure_request(&api, &handle, &request, &configuration, ComputePlatform::Cuda13, RequestPurpose::Plan, &ReferenceVideos::default());
+        assert!(configured.is_err() || api.resolve(&handle).is_err());
+    }
+}
+
+#[test]
+fn ideogram_rejects_unsupported_controls_and_reference_edits() {
+    let mut configuration = Configuration::from_settings(&BTreeMap::new());
+    configuration.model_type = "ideogram4.6".into();
+    configuration.attention = "flash2";
+    let base = GenerationRequest { still_image: true, frames: 1, steps: 12, prompt: "A vase".into(),
+        canvas_width: 512, canvas_height: 512, ..Default::default() };
+    configuration.validate_inputs(&base).unwrap();
+    for request in [
+        GenerationRequest { still_image: false, ..base.clone() },
+        GenerationRequest { guidance_scale: Some(3.0), ..base.clone() },
+        GenerationRequest { negative_prompt: Some("blurry".into()), ..base.clone() },
+        GenerationRequest { video_sigma_shift: Some(3.0), ..base.clone() },
+        GenerationRequest { latent_upscale: true, ..base.clone() },
+        GenerationRequest { reference_video_ids: vec!["video".into()], ..base.clone() },
+    ] { assert!(configuration.validate_inputs(&request).is_err()); }
+    for (key, value) in [("attention", "sage2"), ("sampler", "er_sde"), ("scheduler", "beta"), ("previewVae", "preview.safetensors")] {
+        let settings = serde_json::from_value(serde_json::json!({"slopfab":{"enabled":true,"model":null,"options":{
+            "modelType":"ideogram4.6","attention":"flash2",key:value
+        }}})).unwrap();
+        assert!(Configuration::from_settings(&settings).validate_inputs(&base).is_err());
+    }
+    for references in [false, true] {
+        let edit = serde_json::from_value(serde_json::json!({"sourceRelativePath":"source.png","edits":[{
+            "prompt":"Red vase","x":0,"y":0,"width":256,"height":256,"invertMask":!references,
+            "referencePaths": if references { vec!["ref.png"] } else { vec![] }
+        }]})).unwrap();
+        assert!(configuration.validate_inputs(&GenerationRequest { image_edit: Some(edit), ..base.clone() }).is_err());
+    }
+}
+
+#[test]
 fn new_h3_step_counts_and_image_anchors_reach_both_backends() {
     let directory = tempfile::tempdir().unwrap();
     let image = directory.path().join("anchor.ppm");

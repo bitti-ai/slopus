@@ -154,7 +154,7 @@ fn run_edit_sequence(
         if let Some(refmods) = &step.refmods { request.refmods = refmods.clone(); }
         request.image_edit.as_mut().unwrap().edits = vec![step.clone()];
         request.image_edit_pixels = pixels.take();
-        let region = canvas.as_ref().map(|source| super::image_regions::RegionEdit::prepare(&request, source)).transpose()?;
+        let region = canvas.as_ref().map(|source| super::image_regions::RegionEdit::prepare_for_model(&request, source, &item.configuration.model_type)).transpose()?;
         if let Some(region) = &region { request = region.request.clone(); }
         let cropped = region.is_some();
         let sink = item.events.clone();

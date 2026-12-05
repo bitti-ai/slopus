@@ -303,6 +303,17 @@ impl Configuration {
                 return Err("Krea 2 requires Flash attention and text-to-image generation without audio or H3 conditioning.".into());
             }
         }
+        if self.model_type == "ideogram4.6" {
+            if self.animate || request.latent_upscale || request.latent_bridge.is_some()
+                || request.continuation_path.is_some() || request.continuation_relative_path.is_some()
+                || request.save_latents_path.is_some() || request.keystone_path.is_some()
+                || request.video_transition.is_some() || request.single_shot.is_some()
+                || !request.reference_video_ids.is_empty() || !request.reference_audio_ids.is_empty()
+                || self.preview_vae.is_some() || self.latent_upscaler.is_some()
+                || self.prompt_embedding.is_some() || self.attention != "flash2" {
+                return Err("Ideogram 4.6 requires Flash attention without video, audio, previews or H3 latent features.".into());
+            }
+        }
         if self.model_type == "h3_image" {
             if self.generation_steps(request.steps)? != 6 {
                 return Err("MiniMax H3 Image requires its fixed six-step sampling schedule.".into());

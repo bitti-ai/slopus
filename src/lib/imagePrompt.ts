@@ -3,6 +3,7 @@ import { imageSettings } from "./imageSettings";
 import { createImageScene, imageScenePromptParts, imageScenePromptText } from "./imageScene";
 import { actionReferenceIds, activeReferenceRefmods, isVideoReference, referenceDefinition, referenceImages, splitActionText, type ProjectConfig } from "./project";
 import { SHOT_TAG_GROUPS } from "./shot-tags";
+import { ideogramPrompt } from "./ideogramPrompt";
 
 /** Shared by generation and Debug Prompt. H3's base three-field / reference
  * six-section contracts still apply to a single silent image. */
@@ -19,6 +20,25 @@ export function compileImagePrompt(config: ProjectConfig, options: { modelType?:
   if (!model.imageEditing && scene.rootType === "image") throw new Error(`${model.label} does not support image editing.`);
   if (!model.imageReferences && references.some((reference) => referenceImages(reference).length || activeReferenceRefmods(reference).length)) {
     throw new Error(`${model.label} does not support reference images or refmods. Choose a reference generator.`);
+  }
+  if (options.modelType === "ideogram4.6") {
+    if (references.some((reference) => activeReferenceRefmods(reference).length)) throw new Error("Ideogram 4.6 does not support refmods.");
+    const pictures = references.flatMap(referenceImages);
+    if (scene.rootType === "image" && pictures.length) throw new Error("Ideogram edits use the source image only. Remove additional image references from this edit prompt.");
+    if (pictures.length > model.maxImageReferences) throw new Error(`Ideogram supports at most ${model.maxImageReferences} image references within its reference token budget.`);
+    let picture = 0;
+    const descriptions = new Map(references.map((reference) => {
+      const labels = referenceImages(reference).map(() => `image ${++picture}`);
+      return [reference.id, `${reference.name}${labels.length ? ` (${labels.join(", ")})` : ""}${referenceDefinition(reference) ? `: ${referenceDefinition(reference)}` : ""}`];
+    }));
+    const resolve = (text: string) => splitActionText(text).map((part) => {
+      if (part.kind === "text") return part.value;
+      const description = descriptions.get(part.value);
+      if (!description) throw new Error("Cite image references in the description or background before using them in style fields.");
+      return description;
+    }).join("");
+    const look = SHOT_TAG_GROUPS.find((group) => group.id === "visualStyle")?.options.find((option) => option.id === imageSettings(config).defaultLook)?.label;
+    return { prompt: ideogramPrompt(scene, resolve, look), references };
   }
   if (options.modelType === "h3_image") {
     if (references.some((reference) => activeReferenceRefmods(reference).length)) throw new Error("MiniMax H3 Image does not support refmods.");

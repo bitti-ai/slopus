@@ -80,6 +80,7 @@ export const H3_IMAGE_MODEL_TYPE = "h3_image";
 export const MOSS_MODEL_TYPE = "moss";
 export const FIBO_MODEL_TYPE = "fibo2";
 export const KREA_MODEL_TYPE = "krea2";
+export const IDEOGRAM_MODEL_TYPE = "ideogram4.6";
 export const templateSupportsMusic = (template: Pick<GeneratorTemplate, "modelType">): boolean => generatorModel(template.modelType).musicGeneration;
 export const templateSupportsVideo = (template: Pick<GeneratorTemplate, "modelType">): boolean => generatorModel(template.modelType).videoGeneration;
 export const templateSupportsImages = (template: Pick<GeneratorTemplate, "modelType" | "mode">): boolean => generatorModel(template.modelType).imageGeneration && !["animate", "remake-swap", "remake-edit", "pi-h3"].includes(template.mode ?? "prompt");
@@ -164,7 +165,7 @@ export function generatorPathFields(template: Pick<GeneratorTemplate, "mode"> & 
   if (template.modelType === "yue2" || template.modelType === "minimax_music3") return ENGINE_PATH_FIELDS.filter(({ id }) =>
     id === "transformer" || template.modelType === "minimax_music3" && (id === "textEncoder" || id === "audioVae")).map((field) =>
     field.id === "transformer" ? { ...field, hint: "The main model that generates music from your style and lyrics." } : field);
-  if ([MOSS_MODEL_TYPE, FIBO_MODEL_TYPE, KREA_MODEL_TYPE, H3_IMAGE_MODEL_TYPE].includes(template.modelType ?? "")) return ENGINE_PATH_FIELDS.filter(({ id }) => id !== "audioVae").map((field) => {
+  if ([MOSS_MODEL_TYPE, FIBO_MODEL_TYPE, KREA_MODEL_TYPE, H3_IMAGE_MODEL_TYPE, IDEOGRAM_MODEL_TYPE].includes(template.modelType ?? "")) return ENGINE_PATH_FIELDS.filter(({ id }) => id !== "audioVae").map((field) => {
     if (field.id === "transformer") return { ...field, hint: "The main model that turns your description into an image." };
     if (field.id === "videoVae") return { ...field, label: "Image VAE weights", hint: "Decodes the model's internal picture into an image." };
     if (field.id === "tokenizer" && template.modelType === MOSS_MODEL_TYPE) return { ...field, required: true, directory: false, extensions: ["json"], hint: "The Qwen3.5 tokenizer JSON used by MOSS." };
@@ -294,8 +295,8 @@ export function createGeneratorTemplate(name = "New template", modelType = MINIM
     name,
     modelType,
     editingModel: generatorModel(modelType).imageEditing,
-    defaultSteps: modelType === H3_IMAGE_MODEL_TYPE ? 6 : modelType === KREA_MODEL_TYPE ? 8 : modelType === "yue2" ? YUE2_DEFAULT_STEPS : modelType === "minimax_music3" ? 30 : modelType === MOSS_MODEL_TYPE ? 50 : modelType === FIBO_MODEL_TYPE ? 4 : DEFAULT_GENERATION_STEPS,
-    attention: modelType === H3_IMAGE_MODEL_TYPE || modelType === KREA_MODEL_TYPE || generatorModel(modelType).cudaOnly || generatorModel(modelType).musicGeneration ? "flash2" : "sage2",
+    defaultSteps: modelType === IDEOGRAM_MODEL_TYPE ? 12 : modelType === H3_IMAGE_MODEL_TYPE ? 6 : modelType === KREA_MODEL_TYPE ? 8 : modelType === "yue2" ? YUE2_DEFAULT_STEPS : modelType === "minimax_music3" ? 30 : modelType === MOSS_MODEL_TYPE ? 50 : modelType === FIBO_MODEL_TYPE ? 4 : DEFAULT_GENERATION_STEPS,
+    attention: modelType === IDEOGRAM_MODEL_TYPE || modelType === H3_IMAGE_MODEL_TYPE || modelType === KREA_MODEL_TYPE || generatorModel(modelType).cudaOnly || generatorModel(modelType).musicGeneration ? "flash2" : "sage2",
     paths: copyPaths(EMPTY_ENGINE_SETTINGS),
   };
 }
@@ -528,8 +529,8 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
       && candidate.defaultSteps >= 2
       && candidate.defaultSteps <= MAX_GENERATION_STEPS
       ? candidate.defaultSteps
-      : modelType === KREA_MODEL_TYPE ? candidate.kreaVariant === "raw" ? 52 : 8 : modelType === "yue2" ? YUE2_DEFAULT_STEPS : modelType === "minimax_music3" ? 30 : modelType === FIBO_MODEL_TYPE ? 4 : DEFAULT_GENERATION_STEPS;
-    const attention = modelType === H3_IMAGE_MODEL_TYPE ? "flash2" : candidate.attention === "exact" || candidate.attention === "flash2" || candidate.attention === "sol" ? candidate.attention : "sage2";
+      : modelType === IDEOGRAM_MODEL_TYPE ? 12 : modelType === KREA_MODEL_TYPE ? candidate.kreaVariant === "raw" ? 52 : 8 : modelType === "yue2" ? YUE2_DEFAULT_STEPS : modelType === "minimax_music3" ? 30 : modelType === FIBO_MODEL_TYPE ? 4 : DEFAULT_GENERATION_STEPS;
+    const attention = modelType === H3_IMAGE_MODEL_TYPE || modelType === IDEOGRAM_MODEL_TYPE ? "flash2" : candidate.attention === "exact" || candidate.attention === "flash2" || candidate.attention === "sol" ? candidate.attention : "sage2";
     const paths = pathsFrom(candidate.paths);
     const sources: GeneratorTemplate["sources"] = {};
     for (const field of ENGINE_PATH_FIELDS) {
@@ -1014,7 +1015,7 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
   const previewVae = otherWeightPaths()[TAEH3_URL];
   if (loadGenerationPreviewsEnabled() && (shifts.modelType ?? "minimax-h3") === "minimax-h3" && previewVae) options.previewVae = previewVae;
   const latentUpscaler = latentUpscalerPath();
-  if (latentUpscaler && !generatorModel(shifts.modelType).musicGeneration) options.latentUpscaler = latentUpscaler;
+  if (latentUpscaler && !generatorModel(shifts.modelType).musicGeneration && shifts.modelType !== IDEOGRAM_MODEL_TYPE) options.latentUpscaler = latentUpscaler;
   if (remote && sources) {
     options.workerWeightSources = JSON.stringify(Object.fromEntries(Object.entries(sources)
       .filter(([role, entries]) => entries?.length && pathFields.some(({ id }) => id === role))
@@ -1056,7 +1057,7 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
     }
     const value = remote ? workerWeight(settings[field.id].trim(), sources?.[field.id]) : settings[field.id].trim();
     if (value && (remote || !isDownloadUrl(value))) options[field.id] = value;
-    else if (isDownloadUrl(value) || [FIBO_MODEL_TYPE, KREA_MODEL_TYPE, H3_IMAGE_MODEL_TYPE].includes(shifts.modelType ?? "") && field.id === "tokenizer"
+    else if (isDownloadUrl(value) || [FIBO_MODEL_TYPE, KREA_MODEL_TYPE, H3_IMAGE_MODEL_TYPE, IDEOGRAM_MODEL_TYPE].includes(shifts.modelType ?? "") && field.id === "tokenizer"
       || isSharedH3Field(shifts.modelType, field.id)) delete options[field.id];
   }
   return { enabled: base?.enabled ?? true, model: base?.model ?? null, options };

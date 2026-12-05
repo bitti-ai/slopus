@@ -265,11 +265,11 @@ pub(crate) fn prepare(
             return Err("A new generator needs a name.".into());
         }
         if let Some(model) = &patch.model_type {
-            if !["minimax-h3", "moss", "fibo2", "krea2"].contains(&model.as_str()) {
+            if !["minimax-h3", "moss", "fibo2", "krea2", "ideogram4.6"].contains(&model.as_str()) {
                 return Err("Unsupported generator model family.".into());
             }
             if model != "minimax-h3" && (add || template["modelType"] != model.as_str()) {
-                template["defaultSteps"] = json!(if model == "fibo2" { 4 } else if model == "krea2" { 8 } else { 50 });
+                template["defaultSteps"] = json!(if model == "ideogram4.6" { 12 } else if model == "fibo2" { 4 } else if model == "krea2" { 8 } else { 50 });
                 template["attention"] = json!("flash2");
                 template["mode"] = json!("prompt");
                 template["motionCache"] = json!(false);

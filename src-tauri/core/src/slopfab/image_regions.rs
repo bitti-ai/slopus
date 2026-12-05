@@ -13,9 +13,9 @@ pub(super) fn load_source(request: &GenerationRequest) -> Result<RgbaImage, Stri
     image::open(path).map(|image| image.into_rgba8()).map_err(|e| format!("Could not read edit source: {e}"))
 }
 
-pub(super) fn prepare_first(request: &GenerationRequest) -> Result<Option<RegionEdit>, String> {
+pub(super) fn prepare_first(request: &GenerationRequest, model_type: &str) -> Result<Option<RegionEdit>, String> {
     if request.image_edit.as_ref().and_then(|edit| edit.region_size.as_ref()).is_none() { return Ok(None); }
-    RegionEdit::prepare(request, &load_source(request)?).map(Some)
+    RegionEdit::prepare_for_model(request, &load_source(request)?, model_type).map(Some)
 }
 
 pub(super) struct RegionEdit {
@@ -32,7 +32,12 @@ pub(super) struct RegionEdit {
 }
 
 impl RegionEdit {
-    pub fn prepare(request: &GenerationRequest, source: &RgbaImage) -> Result<Self, String> {
+    #[cfg(test)]
+    fn prepare(request: &GenerationRequest, source: &RgbaImage) -> Result<Self, String> {
+        Self::prepare_for_model(request, source, "minimax-h3")
+    }
+
+    pub fn prepare_for_model(request: &GenerationRequest, source: &RgbaImage, model_type: &str) -> Result<Self, String> {
         super::planning::validate_generation_controls(request)?;
         let edit = request.image_edit.as_ref().ok_or("Missing image edits.")?;
         let size = edit.region_size.as_ref().ok_or("Missing image edit target dimensions.")?;
@@ -40,8 +45,16 @@ impl RegionEdit {
         let whole = step.mask_polygon.is_none() && step.mask_contours.is_none()
             && step.x == 0 && step.y == 0 && step.width == request.canvas_width && step.height == request.canvas_height;
         let align = |value: i32| ((value + 31) / 32 * 32) as u32;
-        let cw = if whole { size.width as u32 } else { align(step.width) };
-        let ch = if whole { size.height as u32 } else { align(step.height) };
+        let mut cw = if whole { size.width as u32 } else { align(step.width) };
+        let mut ch = if whole { size.height as u32 } else { align(step.height) };
+        if model_type == "ideogram4.6" {
+            // Preserve a small selection at 1:1 while padding enough context for
+            // Ideogram's minimum canvas and 6:1 aspect ratio.
+            cw = cw.max(256);
+            ch = ch.max(256);
+            cw = cw.max(align(ch.div_ceil(6) as i32));
+            ch = ch.max(align(cw.div_ceil(6) as i32));
+        }
         let width = if whole { source.width() } else { cw.min(source.width()) };
         let height = if whole { source.height() } else { ch.min(source.height()) };
         let x = (step.x - (width as i32 - step.width) / 2).clamp(0, (source.width() - width) as i32) as u32;
@@ -167,6 +180,19 @@ mod tests {
     }
 
     #[test]
+    fn ideogram_pads_small_edits_and_preserves_unselected_pixels() {
+        let mut source = source();
+        let original = source.clone();
+        let region = RegionEdit::prepare_for_model(&request(), &source, "ideogram4.6").unwrap();
+        assert_eq!((region.request.canvas_width, region.request.canvas_height), (256, 256));
+        region.merge(&mut source, &generated(&region)).unwrap();
+        for (x, y, pixel) in source.enumerate_pixels() {
+            if (80..112).contains(&x) && (50..82).contains(&y) { assert_eq!(pixel.0, [250, 240, 230, 255]); }
+            else { assert_eq!(pixel, original.get_pixel(x, y)); }
+        }
+    }
+
+    #[test]
     fn bounds_inference_and_merges_only_original_rectangle_including_alpha() {
         let mut source = source();
         let original = source.clone();
@@ -283,7 +309,7 @@ mod tests {
         request.image_edit_path = Some(path);
         request.reference_paths = vec![request.image_edit_path.as_ref().unwrap().to_string_lossy().into_owned()];
         request.image_edit.as_mut().unwrap().edits[0].reference_paths = Some(request.reference_paths.clone());
-        let region = prepare_first(&request).unwrap().unwrap();
+        let region = prepare_first(&request, "minimax-h3").unwrap().unwrap();
         let reference = std::path::PathBuf::from(&region.request.reference_paths[0]);
         assert_ne!(reference, request.image_edit_path.as_ref().unwrap().as_path());
         #[cfg(windows)]

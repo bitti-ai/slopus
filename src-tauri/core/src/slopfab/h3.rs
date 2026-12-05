@@ -36,7 +36,7 @@ pub(super) fn configure_request(
         }
         api.set_model_family(handle, &configuration.model_type)?;
     }
-    if matches!(configuration.model_type.as_str(), "krea2" | "h3_image") {
+    if matches!(configuration.model_type.as_str(), "krea2" | "h3_image" | "ideogram4.6") {
         api.set_model_family(handle, &configuration.model_type)?;
         if platform == ComputePlatform::Vulkan { api.set_vulkan_portable(handle)?; }
     }
@@ -79,7 +79,7 @@ pub(super) fn configure_request(
     // Ending-anchor APIs count new lead-in/gap frames, while Slopus scene
     // duration includes the short ending. Planning uses equivalent full geometry.
     api.set_frames(handle, if request.single_shot.as_ref().is_some_and(|single| single.ending_path.is_some()) { frames - 22 } else { frames })?;
-    if request.still_image && !matches!(configuration.model_type.as_str(), "moss" | "fibo2" | "krea2" | "h3_image") {
+    if request.still_image && !matches!(configuration.model_type.as_str(), "moss" | "fibo2" | "krea2" | "h3_image" | "ideogram4.6") {
         api.set_still_image(handle)?;
     }
     let video_steps = configuration.generation_steps(request.steps)?;

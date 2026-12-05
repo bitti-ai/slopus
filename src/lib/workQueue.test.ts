@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { installH3TestDependencies } from "./h3TestUtils";
-import { newH3Templates, kreaImageTemplates, mossImageTemplate, fiboImageTemplate, fiboBaseTemplate } from "./settings";
+import { createGeneratorTemplate, newH3Templates, kreaImageTemplates, mossImageTemplate, fiboImageTemplate, fiboBaseTemplate } from "./settings";
 import { waitFor } from "@testing-library/react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -1237,6 +1237,30 @@ describe("image generation work", () => {
     expect(config.providerSettings.slopfab.options).toMatchObject({ modelType: "fibo2", attention: "flash2" });
     expect(config.providerSettings.slopfab.options).not.toHaveProperty("audioVae");
     expect(config.providerSettings.slopfab.options).not.toHaveProperty("tokenizer");
+    await queue.cancel(queue.getSnapshot()[0].id);
+  });
+
+  it.each([false, true])("submits Ideogram JSON and image-only weights (editing: %s)", async (editing) => {
+    const { queue } = setup();
+    const template = createGeneratorTemplate("Ideogram local", "ideogram4.6");
+    template.paths = { transformer: "ideogram", textEncoder: "qwen8b", videoVae: "flux2", audioVae: "", tokenizer: "" };
+    const session = queue.project(imageProject());
+    session.update(current => {
+      const scene = editing ? createImageEditScene({ name: "Source", relativePath: "media/source.png", width: 512, height: 512 }) : current.imageScene!;
+      scene.nodes[0].description = "A red vase";
+      scene.steps = 12;
+      return { ...current, imageScene: scene };
+    });
+    queue.enqueueImage(session, template);
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+    const [request, config] = vi.mocked(enqueueSlopfabGeneration).mock.calls[0];
+    expect(request).toMatchObject({ stillImage: true, frames: 1, steps: 12, referencePaths: [] });
+    expect(JSON.parse(request.prompt).high_level_description).toBe("A red vase");
+    if (editing) expect(request.imageEdit?.edits[0].prompt).toBe(request.prompt);
+    expect(request.guidanceScale).toBeUndefined();
+    expect(request.negativePrompt).toBeUndefined();
+    expect(config.providerSettings.slopfab.options).toMatchObject({ modelType: "ideogram4.6", attention: "flash2", textEncoder: "qwen8b" });
+    expect(config.providerSettings.slopfab.options).not.toHaveProperty("audioVae");
     await queue.cancel(queue.getSnapshot()[0].id);
   });
 

@@ -34,7 +34,7 @@ pub fn resolve_plan(
     }
     let platform = configuration.platform(detect_platform(&api));
     let handle = RequestHandle::new(&api)?;
-    let region = super::image_regions::prepare_first(request)?;
+    let region = super::image_regions::prepare_first(request, &configuration.model_type)?;
     let _blank_reference = configure_request(
         &api,
         &handle,

@@ -17,6 +17,11 @@ export function imageGenerationDimensions(resolution: Resolution, aspectRatio: A
 }
 
 export function imageGenerationSizeError(size: { width: number; height: number }, modelType?: string) {
+  if (modelType === "ideogram4.6" && (size.width < 256 || size.height < 256 || size.width > 8192 || size.height > 8192
+    || size.width % 16 !== 0 || size.height % 16 !== 0 || size.width * size.height > 4096 * 4096
+    || Math.max(size.width, size.height) > Math.min(size.width, size.height) * 6)) {
+    return "Ideogram 4.6 needs sides of 256–8192 pixels in multiples of 16, at most 16 MP and an aspect ratio no wider than 6:1. Choose a smaller or less elongated resolution.";
+  }
   return modelType === "h3_image" && size.width * size.height > H3_IMAGE_MAX_PIXELS
     ? "MiniMax H3 Image supports up to 20 MP. Choose a smaller resolution."
     : null;

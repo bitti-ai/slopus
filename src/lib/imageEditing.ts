@@ -68,9 +68,17 @@ export function compileImageEdits(config: ProjectConfig, options: { modelType?: 
     const limit = node.kind === "root" ? undefined : imageEditRegionSize(scene);
     const right = Math.min(size.width, x + (limit?.width ?? size.width), Math.ceil((node.box.x + node.box.width) * size.width / 1000));
     const bottom = Math.min(size.height, y + (limit?.height ?? size.height), Math.ceil((node.box.y + node.box.height) * size.height / 1000));
-    const description = [options.modelType === FIBO_MODEL_TYPE ? "" : "The edited keyframe corresponds to <Picture 1> with the following change. Preserve the composition and any previously completed edits.", node.description,
+    const description = [options.modelType === FIBO_MODEL_TYPE || options.modelType === "ideogram4.6" ? "" : "The edited keyframe corresponds to <Picture 1> with the following change. Preserve the composition and any previously completed edits.", node.description,
       node.text ? `Render the exact text "${node.text}".` : ""].filter(Boolean).join(" ");
     const editScene = { ...createImageScene(description), rootType: "image" as const, sourceImage: source, referenceIds: [] };
+    if (options.modelType === "ideogram4.6" && !node.description.trim().startsWith("{")) {
+      editScene.nodes[0].description = node.description;
+      editScene.nodes[0].colors = root.colors;
+      editScene.style = scene.style;
+      if (node.kind === "text" || node.colors.length && node.kind !== "root") {
+        editScene.nodes.push({ ...node, id: "edit-element", parentId: editScene.nodes[0].id, box: null });
+      }
+    }
     const compiled = compileImagePrompt({ ...config, imageSettings: { ...imageSettings(config), defaultLook: null }, imageScene: editScene }, options);
     // A full-canvas edit has no surrounding source to blend into at its edges.
     const wholeImage = x === 0 && y === 0 && right === size.width && bottom === size.height;
