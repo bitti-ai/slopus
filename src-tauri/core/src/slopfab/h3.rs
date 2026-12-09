@@ -116,6 +116,7 @@ pub(super) fn configure_request(
         }
     }
     api.set_seed(handle, generation_seed(request.seed)?)?;
+    if let Some(enabled) = request.image_snapback { api.set_image_snapback(handle, enabled)?; }
     if let Some(edit) = &request.image_edit {
         let step = edit.edits.first().ok_or("Add an image edit before generating.")?;
         api.set_prompt(handle, &step.prompt)?;

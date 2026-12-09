@@ -185,11 +185,12 @@ it("rejects an extension that disappears when mapped to a lower resolution", () 
   expect(() => extendLayout(config, { width: 1024, height: 1024 }, { x: -1, y: 0, width: 1024, height: 1024 })).toThrow("Expand the box further");
 });
 
-it("extends Fibo with a border mask and refines crops without H3 conditioning", () => {
+it.each(["fibo2", "ideogram4.6"])("extends %s with a border mask and refines crops without H3 conditioning", (modelType) => {
   const config = createProjectConfig({ name: "Zoom", prompt: "", aspectRatio: "1:1", resolution: "416p", targetDurationSeconds: 15 });
   const source = { id: "source", name: "Source", kind: "image" as const, mimeType: "image/png", width: 128, height: 96, createdAt: config.createdAt };
   for (const bounds of [{ x: -32, y: -32, width: 192, height: 160 }, { x: 0, y: 0, width: 192, height: 96 }, { x: 32, y: 0, width: 64, height: 64 }]) {
-    const result = compileExtendImage(config, source, "cache/canvas.png", { bounds, prompt: "A forest", steps: 4, seed: 1 }, "fibo2");
+    const result = compileExtendImage(config, source, "cache/canvas.png", { bounds, prompt: "A forest", steps: 4, seed: 1 }, modelType);
+    if (modelType === "ideogram4.6") expect(JSON.parse(result.prompt).high_level_description).toContain("A forest");
     const edit = result.edits[0];
     expect(result.references).toEqual([]);
     expect(result.prompt).toContain("A forest");
@@ -208,5 +209,12 @@ it("extends Fibo with a border mask and refines crops without H3 conditioning", 
         [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }],
       ]);
     }
+  }
+});
+
+it("rejects Ideogram Zoom canvases below its minimum side or beyond its aspect limit", () => {
+  const config = createProjectConfig({ name: "Zoom", prompt: "", aspectRatio: "1:1", resolution: "416p", targetDurationSeconds: 15 });
+  for (const bounds of [{ x: 0, y: 0, width: 1024, height: 128 }, { x: 0, y: 0, width: 512, height: 128 }]) {
+    expect(() => extendLayout(config, { width: 1024, height: 512 }, bounds, "ideogram4.6")).toThrow("Ideogram");
   }
 });

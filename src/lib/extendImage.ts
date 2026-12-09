@@ -52,6 +52,8 @@ export function extendOutputDimensions(config: ProjectConfig, bounds: ExtendBoun
   const width = Math.floor(bounds.width * scale / EXTEND_GRID) * EXTEND_GRID;
   const height = Math.floor(bounds.height * scale / EXTEND_GRID) * EXTEND_GRID;
   if (width < EXTEND_GRID || height < EXTEND_GRID) throw new Error("The Zoom box is too narrow for a 32-pixel generation grid at this resolution.");
+  const outputError = imageGenerationSizeError({ width, height }, modelType);
+  if (outputError) throw new Error(outputError);
   return { width, height };
 }
 
@@ -123,24 +125,27 @@ export function compileExtendImage(config: ProjectConfig, source: ProjectAsset, 
   const { preserved, output } = layout;
   const regenerate = layout.mode === "regenerate";
   const fibo = modelType === FIBO_MODEL_TYPE;
+  const borderMask = fibo || modelType === "ideogram4.6";
   const h3Image = modelType === "h3_image";
-  const context = regenerate || fibo ? preserved : extendContext(preserved);
+  const context = regenerate || borderMask ? preserved : extendContext(preserved);
   if (!Number.isInteger(options.steps) || options.steps < 2 || options.steps > 1000) throw new Error("Steps must be a whole number from 2 to 1000.");
   if (!Number.isSafeInteger(options.seed) || options.seed < -1) throw new Error("Seed must be -1 for random or a non-negative safe integer.");
   const scene = createImageEditScene({ relativePath: sourceRelativePath, name: source.name, ...output });
   scene.steps = options.steps; scene.seed = options.seed;
-  scene.nodes[0].description = (fibo
+  scene.nodes[0].description = (modelType === "ideogram4.6" && !regenerate
+    ? "Replace the gray padding with the same background and scene as the original image. Remove the frame completely. Keep existing subjects and their positions unchanged. "
+    : borderMask
     ? regenerate ? "Refine the selected crop, preserving its subjects, composition, lighting and style. " : "Extend the image into the blank borders, continuing its scene, perspective, lighting and textures. Preserve the existing subjects and their positions. "
     : regenerate
     ? "Refine the selected crop in <Picture 1> at the target resolution. Recover natural fine detail and clean textures while preserving the subjects, composition, perspective, lighting and visual style. "
     : h3Image ? "Extend <Picture 1> into the blank borders, continuing its scene, perspective, lighting and textures. Preserve the existing subjects and their positions. "
     : "One continuous scene matching Source scene's setting, perspective, subject scale, lighting and textures. The existing subjects remain at their canvas positions. ") + options.prompt.trim();
-  const compiled = compileImagePrompt({ ...config, imageSettings: { ...imageSettings(config), defaultLook: null }, imageScene: scene }, { modelType, ...(!regenerate && !fibo ? { sourceTreatment: "outpaint" as const } : {}) });
+  const compiled = compileImagePrompt({ ...config, imageSettings: { ...imageSettings(config), defaultLook: null }, imageScene: scene }, { modelType, ...(!regenerate && !borderMask ? { sourceTreatment: "outpaint" as const } : {}) });
   // Outpainting locks the interior and generates all borders together. Crops
   // refine the whole frame with partial denoising to retain the composition.
-  const edits: ImageEditStep[] = [{ ...context, prompt: compiled.prompt, feather: 0, invertMask: !regenerate && !fibo,
-    ...(regenerate ? { strength: h3Image ? 1 : 0.65 } : fibo ? {
-      // Fibo uses an explicit mask: the outer canvas with the source cut out.
+  const edits: ImageEditStep[] = [{ ...context, prompt: compiled.prompt, feather: 0, invertMask: !regenerate && !borderMask,
+    ...(regenerate ? { strength: h3Image ? 1 : 0.65 } : borderMask ? {
+      // Fibo and Ideogram use the outer canvas with the source cut out.
       // This keeps source pixels intact without H3's inverted-mask conditioning.
       x: 0, y: 0, ...output,
       maskContours: [{ x: 0, y: 0, ...output }, preserved].map(({ x, y, width, height }) => [

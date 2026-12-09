@@ -46,7 +46,7 @@ async function requestAt(index: number) {
   return vi.mocked(enqueueSlopfabGeneration).mock.calls[index][0];
 }
 
-it.each(["minimax-h3", "h3_image"].flatMap((modelType) => [false, true].map((changed) => ({ modelType, changed }))))("uses a shared front-view outfit with square portrait and tall body views ($modelType, source changed: $changed)", async ({ modelType, changed }) => {
+it.each(["minimax-h3", "h3_image", "ideogram4.6"].flatMap((modelType) => [false, true].map((changed) => ({ modelType, changed }))))("uses a shared front-view outfit with square portrait and tall body views ($modelType, source changed: $changed)", async ({ modelType, changed }) => {
   const { queue, session } = setup();
   const original = structuredClone(session.getSnapshot().config);
   const selected = { ...template, modelType };
@@ -75,19 +75,24 @@ it.each(["minimax-h3", "h3_image"].flatMap((modelType) => [false, true].map((cha
     const viewIndex = order[index];
     const referencePaths = ["C:/Character/media/hero.png", ...(index > 0 ? [`C:/Character/cache/character-sheets/${id}/1.png`] : [])];
     expect(request).toMatchObject({ stillImage: true, frames: 1, referencePaths, seed });
+    expect(request.imageSnapback).toBe(modelType === "ideogram4.6" ? false : undefined);
     expect(request.steps).toBe(modelType === "h3_image" ? 6 : original.imageScene!.steps);
     expect(vi.mocked(enqueueSlopfabGeneration).mock.calls[index][1].providerSettings.slopfab?.options.modelType).toBe(modelType);
     expect(request.canvasWidth).toBe(viewIndex === 0 ? height : bodyWidth);
     expect(request.canvasHeight).toBe(height);
     if (index > 0) {
       expect(invoke).toHaveBeenCalledWith("save_character_sheet_view", { folderPath: "C:/Character", sheetId: id, jobId: `${id}-view-2`, index: 1 });
-      expect(request.prompt).toContain("match the outfit in <Picture 2> from the requested angle");
+      expect(request.prompt).toContain(`match the outfit in ${modelType === "ideogram4.6" ? "image 2" : "<Picture 2>"} from the requested angle`);
     }
     expect(request.imageEdit).toBeUndefined();
     expect(request.prompt).toContain(["Waist-up front view", "Full body front view", "Full body side view", "Full body back view"][viewIndex]);
     expect(request.prompt).toContain("Keep the same character and visual style");
-    expect(request.prompt).toContain("<Picture 1>");
-    if (modelType === "h3_image") {
+    if (modelType === "ideogram4.6") {
+      const caption = JSON.parse(request.prompt);
+      expect(caption.high_level_description).toContain("the character (image 1");
+      expect(caption.style_description.medium).toContain("image 1");
+      expect(request.prompt).not.toMatch(/<Picture|\[Shot|retention_analysis|overall_soundscape/);
+    } else if (modelType === "h3_image") {
       expect(request.prompt).not.toMatch(/\[Shot 1\]|retention_analysis|overall_soundscape/);
       expect(request.prompt).toContain("the character (<Picture 1>");
     } else expect(request.prompt).toContain("<Subject 1> (appears in [Shot 1]): partially_preserved");
@@ -162,6 +167,7 @@ it("rejects a sheet with every view disabled before queueing", () => {
 it.each(CHARACTER_SHEET_HEIGHTS.flatMap((height, index) => [
   { modelType: "minimax-h3", height, outputHeight: height, bodyWidth: height * 9 / 16 },
   { modelType: "h3_image", height, outputHeight: [832, 1696, 2560, 3424][index], bodyWidth: [480, 960, 1440, 1920][index] },
+  { modelType: "ideogram4.6", height, outputHeight: height, bodyWidth: height * 9 / 16 },
 ]))("generates and reopens all four $modelType views at preset $height", async ({ modelType, height, outputHeight, bodyWidth }) => {
   const { queue, session } = setup();
   const saved = { ...result, width: outputHeight + 3 * bodyWidth, height: outputHeight };

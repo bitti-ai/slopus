@@ -259,8 +259,8 @@ impl Configuration {
             if !features.edit_image_references && (!request.reference_paths.is_empty() || edit.edits.iter().any(|step| step.reference_paths.as_ref().is_some_and(|paths| !paths.is_empty()))) {
                 return Err(format!("{} edits use exactly one source image without additional image references.", features.label));
             }
-            if self.model_type == "fibo2" && edit.edits.iter().any(|step| step.invert_mask) {
-                return Err("Fibo outpainting requires an explicit mask rather than H3 inverted-mask conditioning.".into());
+            if matches!(self.model_type.as_str(), "fibo2" | "ideogram4.6") && edit.edits.iter().any(|step| step.invert_mask) {
+                return Err(format!("{} outpainting requires an explicit mask rather than H3 inverted-mask conditioning.", features.label));
             }
             if !features.image_outpainting && edit.edits.iter().any(|step| step.invert_mask) {
                 return Err(format!("{} does not support Zoom or outpainting.", features.label));

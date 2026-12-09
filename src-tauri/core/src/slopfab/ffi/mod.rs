@@ -139,6 +139,10 @@ impl Api {
         self.check(r)?;
         self.inner.set_image_edit_mask(r.pointer.as_ptr(), mask, width, height)
     }
+    pub fn set_image_snapback(&self, r: &RequestHandle, enabled: bool) -> Result<(), String> {
+        self.check(r)?;
+        self.inner.set_image_snapback(r.pointer.as_ptr(), enabled)
+    }
     pub fn set_image_edit_path(&self, r: &RequestHandle, path: &Path, bounds: [i32; 4], strength: f32, feather: i32) -> Result<(), String> {
         self.check(r)?;
         self.inner.set_image_edit_path(r.pointer.as_ptr(), path, bounds, strength, feather)

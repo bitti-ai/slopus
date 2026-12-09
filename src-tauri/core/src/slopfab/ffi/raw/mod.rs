@@ -123,6 +123,7 @@ pub struct Api {
     set_image_edit_rgb: Option<SetImageEditRgb>,
     set_image_edit_invert_mask: Option<unsafe extern "C" fn(*mut Request, i32) -> i32>,
     set_outpaint_blend_overlap: Option<unsafe extern "C" fn(*mut Request, i32) -> i32>,
+    set_image_snapback: Option<unsafe extern "C" fn(*mut Request, i32) -> i32>,
     set_outpaint_langevin_steps: Option<unsafe extern "C" fn(*mut Request, i32) -> i32>,
     set_save_latents: Option<unsafe extern "C" fn(*mut Request, *const c_char) -> i32>,
     set_continuation_file: Option<unsafe extern "C" fn(*mut Request, *const c_char, i32) -> i32>,
@@ -263,6 +264,7 @@ impl Api {
                 set_image_edit_rgb: library.get::<SetImageEditRgb>(b"slopfab_request_set_image_edit_rgb24\0").ok().map(|symbol| *symbol),
                 set_image_edit_invert_mask: library.get::<unsafe extern "C" fn(*mut Request, i32) -> i32>(b"slopfab_request_set_image_edit_invert_mask\0").ok().map(|symbol| *symbol),
                 set_outpaint_blend_overlap: library.get::<unsafe extern "C" fn(*mut Request, i32) -> i32>(b"slopfab_request_set_outpaint_blend_overlap\0").ok().map(|symbol| *symbol),
+                set_image_snapback: library.get::<unsafe extern "C" fn(*mut Request, i32) -> i32>(b"slopfab_request_set_image_snapback\0").ok().map(|symbol| *symbol),
                 set_outpaint_langevin_steps: library.get::<unsafe extern "C" fn(*mut Request, i32) -> i32>(b"slopfab_request_set_outpaint_langevin_steps\0").ok().map(|symbol| *symbol),
                 set_steps: symbol!(
                     "slopfab_request_set_steps",
@@ -567,6 +569,10 @@ impl Api {
     pub fn set_outpaint_blend_overlap(&self, r: *mut Request, value: i32) -> Result<(), String> {
         let set = self.set_outpaint_blend_overlap.ok_or("Zoom edge refinement requires SlopFab API 1.28 or later. Update the generation runtime.")?;
         self.error(unsafe { set(r, value) })
+    }
+    pub fn set_image_snapback(&self, r: *mut Request, enabled: bool) -> Result<(), String> {
+        let set = self.set_image_snapback.ok_or("Image template restoration controls require an updated SlopFab runtime. Update Slopus and LAN workers.")?;
+        self.error(unsafe { set(r, i32::from(enabled)) })
     }
     pub fn set_outpaint_langevin_steps(&self, r: *mut Request, value: i32) -> Result<(), String> {
         let set = self.set_outpaint_langevin_steps.ok_or("Zoom edge refinement requires SlopFab API 1.28 or later. Update the generation runtime.")?;

@@ -75,6 +75,9 @@ pub struct GenerationRequest {
     pub still_image: bool,
     #[serde(default)]
     pub image_edit: Option<ImageEditRequest>,
+    /// None keeps the runtime default; templates can disable unchanged-region restoration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_snapback: Option<bool>,
     #[serde(skip)]
     pub image_edit_path: Option<PathBuf>,
     #[serde(skip)]

@@ -197,18 +197,37 @@ it("rejects invalid bounds, seeds and missing references before queueing", () =>
 });
 
 
-it("submits a contained crop for real regeneration and saves the new child", async () => {
+it.each(["minimax-h3", "ideogram4.6"])("submits a contained crop for %s regeneration and saves the new child", async (modelType) => {
   const { queue, session } = setup();
   const bounds = { x: 32, y: 32, width: 64, height: 64 };
-  queue.enqueueExtendImage(session, template, "source", { ...options(), bounds, prompt: "" });
+  queue.enqueueExtendImage(session, { ...template, modelType }, "source", { ...options(), bounds, prompt: "" });
   const request = await submitted();
-  expect(request).toMatchObject({ canvasWidth: 768, canvasHeight: 768, referencePaths: [`C:/Extend/cache/extend-images/${request.jobId}/canvas.png`],
+  expect(request).toMatchObject({ canvasWidth: 768, canvasHeight: 768, referencePaths: modelType === "ideogram4.6" ? [] : [`C:/Extend/cache/extend-images/${request.jobId}/canvas.png`],
     imageEdit: { edits: [{ x: 0, y: 0, width: 768, height: 768, strength: 0.65, invertMask: false, feather: 0 }] } });
-  expect(request.prompt).toContain("<Picture 1>");
+  if (modelType === "ideogram4.6") expect(JSON.parse(request.prompt).high_level_description).toContain("Refine the selected crop");
+  else expect(request.prompt).toContain("<Picture 1>");
+  expect(request.imageSnapback).toBe(modelType === "ideogram4.6" ? false : undefined);
   expect(invoke).toHaveBeenCalledWith("prepare_extend_image", { folderPath: "C:/Extend", jobId: request.jobId, sourceId: "source", bounds, output: { width: 768, height: 768 } });
   expect(session.getSnapshot().config.assets.at(-1)!.name).toBe("Regenerated - source");
   emit("framesReady", request.jobId);
   await waitFor(() => expect(queue.getSnapshot()[0].status).toBe("completed"));
   expect(session.getSnapshot().config.assets.at(-1)).toMatchObject({ name: "Regenerated - source", imageDraft: false, imageGeneration: { template: { kind: "extend", bounds } } });
   expect(invoke).toHaveBeenCalledWith("save_extended_image", { folderPath: "C:/Extend", jobId: request.jobId });
+});
+
+it("submits Ideogram Zoom with a JSON border edit and saves its template", async () => {
+  const { queue, session } = setup();
+  queue.enqueueExtendImage(session, { ...template, modelType: "ideogram4.6" }, "source", options());
+  const request = await submitted();
+  expect(JSON.parse(request.prompt).high_level_description).toContain("Continue the forest");
+  expect(request).toMatchObject({ referencePaths: [], imageSnapback: false, canvasWidth: 960, canvasHeight: 576,
+    imageEdit: { edits: [{ x: 0, y: 0, width: 960, height: 576, invertMask: false, feather: 0 }] } });
+  expect(request.imageEdit!.edits[0].maskContours).toHaveLength(2);
+  expect(request.imageEdit!.edits[0].outpaintLangevinSteps).toBeUndefined();
+  expect(invoke).toHaveBeenCalledWith("prepare_extend_image", { folderPath: "C:/Extend", jobId: request.jobId, sourceId: "source", bounds: options().bounds, output: { width: 960, height: 576 } });
+  emit("framesReady", request.jobId);
+  await waitFor(() => expect(queue.getSnapshot()[0].status).toBe("completed"));
+  const reopened = parseProjectConfig(JSON.parse(JSON.stringify(session.getSnapshot().config)));
+  expect(reopened.assets.at(-1)).toMatchObject({ name: "Extended - source", imageDraft: false,
+    imageGeneration: { template: { kind: "extend", ...options() } } });
 });

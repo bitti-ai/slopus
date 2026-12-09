@@ -115,6 +115,8 @@ export interface SlopfabGenerationRequest {
   frames: number;
   stillImage?: boolean;
   imageEdit?: { sourceRelativePath: string; regionSize?: { width: number; height: number }; edits: import("./imageEditing").ImageEditStep[] };
+  /** Override the runtime's unchanged-region restoration for image templates. */
+  imageSnapback?: boolean;
   steps: number;
   audioSteps?: number;
   guidanceScale?: number;

@@ -482,7 +482,8 @@ export class WorkQueue {
     const request: SlopfabGenerationRequest = { jobId: id, stillImage: true, frames: 1, prompt: compiled.prompt,
       canvasWidth: compiled.layout.output.width, canvasHeight: compiled.layout.output.height, steps: generationStepsWithLoras(options.steps, config), seed: imageGenerationSeed(options.seed),
       referencePaths, refmods: referenceRefmodInputs(session.record.folderPath, compiled.references),
-      imageEdit: { sourceRelativePath, edits: compiled.edits } };
+      imageEdit: { sourceRelativePath, edits: compiled.edits },
+      ...(template.modelType === "ideogram4.6" ? { imageSnapback: false } : {}) };
     let finish!: () => void;
     const done = new Promise<void>((resolve) => { finish = resolve; });
     const imageGeneration: ImageGenerationSnapshot = {
@@ -525,6 +526,7 @@ export class WorkQueue {
     let finish!: () => void;
     const done = new Promise<void>((resolve) => { finish = resolve; });
     const request: SlopfabGenerationRequest = { jobId: `${id}-view-${firstView + 1}`, stillImage: true, frames: 1, prompt: views[firstView].prompt,
+      ...(template.modelType === "ideogram4.6" ? { imageSnapback: false } : {}),
       canvasWidth: width, canvasHeight: height, steps: config.imageScene.steps,
       seed: imageGenerationSeed(config.imageScene.seed),
       referencePaths: views[firstView].references.flatMap((reference) => referenceImages(reference).map((image) => projectItemPath(session.record.folderPath, image)!)),

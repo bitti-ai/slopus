@@ -1,7 +1,7 @@
 import { createImageScene } from "./imageScene";
 import { compileImagePrompt } from "./imagePrompt";
 import { outputDimensions } from "./export";
-import { imageGenerationSizeError, imageResolutionScale } from "./imageSettings";
+import { imageGenerationSizeError, imageResolutionScale, imageSettings } from "./imageSettings";
 import type { ProjectAsset, ProjectConfig, ProjectReference } from "./project";
 
 export const CHARACTER_SHEET_VIEWS = [
@@ -52,17 +52,18 @@ export function compileCharacterSheet(config: ProjectConfig, source: ProjectAsse
   return Object.fromEntries(indices.map((index) => {
     const view = CHARACTER_SHEET_VIEWS[index];
     const useFront = index !== 1 && characterSheetViews(options).front;
+    const picture = (index: number) => modelType === "ideogram4.6" ? `image ${index}` : `<Picture ${index}>`;
     const wardrobe = !useFront
-      ? "Keep the outfit from <Picture 1> unless the template instructions change it; complete any unseen clothing."
-      : "Use <Picture 1> for identity and match the outfit in <Picture 2> from the requested angle.";
+      ? `Keep the outfit from ${picture(1)} unless the template instructions change it; complete any unseen clothing.`
+      : `Use ${picture(1)} for identity and match the outfit in ${picture(2)} from the requested angle.`;
     const selectedReference = { ...reference,
       images: !useFront ? reference.images : [...reference.images!, { id: "character-sheet-front", name: "Full body front wardrobe reference", relativePath: frontRelativePath }],
     };
     const instructions = options.prompt.trim() ? `Template instructions: ${options.prompt.trim()}` : "";
     const scene = createImageScene(`One character reference view of @[ref:${reference.id}]. ${wardrobe} Plain light gray background, soft even lighting, no text.\n${instructions}\nRequired view: ${view.description}`);
-    scene.style = { mode: "art", medium: "the same visual medium and rendering style as <Picture 1>", aesthetics: "", lighting: "", detail: "" };
+    scene.style = { mode: "art", medium: `the same visual medium and rendering style as ${picture(1)}`, aesthetics: "", lighting: "", detail: "" };
     return [index, compileImagePrompt({
-      ...config, settings: { ...config.settings, defaultLook: null }, references: [selectedReference, ...config.references],
+      ...config, imageSettings: { ...imageSettings(config), defaultLook: null }, references: [selectedReference, ...config.references],
       imageScene: scene,
     }, { modelType, referenceTransformations: { [reference.id]: "Keep the character's identity; use the requested outfit and view." } })] as const;
   }));

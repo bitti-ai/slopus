@@ -95,6 +95,138 @@ fn ideogram_routes_json_references_and_masks_on_both_backends() {
 }
 
 #[test]
+#[ignore = "requires Ideogram weights and a GPU; set SLOPUS_IDEOGRAM_WEIGHTS and SLOPUS_IDEOGRAM_OUTPUT"]
+fn ideogram_real_weights_zoom_and_character_views() {
+    let weights = std::path::PathBuf::from(std::env::var("SLOPUS_IDEOGRAM_WEIGHTS").unwrap());
+    let output = std::path::PathBuf::from(std::env::var("SLOPUS_IDEOGRAM_OUTPUT").unwrap());
+    std::fs::create_dir_all(&output).unwrap();
+    let mut configuration = Configuration::from_settings(&BTreeMap::new());
+    configuration.model_type = "ideogram4.6".into();
+    configuration.attention = "flash2";
+    configuration.models[0].2 = Some(weights.join("transformer/ideogram_4.6_bf16.safetensors"));
+    configuration.models[1].2 = Some(weights.join("qwen3-vl-8b-instruct.safetensors"));
+    configuration.models[3].2 = Some(weights.join("vae/flux2-vae.safetensors"));
+    let platform = if std::env::var("SLOPUS_IDEOGRAM_BACKEND").as_deref() == Ok("vulkan") { ComputePlatform::Vulkan } else { ComputePlatform::Cuda13 };
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
+    let api = ffi::Api::load(&path).unwrap();
+    let mut source = image::RgbImage::new(512, 512);
+    // Rerun one template against the saved source when investigating model output.
+    let only = std::env::var("SLOPUS_IDEOGRAM_TEMPLATE_ONLY").ok();
+    if only.is_some() { source = image::open(output.join("source.png")).unwrap().to_rgb8(); }
+    for mode in ["source", "zoom", "crop", "front", "back"] {
+        if only.as_deref().is_some_and(|selected| selected != mode) { continue; }
+        let description = match mode {
+            "source" => "A small friendly red robot with a square head, two blue eyes, a round chest badge and silver boots. Full body front view, plain light gray background, soft even lighting, polished 3D illustration, no text.",
+            "zoom" => "Replace the gray padding with the same background and scene as the original image. Remove the frame completely. Keep existing subjects and their positions unchanged. Use the same light gray studio background.",
+            "crop" => "Refine the robot image, preserving its identity, composition, lighting and style.",
+            "front" => "One character reference view of the robot in image 1. Keep its identity and outfit. Full body front view, neutral standing pose, head to feet visible. Plain light gray background, no text.",
+            _ => "One character reference view. Use image 1 for the robot identity and match the outfit in image 2 from the requested angle. Full body back view, head and body facing away, face hidden. Plain light gray background, no text.",
+        };
+        let prompt = serde_json::json!({"high_level_description":description,
+            "compositional_deconstruction":{"background":"A plain light gray studio.","elements":[]}}).to_string();
+        let mut request = GenerationRequest { still_image: true, frames: 1, steps: 12, seed: 42,
+            image_snapback: (mode != "source").then_some(false),
+            canvas_width: if matches!(mode, "front" | "back") { 288 } else { 512 }, canvas_height: 512,
+            prompt: prompt.clone(), ..Default::default() };
+        let mut edit_source = source.clone();
+        if matches!(mode, "zoom" | "crop") {
+            request.image_edit = Some(serde_json::from_value(serde_json::json!({"sourceRelativePath":"source.png","edits":[{
+                "prompt":prompt,"x":0,"y":0,"width":512,"height":512,"feather":0,
+                "strength": if mode == "crop" { 0.65 } else { 1.0 }
+            }]})).unwrap());
+            if mode == "zoom" {
+                edit_source = image::RgbImage::from_pixel(512, 512, image::Rgb([127, 127, 127]));
+                image::imageops::replace(&mut edit_source, &image::imageops::resize(&source, 256, 256, image::imageops::FilterType::Lanczos3), 128, 128);
+                request.image_edit.as_mut().unwrap().edits[0].mask_contours = Some(
+                    [(0.0, 0.0, 512.0, 512.0), (128.0, 128.0, 384.0, 384.0)].into_iter()
+                        .map(|(x,y,r,b)| [(x,y),(r,y),(r,b),(x,b)].into_iter().map(|(x,y)| crate::image_mask::MaskPoint { x,y }).collect()).collect());
+            }
+            request.image_edit_pixels = Some(edit_source.clone().into_raw().into());
+        } else if mode != "source" {
+            request.reference_paths.push(output.join("source.png").to_string_lossy().into_owned());
+            if mode == "back" { request.reference_paths.push(output.join("front.png").to_string_lossy().into_owned()); }
+        }
+        let handle = RequestHandle::new(&api).unwrap();
+        configure_request(&api, &handle, &request, &configuration, platform, RequestPurpose::Generate, &ReferenceVideos::default()).unwrap();
+        let plan = api.resolve(&handle).unwrap();
+        eprintln!("Ideogram template smoke: {mode}");
+        let mut generation = handle.start(None).unwrap();
+        assert!(generation.wait(-1).unwrap());
+        let finished = generation.finish().unwrap();
+        let metadata = finished.output().unwrap();
+        assert_eq!((metadata.width, metadata.height, metadata.frames, metadata.steps_computed), (request.canvas_width, 512, 1, plan.num_model_evaluations));
+        let pixels = finished.frame_rgba8(0, request.canvas_width as u32, 512).unwrap();
+        let rendered = image::RgbaImage::from_raw(request.canvas_width as u32, 512, pixels).unwrap();
+        assert!(rendered.pixels().any(|pixel| pixel != rendered.get_pixel(0, 0)));
+        if mode == "zoom" {
+            for y in 128..384 { for x in 128..384 {
+                assert_eq!(&rendered.get_pixel(x, y).0[..3], &edit_source.get_pixel(x, y).0, "Zoom changed source pixel {x},{y}");
+            }}
+            assert!(rendered.enumerate_pixels().any(|(x,y,pixel)| !(128..384).contains(&x) && !(128..384).contains(&y) && pixel.0[..3] != [127,127,127]), "Zoom must generate border pixels");
+            let corner = rendered.get_pixel(0, 0).0;
+            assert!(corner[..3].iter().all(|value| *value > 180), "Zoom must replace the dark padding with the requested light studio background: {corner:?}");
+        }
+        rendered.save(output.join(format!("{mode}.png"))).unwrap();
+        if mode == "source" { source = image::DynamicImage::ImageRgba8(rendered).to_rgb8(); }
+    }
+}
+
+#[test]
+fn ideogram_zoom_and_character_sheet_requests_reach_both_backends() {
+    let mut configuration = Configuration::from_settings(&BTreeMap::new());
+    configuration.model_type = "ideogram4.6".into();
+    configuration.attention = "flash2";
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
+    let api = ffi::Api::load(&path).unwrap();
+    for mode in ["border", "crop", "front", "back"] {
+        let mut request: GenerationRequest = serde_json::from_value(serde_json::json!({
+            "jobId":"ideogram-template", "stillImage":true, "frames":1, "steps":12, "seed":42, "imageSnapback":false,
+            "canvasWidth":512, "canvasHeight":512,
+            "prompt":"{\"high_level_description\":\"A character reference view\"}"
+        })).unwrap();
+        if matches!(mode, "border" | "crop") {
+            request.image_edit = Some(serde_json::from_value(serde_json::json!({
+                "sourceRelativePath":"canvas.png", "edits":[{
+                    "prompt":"{\"high_level_description\":\"Continue the scene into the blank borders\"}",
+                    "x":0,"y":0,"width":512,"height":512,"feather":0,
+                    "strength": if mode == "crop" { 0.65 } else { 1.0 }
+                }]
+            })).unwrap());
+            if mode == "border" {
+                let contours: Vec<Vec<_>> = [(0.0, 0.0, 512.0, 512.0), (128.0, 128.0, 384.0, 384.0)].into_iter()
+                    .map(|(x, y, right, bottom)| [(x,y), (right,y), (right,bottom), (x,bottom)].into_iter()
+                        .map(|(x,y)| crate::image_mask::MaskPoint { x, y }).collect()).collect();
+                let coverage = crate::image_mask::rasterize_contours(&contours, 512, 512).unwrap();
+                for y in 0..512 { for x in 0..512 {
+                    assert_eq!(coverage[y * 512 + x], if (128..384).contains(&x) && (128..384).contains(&y) { 0 } else { 255 });
+                }}
+                request.image_edit.as_mut().unwrap().edits[0].mask_contours = Some(contours);
+            }
+        } else {
+            request.canvas_width = 288;
+            request.reference_paths = vec!["source.png".into()];
+            if mode == "back" { request.reference_paths.push("front.png".into()); }
+        }
+        // The worker receives the same contours, references and crop strength.
+        let json = serde_json::to_value(&request).unwrap();
+        let mut request: GenerationRequest = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&request).unwrap(), json);
+        if request.image_edit.is_some() { request.image_edit_pixels = Some(vec![128; 512 * 512 * 3].into()); }
+        for platform in [ComputePlatform::Cuda13, ComputePlatform::Vulkan] {
+            for purpose in [RequestPurpose::Plan, RequestPurpose::Generate] {
+                validate_generation_controls(&request).unwrap();
+                configuration.validate_inputs(&request).unwrap();
+                let handle = RequestHandle::new(&api).unwrap();
+                configure_request(&api, &handle, &request, &configuration, platform, purpose, &ReferenceVideos::default()).unwrap();
+                let plan = api.resolve(&handle).unwrap();
+                assert_eq!((plan.canvas_width, plan.canvas_height, plan.aligned_frames, plan.num_model_evaluations),
+                    (request.canvas_width, 512, 1, if mode == "crop" { 8 } else { 12 }), "{mode}");
+            }
+        }
+    }
+}
+
+#[test]
 fn ideogram_rejects_unsupported_controls_and_reference_edits() {
     let mut configuration = Configuration::from_settings(&BTreeMap::new());
     configuration.model_type = "ideogram4.6".into();

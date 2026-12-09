@@ -19,7 +19,7 @@ it("keeps Ideogram's recipe and separate image-only weight paths through persist
   saveGeneratorTemplateSettings({ templates: [template], defaultTemplateId: template.id, catalogVersion: 24 });
   expect(loadGeneratorTemplateSettings().templates[0]).toMatchObject(template);
   expect(templateSupportsEditing(template)).toBe(true);
-  expect(templateSupportsOutpainting(template)).toBe(false);
+  expect(templateSupportsOutpainting(template)).toBe(true);
   expect(generatorPathFields(template).filter(field => field.required).map(field => field.id)).toEqual(["transformer", "textEncoder", "videoVae"]);
   expect(templateSamplingOptions(template)).toMatchObject({ samplers: ["default", "euler"], schedulers: ["default"] });
   const options = engineProviderSetting(template.paths, { enabled: true, model: null, options: { audioVae: "stale", tokenizer: "stale", previewVae: "stale", latentUpscaler: "stale" } }, template.attention, [], "prompt", [], false, {}, template).options;

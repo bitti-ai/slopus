@@ -5,7 +5,7 @@
 Windows and Linux runtimes use SlopFab commit
 `a91b5143b8a72d6e3589339ebf52bdf1e93b2e8d` with CUDA and Vulkan enabled and FFmpeg disabled. Linux retains
 Ubuntu 22.04 compatibility (glibc requirements at most 2.35). Worker protocol
-35 requires workers with the new model routing and validation.
+36 requires workers with the model routing, validation and image snapback override.
 
 This runtime includes batched wide attention, reused text/reference conditioning
 and position tables, recycled temporary buffers, chunked feed-forward activations,
@@ -21,18 +21,43 @@ Ideogram edits now enable the runtime's default snapback: when the output matche
 the source dimensions, unchanged regions are restored from the edit source or
 first reference. Explicit masks are composited afterward, preserving pixels
 outside the selection. Other model families retain snapback disabled by default;
-outpainting and video are excluded. This compatible runtime update keeps C API
-1.54.0 and worker protocol 35; restart Slopus and update worker runtimes to use it.
+native inverted-mask outpainting and video are excluded. The runtime keeps C API
+1.54.0; restart Slopus and update worker runtimes to use it.
 
-Validation: both runtime builds pass the C API and embedded-tokenizer suites.
-Slopus core tests pass against the bundled libraries: 205 on Windows and 204 on
-Linux, with five opt-in generation tests ignored on each platform. The Linux
-library passes the glibc 2.35 ceiling check. Upstream Windows unit tests pass;
+Ideogram supports **Zoom** through explicit border masks: the outer canvas minus
+the preserved source rectangle. Extension uses full-strength generation; a box
+contained within the source refines the crop at strength 0.65. The final canvas is
+validated against Ideogram's size and aspect limits. H3 inverted-mask conditioning,
+Langevin refinement and blend-overlap controls are not used.
+
+**Character sheet** generates the selected close-up, front, side and back views
+as separate JSON-caption requests. Each uses the source for identity; when the
+front view is enabled, it generates first and becomes the outfit reference for
+the other views. Heights of 512, 1024, 1536 and 2048 pixels are supported.
+
+Both templates explicitly disable snapback so blank borders and earlier poses
+are not restored over the requested changes. Zoom's explicit mask still preserves
+the source rectangle exactly. Ordinary image editing keeps the runtime default.
+Worker protocol 36 carries this override; older workers must be updated.
+
+Template validation covers JSON prompts, all four character views and size presets,
+queue submission, saved templates and reopening, with 256 focused frontend tests
+passing, and native planning on CUDA and Vulkan. Slopus core tests pass: 206 on
+Windows and 205 on Linux, with six opt-in
+generation tests ignored by the normal suites. The production frontend build
+passes. A real-weight CUDA smoke test generates a source image, extends borders
+with exact preservation of every source pixel, refines a crop, and generates front
+and back reference views at the normal 12-step setting. Vulkan model-weight renders
+were not rerun. Windows app tests have 263 passes and one pre-existing agent CLI
+command-line-length failure, reproduced on the unchanged commit `015f230`.
+
+Runtime refresh validation: both builds pass the C API and embedded-tokenizer
+suites, and Linux passes the glibc 2.35 ceiling check. Upstream Windows unit tests pass;
 Linux unit tests have one existing failure in `fibo_mask_plan_and_guards`, which
 expects strict Vulkan arithmetic even though Linux defaults to portable arithmetic.
 That test and default are unchanged from the previous bundled source. Ideogram
-and snapback unit checks pass on both platforms. Full model-weight generation
-and performance benchmarks were not rerun for this update.
+and snapback unit checks pass on both platforms. Performance benchmarks were not
+rerun for this update.
 
 The `ideogram4.6` family uses Flash attention, 12 Euler updates by default,
 Qwen3-VL-8B-Instruct floating-point text weights and the FLUX.2 image VAE.
@@ -55,7 +80,8 @@ references. Small edit crops are padded to the minimum 256-pixel canvas while
 preserving selection coordinates and merging only selected pixels. Output sides
 must be multiples of 16 in 256–8192, with at most 4096 × 4096 pixels and a 6:1
 aspect ratio. CFG, negative prompts, LoRAs, H3 effects, previews, latent features
-and outpainting are unavailable for this family.
+and native inverted-mask outpainting are unavailable for this family; Zoom uses
+the explicit-mask workflow described above.
 
 SlopFab remains experimental. Its schedule, reference conditioning, transformer
 equations and latent statistics now follow the official 4.6 source, but inference

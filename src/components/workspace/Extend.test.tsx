@@ -31,11 +31,11 @@ it("opens Zoom from Template with box controls and returns to image settings", (
   expect(screen.queryByLabelText("Zoom bounding box tool")).not.toBeInTheDocument();
 });
 
-it("executes an optional-prompt extension at the changed resolution without changing video settings", () => {
+it.each(["minimax-h3", "ideogram4.6"])("executes %s Zoom at the changed resolution without changing video settings", (modelType) => {
   vi.spyOn(persistence, "readMediaFileUrl").mockResolvedValue(null);
   vi.spyOn(persistence, "isTauri").mockReturnValue(true);
   vi.spyOn(settings, "templateUsable").mockReturnValue(true);
-  const generator = settings.createGeneratorTemplate("Zoom generator");
+  const generator = settings.createGeneratorTemplate("Zoom generator", modelType);
   settings.saveGeneratorTemplateSettings({ templates: [generator], defaultTemplateId: generator.id });
   const initial = parseProjectConfig(fixture);
   initial.assets = [source]; initial.imageScene!.outputAssetId = source.id;
@@ -47,6 +47,7 @@ it("executes an optional-prompt extension at the changed resolution without chan
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole("button", { name: "Template" }));
+  expect(screen.getByRole("menuitem", { name: "Character sheet" })).toBeEnabled();
   fireEvent.click(screen.getByRole("menuitem", { name: "Zoom" }));
   choose("Zoom resolution", "1088p");
   expect(latest.imageSettings?.resolution).toBe("1088p");
