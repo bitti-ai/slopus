@@ -1,0 +1,259 @@
+{
+  "source": {
+    "id": "source",
+    "name": "Original",
+    "kind": "image",
+    "mimeType": "image/png",
+    "relativePath": "media/source.png",
+    "width": 512,
+    "height": 512,
+    "createdAt": "2026-12-09T12:00:00Z"
+  },
+  "commands": [
+    {
+      "op": "image.edit.add",
+      "id": "edit",
+      "name": "Retouch",
+      "source": "source",
+      "prompt": "Warmer lighting"
+    },
+    {
+      "op": "image.configure",
+      "steps": 12,
+      "seed": 42
+    },
+    {
+      "op": "image.node.add",
+      "id": "hat",
+      "parent": "image-root",
+      "kind": "object",
+      "name": "Hat",
+      "description": "A red hat",
+      "box": {
+        "x": 100,
+        "y": 100,
+        "width": 300,
+        "height": 300
+      }
+    },
+    {
+      "op": "image.mask.set",
+      "id": "hat",
+      "points": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 1000,
+          "y": 0
+        },
+        {
+          "x": 500,
+          "y": 1000
+        }
+      ]
+    },
+    {
+      "op": "image.template.add",
+      "id": "zoom",
+      "name": "Wider scene",
+      "source": "source",
+      "options": {
+        "kind": "extend",
+        "bounds": {
+          "x": -128,
+          "y": -64,
+          "width": 768,
+          "height": 640
+        },
+        "prompt": "Continue the landscape",
+        "steps": 12
+      }
+    },
+    {
+      "op": "image.template.add",
+      "id": "character",
+      "name": "Character views",
+      "source": "source",
+      "options": {
+        "kind": "character-sheet",
+        "height": 512,
+        "steps": 12,
+        "views": {
+          "closeUp": false,
+          "front": true,
+          "side": true,
+          "back": true
+        }
+      }
+    },
+    {
+      "op": "image.template.set",
+      "id": "zoom",
+      "options": {
+        "kind": "extend",
+        "bounds": {
+          "x": -64,
+          "y": -64,
+          "width": 640,
+          "height": 640
+        },
+        "prompt": "Snowy landscape",
+        "steps": 12,
+        "seed": 7
+      }
+    },
+    {
+      "op": "image.draft.select",
+      "id": "zoom"
+    },
+    {
+      "op": "image.draft.select",
+      "id": "edit"
+    }
+  ],
+  "invalid": [
+    {
+      "op": "image.edit.add",
+      "id": "bad",
+      "name": "Bad",
+      "source": "missing"
+    },
+    {
+      "op": "image.edit.add",
+      "id": "source",
+      "name": "Overwrite",
+      "source": "source"
+    },
+    {
+      "op": "image.edit.add",
+      "id": "bad",
+      "name": "Bad",
+      "source": "edit"
+    },
+    {
+      "op": "image.edit.add",
+      "id": "bad",
+      "name": "Bad",
+      "source": "source",
+      "prompt": "@[ref:missing]"
+    },
+    {
+      "op": "image.mask.set",
+      "id": "hat"
+    },
+    {
+      "op": "image.mask.set",
+      "id": "hat",
+      "points": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 1,
+          "y": 1
+        },
+        {
+          "x": 2,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "op": "image.mask.set",
+      "id": "hat",
+      "points": null,
+      "contours": [
+        [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 1,
+            "y": 0
+          },
+          {
+            "x": 1,
+            "y": 1
+          }
+        ]
+      ]
+    },
+    {
+      "op": "image.mask.set",
+      "id": "image-root",
+      "points": null
+    },
+    {
+      "op": "image.template.set",
+      "id": "edit",
+      "options": {
+        "kind": "character-sheet",
+        "steps": 12
+      }
+    },
+    {
+      "op": "image.template.add",
+      "id": "bad",
+      "name": "Bad",
+      "source": "source",
+      "options": {
+        "kind": "extend",
+        "steps": 12,
+        "bounds": {
+          "x": 1000,
+          "y": 0,
+          "width": 640,
+          "height": 640
+        }
+      }
+    },
+    {
+      "op": "image.template.add",
+      "id": "bad",
+      "name": "Bad",
+      "source": "source",
+      "options": {
+        "kind": "character-sheet",
+        "steps": 12,
+        "height": 512,
+        "views": {
+          "closeUp": false,
+          "front": false,
+          "side": false,
+          "back": false
+        }
+      }
+    },
+    {
+      "op": "image.template.add",
+      "id": "bad",
+      "name": "Bad",
+      "source": "source",
+      "options": {
+        "kind": "extend",
+        "steps": 12,
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 639,
+          "height": 640
+        }
+      }
+    },
+    {
+      "op": "image.template.add",
+      "id": "bad",
+      "name": "Bad",
+      "source": "source",
+      "relativePath": "fake.png",
+      "options": {
+        "kind": "character-sheet",
+        "steps": 12
+      }
+    }
+  ]
+}

@@ -119,9 +119,12 @@ export function createEmptyImage(config: ProjectConfig, generatorTemplateId?: st
 /** Publish the selectable entry before a template job starts using the engine. */
 export function createTemplateImageDraft(config: ProjectConfig, id: string, name: string, generation: ImageGenerationSnapshot, size: { width: number; height: number }): ProjectConfig {
   const parentAssetId = imageFamilyRoot(config.assets, generation.template!.sourceId);
-  const asset: ProjectAsset = { id, kind: "image", name, mimeType: "image/png", ...size, imageDraft: true,
-    parentAssetId, imageGeneration: structuredClone(generation), createdAt: new Date().toISOString() };
-  return restoreGeneratedImage({ ...config, assets: [...config.assets, asset] }, id);
+  const existing = config.assets.find((asset) => asset.id === id);
+  if (existing && (!existing.imageDraft || existing.imageGeneration?.template?.kind !== generation.template?.kind || existing.imageGeneration?.template?.sourceId !== generation.template?.sourceId))
+    throw new Error("Choose a matching ungenerated template draft.");
+  const asset: ProjectAsset = { id, kind: "image", name: existing?.name ?? name, mimeType: "image/png", ...size, imageDraft: true,
+    parentAssetId, imageGeneration: structuredClone(generation), createdAt: existing?.createdAt ?? new Date().toISOString() };
+  return restoreGeneratedImage({ ...config, assets: existing ? config.assets.map((item) => item.id === id ? asset : item) : [...config.assets, asset] }, id);
 }
 
 export function completeImageDraft(config: ProjectConfig, id: string, result: ProjectAsset): ProjectConfig {

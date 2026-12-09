@@ -15,7 +15,7 @@ export function applyImageDraftCommand(config: ProjectConfig, input: ImageDraftC
   const command = imageDraftCommandSchema.parse(input);
   config = saveImageDraft(config);
   if (command.op === "image.draft.select") {
-    const asset = config.assets.find((asset) => asset.id === command.id && asset.kind === "image" && asset.imageDraft && asset.imageGeneration && !asset.imageGeneration.template);
+    const asset = config.assets.find((asset) => asset.id === command.id && asset.kind === "image" && asset.imageDraft && asset.imageGeneration);
     if (!asset) throw new Error(`Editable image draft '${command.id}' was not found.`);
     return restoreGeneratedImage(config, asset.id);
   }

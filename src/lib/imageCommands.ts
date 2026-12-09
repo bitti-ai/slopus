@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { imageDescendants, imageNodeSchema, imageSceneSchema, removeImageNode, resizeImageNode, type ImageScene } from "./imageScene";
+import { imageDescendants, imageLassoSchema, imageNodeSchema, imageSceneSchema, removeImageNode, resizeImageNode, type ImageScene } from "./imageScene";
 
 const id = z.string().min(1);
 const before = id.nullish();
@@ -14,6 +14,7 @@ export const imageCommandSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("image.node.move"), id, parent: id, before }).strict(),
   z.object({ op: z.literal("image.node.duplicate"), id, newId: id, parent: id.optional(), before }).strict(),
   z.object({ op: z.literal("image.node.remove"), id }).strict(),
+  z.object({ op: z.literal("image.mask.set"), id, points: imageLassoSchema.nullable(), contours: z.array(imageLassoSchema).min(1).max(255).optional() }).strict(),
 ]);
 export type ImageCommand = z.infer<typeof imageCommandSchema>;
 
@@ -39,6 +40,14 @@ export function applyImageCommand(current: ImageScene, command: ImageCommand): I
     scene.nodes.splice(index, 0, ...nodes);
   };
   switch (command.op) {
+    case "image.mask.set": {
+      const target = node(command.id);
+      if (target.kind !== "object" || !target.box) throw new Error("A lasso mask requires an object with a placement box.");
+      if (command.points === null && command.contours) throw new Error("Clearing a mask cannot include contours.");
+      target.lasso = command.points ?? undefined;
+      target.lassoContours = command.points ? command.contours : undefined;
+      break;
+    }
     case "image.set": {
       const { op: _op, ...authored } = command;
       scene = { ...current, ...authored, outputAssetId: current.outputAssetId };

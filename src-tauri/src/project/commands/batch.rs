@@ -85,7 +85,11 @@ fn apply_command(
         ProjectCommand::ImageDraftAdd { .. } | ProjectCommand::ImageDraftSelect { .. } => {
             super::image_drafts::apply(project, command, timestamp)
         }
+        ProjectCommand::ImageEditAdd { .. } | ProjectCommand::ImageTemplateAdd { .. } | ProjectCommand::ImageTemplateSet { .. } => {
+            super::image_edits::apply(project, command, timestamp)
+        }
         ProjectCommand::ImageSet { .. }
+        | ProjectCommand::ImageMaskSet { .. }
         | ProjectCommand::ImageConfigure { .. }
         | ProjectCommand::ImageNodeAdd { .. }
         | ProjectCommand::ImageNodeSet { .. }

@@ -7,6 +7,7 @@ import { saveImageDraft } from "./imageHistory";
 import { executeGeneratorCommands, generatorContext, type GeneratorCommand } from "./agentGenerators";
 import { createImageScene, imageScenePromptText } from "./imageScene";
 import { applyImageCommand, type ImageCommand } from "./imageCommands";
+import { applyImageEditCommand, type ImageEditCommand } from "./imageEditCommands";
 import { isTauri } from "./persistence";
 import type { TemplateLora } from "./loras";
 import { refreshDownloadedLoras, refreshDownloadedWeights } from "./weightDownloads";
@@ -57,6 +58,7 @@ export type ProjectCommand =
   | { op: "motion.set"; id: string; name?: string; motion?: import("./motion").Motion }
   | { op: "motion.sync"; id: string; song: string; bpm: number; beatOffsetSeconds?: number; beatsPerBar?: number; clip?: string; audioClip?: string }
   | ImageCommand
+  | ImageEditCommand
   | ImageDraftCommand
   | { op: "project.set"; name?: string; prompt?: string; targetSeconds?: number; aspectRatio?: string; resolution?: string; frameRate?: number; backgroundColor?: string }
   | { op: "ref.add"; id: string; name: string; text: string; use: string[] }
@@ -389,7 +391,13 @@ function executeDemoCommands(config: ProjectConfig, commands: ProjectCommand[]):
         Object.assign(next, applyImageDraftCommand(next, command, now));
         break;
       }
-      case "image.set": case "image.configure": case "image.node.add": case "image.node.set": case "image.node.move": case "image.node.duplicate": case "image.node.remove": {
+      case "image.edit.add": case "image.template.add": case "image.template.set": {
+        Object.assign(next, applyImageEditCommand(next, command, now));
+        break;
+      }
+      case "image.mask.set": case "image.set": case "image.configure": case "image.node.add": case "image.node.set": case "image.node.move": case "image.node.duplicate": case "image.node.remove": {
+        if (next.assets.some((asset) => asset.id === next.imageScene?.outputAssetId && asset.imageDraft && asset.imageGeneration?.template))
+          throw new Error("Use image.template.set to edit a template draft, or select an ordinary image draft first.");
         const scene = applyImageCommand(next.imageScene ?? createImageScene(next.brief.prompt), command);
         for (const id of scene.referenceIds) if (!next.references.some((reference) => reference.id === id && ["image", "text"].includes(reference.kind))) throw new Error(`Image reference '${id}' must name an existing image or text reference.`);
         for (const id of actionReferenceIds(imageScenePromptText(scene))) if (!next.references.some((reference) => reference.id === id && ["image", "text"].includes(reference.kind))) throw new Error(`The image cites '@[ref:${id}]', which must name an existing image or text reference.`);

@@ -141,11 +141,23 @@ pub(super) fn apply(
     command: &ProjectCommand,
     timestamp: &str,
 ) -> Result<(), String> {
+    if project.assets.iter().any(|asset| Some(&asset.id) == project.image_scene.as_ref().and_then(|scene| scene.output_asset_id.as_ref())
+        && asset.image_draft == Some(true) && asset.image_generation.as_ref().is_some_and(|snapshot| snapshot.template.is_some())) {
+        return Err("Use image.template.set to edit a template draft, or select an ordinary image draft first.".into());
+    }
     let mut scene = project
         .image_scene
         .clone()
         .unwrap_or_else(|| new_scene(&project.brief.prompt));
     match command {
+        ProjectCommand::ImageMaskSet { id, points, contours } => {
+            let at = index(&scene, id)?;
+            let node = &mut scene.nodes[at];
+            if node.kind != "object" || node.r#box.is_none() { return Err("A lasso mask requires an object with a placement box.".into()); }
+            if points.is_none() && contours.is_some() { return Err("Clearing a mask cannot include contours.".into()); }
+            node.lasso = points.clone();
+            node.lasso_contours = contours.clone();
+        }
         ProjectCommand::ImageSet {
             nodes,
             background,

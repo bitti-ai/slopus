@@ -9,7 +9,7 @@ fn settings(project: &ProjectConfig) -> ImageSettings {
     })
 }
 
-fn snapshot(project: &ProjectConfig, template: String) -> Result<ImageGenerationSnapshot, String> {
+pub(super) fn snapshot(project: &ProjectConfig, template: String) -> Result<ImageGenerationSnapshot, String> {
     let mut scene = project.image_scene.clone().ok_or("No image composition selected.")?;
     scene.output_asset_id = None;
     let cited = scene.cited_reference_ids()?;
@@ -59,7 +59,7 @@ pub(super) fn apply(project: &mut ProjectConfig, command: &ProjectCommand, times
         }
         ProjectCommand::ImageDraftSelect { id } => {
             let asset = project.assets.iter().find(|asset| &asset.id == id && asset.kind == "image" && asset.image_draft == Some(true)
-                && asset.image_generation.as_ref().is_some_and(|snapshot| snapshot.template.is_none()))
+                && asset.image_generation.is_some())
                 .ok_or_else(|| format!("Editable image draft '{id}' was not found."))?;
             let generation = asset.image_generation.clone().unwrap();
             let mut scene = generation.scene;

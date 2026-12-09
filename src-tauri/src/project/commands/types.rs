@@ -41,6 +41,15 @@ pub enum ProjectCommand {
     },
     #[serde(rename = "image.draft.select")]
     ImageDraftSelect { id: String },
+    #[serde(rename = "image.edit.add")]
+    ImageEditAdd { id: String, name: String, source: String, #[serde(default)] prompt: String },
+    #[serde(rename = "image.template.add")]
+    ImageTemplateAdd { id: String, name: String, source: String, options: super::image_edits::TemplateOptions },
+    #[serde(rename = "image.template.set")]
+    ImageTemplateSet { id: String, options: super::image_edits::TemplateOptions },
+    #[serde(rename = "image.mask.set")]
+    ImageMaskSet { id: String, #[serde(deserialize_with = "required_mask_points")] points: Option<Vec<slopus_core::image_mask::MaskPoint>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")] contours: Option<Vec<Vec<slopus_core::image_mask::MaskPoint>>> },
     #[serde(rename = "image.configure")]
     ImageConfigure {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -344,6 +353,10 @@ pub(super) fn command_name(command: &ProjectCommand) -> &'static str {
         ProjectCommand::ImageConfigure { .. } => "image.configure",
         ProjectCommand::ImageDraftAdd { .. } => "image.draft.add",
         ProjectCommand::ImageDraftSelect { .. } => "image.draft.select",
+        ProjectCommand::ImageEditAdd { .. } => "image.edit.add",
+        ProjectCommand::ImageTemplateAdd { .. } => "image.template.add",
+        ProjectCommand::ImageTemplateSet { .. } => "image.template.set",
+        ProjectCommand::ImageMaskSet { .. } => "image.mask.set",
         ProjectCommand::ImageNodeAdd { .. } => "image.node.add",
         ProjectCommand::ImageNodeSet { .. } => "image.node.set",
         ProjectCommand::ImageNodeMove { .. } => "image.node.move",
@@ -365,4 +378,8 @@ pub(super) fn command_name(command: &ProjectCommand) -> &'static str {
         ProjectCommand::ClipSet { .. } => "clip.set",
         ProjectCommand::ClipRemove { .. } => "clip.remove",
     }
+}
+
+fn required_mask_points<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Vec<slopus_core::image_mask::MaskPoint>>, D::Error> {
+    Deserialize::deserialize(deserializer)
 }

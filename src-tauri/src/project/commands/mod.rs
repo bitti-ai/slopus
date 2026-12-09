@@ -5,6 +5,7 @@ mod effects;
 mod jsonl;
 mod images;
 mod image_drafts;
+mod image_edits;
 mod patch;
 mod project;
 mod references;
