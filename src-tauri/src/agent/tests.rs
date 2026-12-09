@@ -267,9 +267,8 @@ fn provider_specs_are_argument_vectors_and_confined_to_root() {
         .as_deref()
         .unwrap()
         .contains("hello; rm -rf ."));
-    assert!(claude.args.iter().any(|arg| arg
-        .to_string_lossy()
-        .contains("Sound is the scene.add or scene.set sound field")));
+    assert!(claude.stdin_payload.as_deref().unwrap()
+        .contains("Sound is the scene.add or scene.set sound field"));
     let codex = CodexProvider
         .command_spec(root.path(), Path::new("codex"), &config, "hello", None)
         .unwrap();
