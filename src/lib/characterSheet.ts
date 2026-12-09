@@ -26,6 +26,14 @@ export function characterSheetViewDimensions(height: number) {
   return CHARACTER_SHEET_VIEWS.map((_, index) => ({ width: index === 0 ? height : Math.round(height * 9 / 16 / 32) * 32, height }));
 }
 
+/** Submitted H3 Image snapshots contain scaled pixels instead of the editable preset. */
+export function characterSheetPresetHeight(height?: number): number | undefined {
+  if (height === undefined || CHARACTER_SHEET_HEIGHTS.some((preset) => preset === height)) return height;
+  const scale = imageResolutionScale("h3_image");
+  return CHARACTER_SHEET_HEIGHTS.reduce((closest, preset) =>
+    Math.abs(Math.floor(preset * scale / 32) * 32 - height) < Math.abs(Math.floor(closest * scale / 32) * 32 - height) ? preset : closest);
+}
+
 export function characterSheetDimensions(resolution: ProjectConfig["settings"]["resolution"], requestedHeight?: number, modelType?: string) {
   if (requestedHeight !== undefined && !CHARACTER_SHEET_HEIGHTS.some((height) => height === requestedHeight)) throw new Error("Choose a supported character sheet height.");
   const preset = requestedHeight ?? Math.max(512, Math.min(2048, Math.round(outputDimensions(resolution, "1:1").height / 512) * 512));

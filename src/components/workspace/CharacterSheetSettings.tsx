@@ -1,7 +1,7 @@
 import { SliderNumberInput, GENERATION_STEPS_RANGE } from "./SliderNumberInput";
 import { imageSettings } from "../../lib/imageSettings";
-import { useMemo, useState } from "react";
-import { CHARACTER_SHEET_HEIGHTS, CHARACTER_SHEET_ORDER, CHARACTER_SHEET_VIEWS, characterSheetDimensions, characterSheetViewDimensions, characterSheetViewIndices, characterSheetViews, compileCharacterSheet, emptyCharacterSheetOptions, type CharacterSheetOptions } from "../../lib/characterSheet";
+import { useEffect, useMemo, useState } from "react";
+import { CHARACTER_SHEET_HEIGHTS, CHARACTER_SHEET_ORDER, CHARACTER_SHEET_VIEWS, characterSheetDimensions, characterSheetPresetHeight, characterSheetViewDimensions, characterSheetViewIndices, characterSheetViews, compileCharacterSheet, emptyCharacterSheetOptions, type CharacterSheetOptions } from "../../lib/characterSheet";
 import type { ProjectAsset, ProjectConfig } from "../../lib/project";
 import { ComboBox, InfoBar, ItemHeader, PropRow, ToggleSwitch } from "../ui";
 import { Dismiss16, Sparkle16 } from "../ui/icons";
@@ -9,21 +9,25 @@ import { PromptTextField, type PromptReference } from "./PromptTextField";
 import { TemplateDebugPrompt } from "./TemplateDebugPrompt";
 import { generationStepsForTemplate } from "../../lib/settings";
 
-export function CharacterSheetSettings({ config, source, references, missingLabel, defaultSteps, modelType, disabledReason, busy, initialOptions, onExecute, onClose }: {
+export function CharacterSheetSettings({ config, source, references, missingLabel, defaultSteps, modelType, disabledReason, busy, initialOptions, onChange, onExecute, onClose }: {
   config: ProjectConfig; source: ProjectAsset; references: PromptReference[]; missingLabel: (id: string) => string;
   defaultSteps: number; disabledReason: string | null; busy: boolean;
   modelType?: string;
   initialOptions?: CharacterSheetOptions;
+  onChange?: (options: CharacterSheetOptions) => void;
   onExecute: (options: CharacterSheetOptions) => void; onClose: () => void;
 }) {
   const [options, setOptions] = useState<CharacterSheetOptions>(() => ({ ...emptyCharacterSheetOptions(), height: characterSheetDimensions(imageSettings(config).resolution)[0].height,
-    steps: defaultSteps, seed: config.imageScene?.seed ?? -1, ...initialOptions,
+    steps: defaultSteps, seed: config.imageScene?.seed ?? -1, ...initialOptions, ...(initialOptions ? { height: characterSheetPresetHeight(initialOptions.height) } : {}),
     // Older submitted sheets always generated all four views.
     ...(initialOptions && !initialOptions.views ? { views: { closeUp: true, front: true, side: true, back: true } } : {}) }));
+  useEffect(() => {
+    if (initialOptions) setOptions({ ...initialOptions, height: characterSheetPresetHeight(initialOptions.height), views: initialOptions.views ?? { closeUp: true, front: true, side: true, back: true } });
+  }, [initialOptions]);
   // Submitted snapshots store actual pixels; editable settings store preset heights.
-  const dimensions = initialOptions?.height !== undefined ? characterSheetViewDimensions(initialOptions.height)
+  const dimensions = busy && initialOptions?.height !== undefined ? characterSheetViewDimensions(initialOptions.height)
     : characterSheetDimensions(imageSettings(config).resolution, options.height, modelType);
-  const resolutionOptions = initialOptions?.height !== undefined ? [{ value: initialOptions.height, label: `${initialOptions.height} px high` }]
+  const resolutionOptions = busy && initialOptions?.height !== undefined ? [{ value: initialOptions.height, label: `${initialOptions.height} px high` }]
     : CHARACTER_SHEET_HEIGHTS.map((height) => ({ value: height, label: `${characterSheetDimensions(imageSettings(config).resolution, height, modelType)[0].height} px high` }));
   const selectedViews = characterSheetViews(options);
   const indices = characterSheetViewIndices(options);
@@ -35,7 +39,8 @@ export function CharacterSheetSettings({ config, source, references, missingLabe
   }, [config, source, options, steps, modelType]);
   const validation = compiled.error;
   const update = <K extends keyof CharacterSheetOptions,>(field: K, value: CharacterSheetOptions[K]) => {
-    setOptions((current) => ({ ...current, [field]: value })); setError(null);
+    const next = { ...options, [field]: value };
+    setOptions(next); onChange?.(next); setError(null);
   };
   return <aside className="image-inspector image-template-settings" aria-label="Character sheet settings">
     <ItemHeader name="Character sheet" meta="Template" actions={<button type="button" className="icon-button" aria-label="Close template settings" data-tooltip="Back to image settings" onClick={onClose}><Dismiss16 aria-hidden="true" /></button>} />
@@ -52,7 +57,7 @@ export function CharacterSheetSettings({ config, source, references, missingLabe
           <ToggleSwitch id={`character-sheet-${view.id}`} aria-label={view.label} checked={selectedViews[view.id]} disabled={busy}
             onChange={(checked) => update("views", { ...selectedViews, [view.id]: checked })} />
         </PropRow>)}
-        <PropRow label="Resolution" htmlFor="character-sheet-resolution" tooltip="Width follows the selected view proportions."><ComboBox id="character-sheet-resolution" aria-label="Character sheet resolution" value={options.height} disabled={busy}
+        <PropRow label="Resolution" htmlFor="character-sheet-resolution" tooltip="Width follows the selected view proportions."><ComboBox id="character-sheet-resolution" aria-label="Character sheet resolution" value={busy ? initialOptions?.height ?? options.height : options.height} disabled={busy}
           options={resolutionOptions} onChange={(height) => update("height", height)} /></PropRow>
         <p className="image-inspector__caption">Sheet size: {indices.reduce((width, index) => width + dimensions[index].width, 0)} × {dimensions[0].height} px.</p>
         <PropRow label="Steps" htmlFor="character-sheet-steps" tooltip="All selected views use the same step count."><SliderNumberInput id="character-sheet-steps" aria-label="Steps" {...GENERATION_STEPS_RANGE} required disabled={busy || modelType === "h3_image"}

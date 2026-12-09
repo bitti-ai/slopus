@@ -52,8 +52,8 @@ pub(super) fn validate(
             // cache if the provider repeats its request after completion.
             // The queue host permits new renders only from editable drafts.
             if !config.assets.iter().any(|asset| &asset.id == image && asset.kind == "image"
-                && asset.image_generation.as_ref().is_some_and(|snapshot| snapshot.template.is_none())) {
-                return Err(format!("Image draft or result '{image}' was not found. Use image.draft.add first."));
+                && asset.image_generation.is_some()) {
+                return Err(format!("Image draft or result '{image}' was not found. Use image.draft.add, image.edit.add or image.template.add first."));
             }
             if generators.settings["templates"].as_array().is_some_and(|templates| templates.iter().any(|item|
                 item["id"].as_str() == Some(template) && item["mode"].as_str() == Some("animate"))) {
@@ -140,6 +140,23 @@ mod tests {
         generators.settings["templates"][0]["mode"] = json!("animate");
         assert!(validate(&command, &prepared, &generators).is_err());
         assert!(parse_turn_result(&json!({"kind":"generation","summary":"Bad","command":{"op":"image.generate","image":"poster","template":"chosen","relativePath":"fake.png"}}).to_string()).is_err());
+    }
+
+    #[test]
+    fn image_templates_can_be_prepared_generated_and_repeated_for_receipts() {
+        let mut config: ProjectConfig = serde_json::from_str(include_str!("../../../fixtures/project-v1-complete.json")).unwrap();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/image-edit-commands.json")).unwrap();
+        config.assets.push(serde_json::from_value(fixture["source"].clone()).unwrap());
+        let generators = GeneratorContext { settings: json!({"templates":[{"id":"chosen","modelType":"ideogram4.6","mode":"prompt"}]}), ..Default::default() };
+        for (index, id) in [(0, "edit"), (4, "zoom"), (5, "character")] {
+            let response = json!({"kind":"generation","summary":"Prepare and render","prepare":[fixture["commands"][index]],
+                "command":{"op":"image.generate","image":id,"template":"chosen"}});
+            let AgentTurnResult::Generation { command, prepare, .. } = parse_turn_result(&response.to_string()).unwrap() else { panic!() };
+            let mut prepared = crate::project::commands::execute_commands_at(&config, &prepare, &config.updated_at).unwrap();
+            validate(&command, &prepared, &generators).unwrap();
+            prepared.assets.iter_mut().find(|a| a.id == id).unwrap().image_draft = Some(false);
+            validate(&command, &prepared, &generators).unwrap();
+        }
     }
 
     #[test]

@@ -2,6 +2,8 @@
 
 ## 0.4.3
 
+- The agent can prepare saved-image edits with lasso masks, Zoom/extend drafts and character sheets, adjust their settings, and generate into the prepared image-bar entries. Template drafts can also be edited and executed from the image inspector.
+
 - Selecting an image-scene object fades the other bounding-box names to emphasize the selection.
 - Fixed long agent conversations creating a scrollbar for the entire application window; scrolling stays within the panels.
 - Fixed Codex agent approval warnings by explicitly using non-interactive approval settings with its read-only sandbox.

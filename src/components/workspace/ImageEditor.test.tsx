@@ -5,6 +5,7 @@ import { useState } from "react";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { promptValue, typePrompt } from "./promptTestUtils";
 import { afterEach, expect, it, vi } from "vitest";
+import { applyImageEditCommand } from "../../lib/imageEditCommands";
 import { ImageEditor } from "./ImageEditor";
 import { choose, comboValue } from "./comboTestUtils";
 import { imageGenerationSnapshotSchema, parseProjectConfig, referenceImages, sceneFrameInputs, type ProjectConfig } from "../../lib/project";
@@ -1482,4 +1483,38 @@ it.each([fiboBaseTemplate(), { ...fiboImageTemplate(), editingModel: false }])("
   expect(screen.getByRole("radio", { name: "Lasso" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Template" }));
   expect(screen.getByRole("menuitem", { name: "Zoom" })).toBeDisabled();
+});
+
+it.each(["extend", "character-sheet"] as const)("opens and edits a prepared %s draft before generation", (kind) => {
+  const initial = parseProjectConfig(fixture);
+  initial.assets = [{ id: "source", kind: "image", name: "Original", mimeType: "image/png", relativePath: "media/source.png", width: 512, height: 512, createdAt: initial.createdAt }];
+  const prepared = applyImageEditCommand(initial, { op: "image.template.add", id: "prepared", name: "Prepared template", source: "source",
+    options: kind === "extend" ? { kind, prompt: "Forest", steps: 12, seed: 1, bounds: { x: -64, y: -64, width: 640, height: 640 } }
+      : { kind, prompt: "Same outfit", steps: 12, seed: 1, height: 512, views: { closeUp: false, front: true, side: false, back: false } } }, initial.updatedAt);
+  const current = setup(prepared);
+  const panel = within(screen.getByRole("complementary", { name: `${kind === "extend" ? "Zoom" : "Character sheet"} settings` }));
+  expect(panel.getByLabelText("Steps")).toHaveValue(12);
+  expect(panel.getByLabelText("Seed")).toBeEnabled();
+  fireEvent.change(panel.getByLabelText("Seed"), { target: { value: "42" } });
+  expect(current().assets.find((a) => a.id === "prepared")?.imageGeneration?.template?.seed).toBe(42);
+  expect(current().assets.filter((a) => a.id === "prepared")).toHaveLength(1);
+  if (kind === "character-sheet") {
+    choose("Character sheet resolution", "1024 px high");
+    expect(current().assets.find((a) => a.id === "prepared")?.height).toBe(1024);
+  }
+});
+
+it("reopens a failed scaled character-sheet draft with an editable resolution preset", () => {
+  const initial = parseProjectConfig(fixture);
+  const source = { id: "source", kind: "image" as const, name: "Original", mimeType: "image/png", relativePath: "media/source.png", width: 512, height: 512, createdAt: initial.createdAt };
+  initial.assets = [source];
+  const prepared = createTemplateImageDraft(initial, "failed", "Failed sheet", {
+    ...imageGenerationSnapshot(initial, "Character", "missing"),
+    template: { kind: "character-sheet", sourceId: source.id, sourceName: source.name, generatorName: "H3 Image", prompt: "Same outfit", height: 3424, steps: 6, seed: -1 },
+  }, { width: 9184, height: 3424 });
+  const current = setup(prepared);
+  const panel = within(screen.getByRole("complementary", { name: "Character sheet settings" }));
+  expect(comboValue(panel.getByLabelText("Character sheet resolution"))).toBe("2048");
+  fireEvent.change(panel.getByLabelText("Seed"), { target: { value: "42" } });
+  expect(current().assets.find((a) => a.id === "failed")?.imageGeneration?.template).toMatchObject({ height: 2048, seed: 42 });
 });

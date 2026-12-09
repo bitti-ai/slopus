@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { applyImageEditCommand } from "./imageEditCommands";
 import { installH3TestDependencies } from "./h3TestUtils";
 import { createGeneratorTemplate, newH3Templates, kreaImageTemplates, mossImageTemplate, fiboImageTemplate, fiboBaseTemplate } from "./settings";
 import { waitFor } from "@testing-library/react";
@@ -918,6 +919,58 @@ describe("agent scene generation", () => {
     ] });
     return chosen;
   };
+
+  it.each(["edit", "extend", "character-sheet"] as const)("generates an agent %s draft into its existing entry", async (kind) => {
+    const chosen = { ...templates(), modelType: "ideogram4.6", defaultSteps: 12 };
+    saveGeneratorTemplateSettings({ templates: [chosen], defaultTemplateId: chosen.id });
+    const { queue, first } = setup();
+    first.update((config) => ({ ...config, assets: [{ id: "source", kind: "image", name: "Original", mimeType: "image/png", relativePath: "media/source.png", width: 512, height: 512, createdAt: config.createdAt }] }));
+    first.update((config) => applyImageEditCommand(config, kind === "edit"
+      ? { op: "image.edit.add", id: "prepared", name: "My result", source: "source", prompt: "Warmer light" }
+      : { op: "image.template.add", id: "prepared", name: "My result", source: "source", options: kind === "extend"
+        ? { kind, prompt: "Forest", steps: 12, seed: 1, bounds: { x: -64, y: -64, width: 640, height: 640 } }
+        : { kind, prompt: "Same outfit", steps: 12, seed: 1, height: 512, views: { closeUp: false, front: true, side: false, back: false } } }, config.updatedAt));
+    const before = first.getSnapshot().config;
+    vi.mocked(invoke).mockResolvedValue({ relativePath: "media/generated/result.png", width: 640, height: 640 });
+    const pending = generateAgentImage(queue, first, { op: "image.generate", image: "prepared", template: chosen.id }, new AbortController().signal, vi.fn());
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+    expect(first.getSnapshot().config.assets.map((a) => a.id)).toEqual(["source", "prepared"]);
+    expect(queue.getSnapshot()[0].imageDraftId).toBe("prepared");
+    const [request] = vi.mocked(enqueueSlopfabGeneration).mock.calls[0];
+    if (kind !== "edit") expect(request).toMatchObject({ steps: 12, imageSnapback: false });
+    emit("slopfab-job", { jobId: request.jobId, state: "framesReady" });
+    await expect(pending).resolves.toMatchObject({ status: "completed", image: "prepared", assetId: "prepared", outputRelativePath: "media/generated/result.png" });
+    const current = first.getSnapshot().config;
+    expect(current.assets).toHaveLength(2);
+    expect(current.assets[0]).toEqual(before.assets[0]);
+    expect(current.assets[1]).toMatchObject({ id: "prepared", name: "My result", imageDraft: false, parentAssetId: "source" });
+    expect(current.settings).toEqual(before.settings);
+    expect(current.timeline).toEqual(before.timeline);
+  });
+
+  it("retries a cancelled template without reusing its work ID or duplicating the draft", async () => {
+    vi.mocked(invoke).mockResolvedValue(null);
+    const chosen = templates();
+    const { queue, first } = setup();
+    first.update((config) => ({ ...config, assets: [{ id: "source", kind: "image", name: "Original", mimeType: "image/png", relativePath: "media/source.png", width: 512, height: 512, createdAt: config.createdAt }] }));
+    first.update((config) => applyImageEditCommand(config, { op: "image.template.add", id: "prepared", name: "My result", source: "source",
+      options: { kind: "extend", prompt: "Forest", steps: 12, seed: 1, bounds: { x: -64, y: -64, width: 640, height: 640 } } }, config.updatedAt));
+    const run = () => generateAgentImage(queue, first, { op: "image.generate", image: "prepared", template: chosen.id }, new AbortController().signal, vi.fn());
+    const pending = run();
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+    const firstId = queue.getSnapshot()[0].id;
+    await queue.cancel(firstId);
+    emit("slopfab-job", { jobId: firstId, state: "cancelled" });
+    await expect(pending).resolves.toMatchObject({ status: "cancelled" });
+    const retry = run();
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledTimes(2));
+    const secondId = queue.getSnapshot()[1].id;
+    expect(secondId).not.toBe(firstId);
+    expect(first.getSnapshot().config.assets).toHaveLength(2);
+    await queue.cancel(secondId);
+    emit("slopfab-job", { jobId: secondId, state: "cancelled" });
+    await expect(retry).resolves.toMatchObject({ status: "cancelled", workId: secondId });
+  });
 
   it("generates the named image draft at its saved dimensions, preserves other drafts and waits for saving", async () => {
     const chosen = templates();

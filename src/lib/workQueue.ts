@@ -458,7 +458,7 @@ export class WorkQueue {
     this.publish(); this.icons.yieldToVideo(); void this.pump();
     return id;
   }
-  enqueueExtendImage(session: ProjectSession, template: GeneratorTemplate, sourceId: string, options: ExtendOptions) {
+  enqueueExtendImage(session: ProjectSession, template: GeneratorTemplate, sourceId: string, options: ExtendOptions, draftId?: string) {
     if (!isTauri()) throw new Error("Zoom requires the desktop app.");
     if (!templateSupportsOutpainting(template)) throw new Error("Choose a generator that supports image editing for Zoom.");
     if (template.mode === "animate") throw new Error("Choose a prompt generator for Zoom.");
@@ -471,6 +471,12 @@ export class WorkQueue {
     const config = structuredClone({ ...current, providerSettings: { ...current.providerSettings,
       slopfab: engineProviderSetting(template.paths, current.providerSettings.slopfab, template.attention, template.loras, template.mode ?? "prompt", template.additionalSafetensors, false, template.sources, template) } });
     const id = `extend-${crypto.randomUUID()}`;
+    if (draftId) {
+      const draft = current.assets.find((asset) => asset.id === draftId);
+      if (!draft?.imageDraft || draft.imageGeneration?.template?.kind !== "extend" || draft.imageGeneration.template.sourceId !== sourceId)
+        throw new Error("Choose a matching ungenerated template draft.");
+      if (this.items.some((item) => item.projectKey === projectKey && item.imageDraftId === draftId && isWorkActive(item))) return;
+    }
     const sourceRelativePath = `cache/extend-images/${id}/canvas.png`;
     const compiled = compileExtendImage(config, source, sourceRelativePath, options, template.modelType);
     // Outpainting uses the positioned canvas as context. Crop regeneration
@@ -491,17 +497,18 @@ export class WorkQueue {
       usedSeed: request.seed,
       template: { kind: "extend", sourceId, sourceName: source.name, generatorName: template.name, ...structuredClone(options), steps: request.steps },
     };
-    this.work.set(id, { id, image: true, imageDraftId: id, extend: { sourceId, name: resultName, options: structuredClone(options) }, imageParentId: sourceId,
+    this.work.set(id, { id, image: true, imageDraftId: draftId ?? id, extend: { sourceId, name: resultName, options: structuredClone(options) }, imageParentId: sourceId,
       imageGeneration,
       session, sceneId: current.imageScene?.nodes[0].id ?? "image-root", config, snapshot: JSON.stringify(current.imageScene), request, submitted: false, cancelled: false, done, finish });
-    this.items = [...this.items, { id, kind: "image", imageAssetId: sourceId, imageDraftId: id, projectKey, folderPath: session.record.folderPath, projectName: config.name,
+    this.items = [...this.items, { id, kind: "image", imageAssetId: sourceId, imageDraftId: draftId ?? id, projectKey, folderPath: session.record.folderPath, projectName: config.name,
       sceneId: this.work.get(id)!.sceneId, title: `Zoom · ${source.name}`, submittedAt: new Date().toISOString(), status: "queued", progress: 0,
       detail: regenerate ? "Waiting to regenerate selection" : "Waiting to extend image", error: null, completionAt: null, cancelling: false, needsSave: false,
       settings: { frames: 1, steps: request.steps, seed: request.seed, canvasWidth: request.canvasWidth, canvasHeight: request.canvasHeight } }];
-    session.update((current) => createTemplateImageDraft(current, id, resultName, imageGeneration, compiled.layout.output));
+    session.update((current) => createTemplateImageDraft(current, draftId ?? id, resultName, imageGeneration, compiled.layout.output));
     this.publish(); this.icons.yieldToVideo(); void this.pump();
+    return id;
   }
-  enqueueCharacterSheet(session: ProjectSession, template: GeneratorTemplate, sourceId: string, options?: CharacterSheetOptions) {
+  enqueueCharacterSheet(session: ProjectSession, template: GeneratorTemplate, sourceId: string, options?: CharacterSheetOptions, draftId?: string) {
     if (!isTauri()) throw new Error("Character sheet generation requires the desktop app.");
     if (!generatorModel(template.modelType).characterSheets) throw new Error("Choose a generator that supports image references for character sheets.");
     if (!templateSupportsImages(template)) throw new Error("Choose an image generator for the character sheet.");
@@ -513,6 +520,12 @@ export class WorkQueue {
     const config = structuredClone({ ...current, providerSettings: { ...current.providerSettings,
       slopfab: engineProviderSetting(template.paths, current.providerSettings.slopfab, template.attention, template.loras, template.mode ?? "prompt", template.additionalSafetensors, false, template.sources, template) } });
     const id = `character-sheet-${crypto.randomUUID()}`;
+    if (draftId) {
+      const draft = current.assets.find((asset) => asset.id === draftId);
+      if (!draft?.imageDraft || draft.imageGeneration?.template?.kind !== "character-sheet" || draft.imageGeneration.template.sourceId !== sourceId)
+        throw new Error("Choose a matching ungenerated template draft.");
+      if (this.items.some((item) => item.projectKey === projectKey && item.imageDraftId === draftId && isWorkActive(item))) return;
+    }
     const frontRelativePath = `cache/character-sheets/${id}/1.png`;
     const views = compileCharacterSheet(config, source, frontRelativePath, options, template.modelType);
     config.imageScene = { ...(config.imageScene ?? createImageScene()),
@@ -538,17 +551,18 @@ export class WorkQueue {
       template: { kind: "character-sheet", sourceId, sourceName: source.name, generatorName: template.name, prompt: options?.prompt ?? "",
         height, steps: request.steps, seed: config.imageScene.seed, views: characterSheetViews(options) },
     };
-    this.work.set(id, { id, image: true, imageDraftId: id, characterSheet: { views, dimensions, order, sourceId, name: `Character sheet - ${source.name}`, index: 0 },
+    this.work.set(id, { id, image: true, imageDraftId: draftId ?? id, characterSheet: { views, dimensions, order, sourceId, name: `Character sheet - ${source.name}`, index: 0 },
       imageGeneration,
       session, sceneId: current.imageScene?.nodes[0].id ?? "image-root", config, snapshot: JSON.stringify(current.imageScene),
       request, submitted: false, cancelled: false, done, finish });
-    this.items = [...this.items, { id, kind: "image", imageAssetId: sourceId, imageDraftId: id, projectKey, folderPath: session.record.folderPath, projectName: config.name,
+    this.items = [...this.items, { id, kind: "image", imageAssetId: sourceId, imageDraftId: draftId ?? id, projectKey, folderPath: session.record.folderPath, projectName: config.name,
       sceneId: this.work.get(id)!.sceneId, title: `Character sheet · ${source.name}`, submittedAt: new Date().toISOString(),
       status: "queued", progress: 0, detail: "Waiting to generate character sheet", error: null, completionAt: null, cancelling: false, needsSave: false,
       settings: { frames: order.length, steps: request.steps, seed: request.seed, canvasWidth: width, canvasHeight: height } }];
-    session.update((current) => createTemplateImageDraft(current, id, `Character sheet - ${source.name}`, imageGeneration,
+    session.update((current) => createTemplateImageDraft(current, draftId ?? id, `Character sheet - ${source.name}`, imageGeneration,
       { width: indices.reduce((total, index) => total + dimensions[index].width, 0), height }));
     this.publish(); this.icons.yieldToVideo(); void this.pump();
+    return id;
   }
   /** Queues encoding one reference's images, video or sound into a refmod file. */
   exportReferenceRefmod(session: ProjectSession, referenceId: string, outputPath: string) {
@@ -929,7 +943,7 @@ export class WorkQueue {
       scene.referenceIds = [];
       scene.generationEffects = work.request.generationEffects;
       const generation = { ...work.imageGeneration!, scene };
-      work.session.update(derivedImageUpdate(work.id, sheet.sourceId, { id: work.id, kind: "image", name: sheet.name,
+      work.session.update(derivedImageUpdate(work.imageDraftId ?? work.id, sheet.sourceId, { id: work.id, kind: "image", name: sheet.name,
         ...saved, mimeType: "image/png", imageGeneration: generation, createdAt: new Date().toISOString() }));
       try { await work.session.save(); this.patch(work.id, { status: "completed", progress: 1, detail: "Character sheet saved" }); }
       catch (reason) { this.patch(work.id, { status: "failed", progress: 1, needsSave: true, detail: "Character sheet created; project save failed", error: describeDiagnosticError(reason) }); }
@@ -1022,7 +1036,7 @@ export class WorkQueue {
       } else if (work.extend) {
         const scene = createImageEditScene({ ...saved, name: work.extend.name }, { ...work.config.imageScene!, steps: work.request.steps, seed: work.request.seed, generationEffects: work.request.generationEffects });
         work.imageGeneration = { ...work.imageGeneration!, scene };
-        work.session.update(derivedImageUpdate(work.id, work.extend.sourceId, { id: work.id, kind: "image", name: work.extend.name,
+        work.session.update(derivedImageUpdate(work.imageDraftId ?? work.id, work.extend.sourceId, { id: work.id, kind: "image", name: work.extend.name,
           ...saved, mimeType: "image/png", imageGeneration: work.imageGeneration, createdAt: new Date().toISOString() }));
       } else {
         work.session.update(imageResultUpdate({ id: work.id, imageDraftId: work.imageDraftId, imageParentId: work.imageParentId,
@@ -1049,7 +1063,7 @@ function sceneUpdate(sceneId: string, patch: Partial<GenerationJob>) {
 
 function derivedImageUpdate(id: string, sourceId: string, asset: ProjectAsset) {
   return (current: ProjectConfig) => completeImageDraft(current, id, {
-    ...asset, parentAssetId: imageFamilyRoot(current.assets, sourceId),
+    ...asset, name: current.assets.find((item) => item.id === id)?.name ?? asset.name, parentAssetId: imageFamilyRoot(current.assets, sourceId),
   });
 }
 

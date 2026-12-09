@@ -1,3 +1,4 @@
+import { applyImageEditCommand, imageTemplateOptionsSchema } from "../../lib/imageEditCommands";
 import { imageCfgScale } from "../../lib/generatorModels";
 import { activeGenerationEffects } from "../../lib/generationEffects";
 import { GenerationEffects } from "./GenerationEffects";
@@ -48,8 +49,8 @@ const MAX_IMAGE_ZOOM = 8;
 export function ImageEditor({ config, folderPath, onChange: changeConfig, onGenerate, onGenerateCharacterSheet, onGenerateExtend, onCancel, onOpenGenerator, onOpenReferences, workItems = [], openImage, onImageOpened, onBackNavigationChange }: {
   config: ProjectConfig; folderPath: string; onChange: (update: ConfigUpdate) => void;
   onGenerate: (template: GeneratorTemplate, count: number) => void; onCancel: (id: string) => Promise<void>; workItems?: readonly WorkItem[];
-  onGenerateCharacterSheet?: (template: GeneratorTemplate, sourceId: string, options: CharacterSheetOptions) => void;
-  onGenerateExtend?: (template: GeneratorTemplate, sourceId: string, options: ExtendOptions) => void;
+  onGenerateCharacterSheet?: (template: GeneratorTemplate, sourceId: string, options: CharacterSheetOptions, draftId?: string) => void;
+  onGenerateExtend?: (template: GeneratorTemplate, sourceId: string, options: ExtendOptions, draftId?: string) => void;
   onOpenGenerator?: (jobId: string) => void;
   onOpenReferences?: () => void;
   openImage?: { id: string };
@@ -207,8 +208,14 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
   const generationPreview = active ? work.preview : undefined;
   const output = config.assets.find((asset) => asset.id === scene.outputAssetId);
   const templateSnapshot = output?.imageDraft ? output.imageGeneration?.template : undefined;
-  const runningTemplate = active ? templateSnapshot : undefined;
+  const runningTemplate = templateSnapshot;
   const templateSource = runningTemplate && config.assets.find((asset) => asset.id === runningTemplate.sourceId);
+  const updateTemplate = (options: unknown) => attempt(() => {
+    const parsed = imageTemplateOptionsSchema.parse(options);
+    onChange((current) => applyImageEditCommand(current, { op: "image.template.set", id: output!.id, options: parsed }, new Date().toISOString()));
+  });
+  const extendRecipeOptions = runningTemplate?.kind === "extend" ? { kind: "extend" as const, bounds: runningTemplate.bounds,
+    prompt: runningTemplate.prompt, steps: runningTemplate.steps, seed: runningTemplate.seed } : undefined;
   let extendSize: { width: number; height: number } | null = null;
   if (extendMode && extendOptions && output?.width && output.height) {
     try { extendSize = extendOutputDimensions(config, extendOptions.bounds, template?.modelType); }
@@ -759,6 +766,8 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
     <section className="image-center" aria-label="Image panel">
       {extendMode && output && extendOptions ? <ExtendCanvas source={output} folderPath={folderPath} bounds={extendOptions.bounds}
         onChange={(bounds) => setExtendOptions((current) => current ? { ...current, bounds } : current)} disabled={Boolean(active)} /> :
+      !active && extendRecipeOptions && templateSource ? <ExtendCanvas source={templateSource} folderPath={folderPath} bounds={extendRecipeOptions.bounds}
+        onChange={(bounds) => updateTemplate({ ...extendRecipeOptions, bounds })} disabled={false} /> :
       <div ref={viewport} tabIndex={0} className={`image-viewport${panning ? " panning" : ""}`}
         onContextMenu={(event) => { event.preventDefault(); openCanvasMenu(event.clientX, event.clientY); }}
         onKeyDown={(event) => {
@@ -812,13 +821,16 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
       disabledReason={referencesBlocked ?? (!isTauri() ? "Template execution is available in the desktop app." : !onGenerateCharacterSheet || !template || !templateUsable(template) ? "Choose a downloaded generator to execute this template." : null)}
       onExecute={(options) => onGenerateCharacterSheet?.(template!, output.id, options)} onClose={() => setTemplateSourceId(null)}
     /> : runningTemplate && templateSource ? runningTemplate.kind === "extend" ? <ExtendSettings
-      config={config} source={templateSource} options={runningTemplate} onChange={() => {}}
-      references={promptReferences} missingLabel={missingReference} busy disabledReason={null}
-      onExecute={() => {}} onClose={() => selectImage(templateSource.id)}
+      config={config} source={templateSource} options={runningTemplate} onChange={(options) => updateTemplate({ kind: "extend", bounds: options.bounds, prompt: options.prompt, steps: options.steps, seed: options.seed })}
+      references={promptReferences} missingLabel={missingReference} busy={Boolean(active)}
+      disabledReason={outpaintingBlocked ?? (!isTauri() ? "Template execution is available in the desktop app." : !onGenerateExtend || !template || !templateUsable(template) ? "Choose a downloaded generator to execute this template." : null)}
+      onExecute={() => attempt(() => onGenerateExtend?.(template!, templateSource.id, runningTemplate, output!.id))} onClose={() => selectImage(templateSource.id)}
     /> : <CharacterSheetSettings key={output!.id}
-      config={config} source={templateSource} initialOptions={runningTemplate} defaultSteps={runningTemplate.steps} modelType={usedGenerator?.modelType}
-      references={promptReferences} missingLabel={missingReference} busy disabledReason={null}
-      onExecute={() => {}} onClose={() => selectImage(templateSource.id)}
+      config={config} source={templateSource} initialOptions={runningTemplate} defaultSteps={runningTemplate.steps} modelType={(active ? usedGenerator : template)?.modelType}
+      references={promptReferences} missingLabel={missingReference} busy={Boolean(active)}
+      disabledReason={referencesBlocked ?? (!isTauri() ? "Template execution is available in the desktop app." : !onGenerateCharacterSheet || !template || !templateUsable(template) ? "Choose a downloaded generator to execute this template." : null)}
+      onChange={(options) => updateTemplate({ kind: "character-sheet", prompt: options.prompt, height: options.height, steps: options.steps, seed: options.seed, views: options.views })}
+      onExecute={(options) => onGenerateCharacterSheet?.(template!, templateSource.id, options, output!.id)} onClose={() => selectImage(templateSource.id)}
     /> : <aside className="image-inspector" aria-label="Image node inspector">
       {/* The selected node heads the inspector, not an "Inspector" title. */}
       {/* The name is edited in place in the header, as a shot's or a clip's

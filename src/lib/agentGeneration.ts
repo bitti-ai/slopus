@@ -2,13 +2,16 @@ import { isTauri } from "./persistence";
 import { albumCoverGenerator } from "./referenceIconSettings";
 import { restoreGeneratedImage, saveImageDraft } from "./imageHistory";
 import { compileImagePrompt } from "./imagePrompt";
+import { compileExtendImage } from "./extendImage";
+import { compileCharacterSheet, characterSheetPresetHeight } from "./characterSheet";
+import { generatorModel } from "./generatorModels";
 import { compileImageEdits } from "./imageEditing";
 import { imageScenePrompt } from "./imageScene";
 import { longShotBlocker } from "./longShot";
 import { continuationBlocker, continuationSceneId, generationAssetId, sceneGenerationPending, sceneGenerationSnapshot, sceneTypeFor } from "./project";
 import type { ProjectSession } from "./projectSession";
 import { sceneLoraBlocker, sceneGenerationRequest, sendBlocker, templateSceneBlocker } from "./sceneGeneration";
-import { templateWithSceneLoras, generatorPathFields, loadGeneratorTemplateSettings, templateSupportsImages, templateSupportsMusic, templateUsable } from "./settings";
+import { templateWithSceneLoras, generatorPathFields, loadGeneratorTemplateSettings, templateSupportsImages, templateSupportsEditing, templateSupportsOutpainting, templateSupportsMusic, templateUsable } from "./settings";
 import { isWorkActive, projectQueueKey, type WorkQueue } from "./workQueue";
 
 export interface SceneGenerateCommand { op: "scene.generate"; scene: string; template: string }
@@ -103,7 +106,7 @@ export async function generateAgentImage(queue: WorkQueue, session: ProjectSessi
   signal.throwIfAborted();
   if (!isTauri()) throw new Error("Image generation requires the desktop app.");
   const config = session.getSnapshot().config;
-  const draft = config.assets.find((asset) => asset.id === command.image && asset.kind === "image" && asset.imageDraft && asset.imageGeneration && !asset.imageGeneration.template);
+  const draft = config.assets.find((asset) => asset.id === command.image && asset.kind === "image" && asset.imageDraft && asset.imageGeneration);
   if (!draft) throw new Error(`Editable image draft '${command.image}' was not found.`);
   const template = loadGeneratorTemplateSettings().templates.find((candidate) => candidate.id === command.template);
   if (!template) throw new Error(`Generator template '${command.template}' no longer exists.`);
@@ -114,11 +117,29 @@ export async function generateAgentImage(queue: WorkQueue, session: ProjectSessi
   }
   const restored = restoreGeneratedImage(saveImageDraft(config), draft.id);
   // Validate before switching the editor or submitting work.
-  if (!restored.imageScene || !imageScenePrompt(restored.imageScene)) throw new Error("Describe the image or add an object before generating.");
-  if (restored.imageScene?.rootType === "image") compileImageEdits(restored);
-  else compileImagePrompt(restored);
+  const savedRecipe = draft.imageGeneration!.template;
+  const recipe = savedRecipe?.kind === "character-sheet" ? { ...savedRecipe, height: characterSheetPresetHeight(savedRecipe.height) } : savedRecipe;
+  if (recipe) {
+    const source = restored.assets.find((asset) => asset.id === recipe.sourceId);
+    if (!source) throw new Error("The template source image no longer exists.");
+    if (recipe.kind === "extend") {
+      if (!templateSupportsOutpainting(template)) throw new Error("Choose a generator that supports Zoom.");
+      compileExtendImage(restored, source, "cache/agent-preview/canvas.png", recipe, template.modelType);
+    } else {
+      if (!generatorModel(template.modelType).characterSheets) throw new Error("Choose a generator that supports character sheets.");
+      compileCharacterSheet(restored, source, "cache/agent-preview/front.png", recipe, template.modelType);
+    }
+  } else {
+    if (!restored.imageScene || !imageScenePrompt(restored.imageScene)) throw new Error("Describe the image or add an object before generating.");
+    if (restored.imageScene.rootType === "image") {
+      if (!templateSupportsEditing(template)) throw new Error("Choose a generator that supports image editing.");
+      compileImageEdits(restored, { modelType: template.modelType });
+    } else compileImagePrompt(restored);
+  }
   session.update(restored);
-  const id = queue.enqueueImage(session, template);
+  const id = recipe?.kind === "extend" ? queue.enqueueExtendImage(session, template, recipe.sourceId, recipe, draft.id)
+    : recipe?.kind === "character-sheet" ? queue.enqueueCharacterSheet(session, template, recipe.sourceId, recipe, draft.id)
+    : queue.enqueueImage(session, template);
   if (!id) throw new Error("This image is already queued.");
   const cancel = () => { void queue.cancel(id).catch(() => undefined); };
   signal.addEventListener("abort", cancel, { once: true });
