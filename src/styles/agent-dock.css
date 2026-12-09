@@ -87,6 +87,9 @@
    the right in the accent fill, Slop's side on the left in a neutral bubble.
    The corner nearest the speaker is pinched to read as the bubble's tail. */
 .agent-message {
+  /* Keep the absolutely positioned, screen-reader-only speaker label inside
+     its bubble's scroll area instead of extending the document's height. */
+  position: relative;
   --bubble-radius: 16px;
   max-width: 85%;
   display: flex;

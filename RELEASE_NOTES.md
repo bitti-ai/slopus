@@ -2,6 +2,7 @@
 
 ## 0.4.3
 
+- Fixed long agent conversations creating a scrollbar for the entire application window; scrolling stays within the panels.
 - Fixed Codex agent approval warnings by explicitly using non-interactive approval settings with its read-only sandbox.
 - Added experimental Ideogram 4.6 image generation and masked editing on CUDA and Vulkan, with structured JSON captions, composition controls, lettering, palettes and up to nine reference images.
 - Added Ideogram Zoom for border extension and crop refinement, plus character sheets with selectable close-up, front, side and back views. Character sheets use the source for identity and share the generated front view as an outfit reference.

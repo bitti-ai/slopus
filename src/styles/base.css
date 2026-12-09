@@ -21,13 +21,14 @@ html,
 body,
 #root {
   min-width: 320px;
-  min-height: 100%;
+  height: 100%;
   margin: 0;
+  /* The document is the application frame. Panels own scrolling; even focus
+     changes and positioned descendants must not move the whole window. */
+  overflow: clip;
 }
 
 body {
-  min-height: 100vh;
-  overflow-x: hidden;
   /* Nothing in an editor is selected by dragging across it. Every surface here
      is a control — clips are dragged, panels are scrolled, the ruler is
      scrubbed — and a gesture that misses one used to leave a blue smear across
