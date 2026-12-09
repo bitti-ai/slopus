@@ -5,6 +5,8 @@
 - Added experimental Ideogram 4.6 image generation and masked editing on CUDA and Vulkan, with structured JSON captions, composition controls, lettering, palettes and up to nine reference images.
 - Added Ideogram Zoom for border extension and crop refinement, plus character sheets with selectable close-up, front, side and back views. Character sheets use the source for identity and share the generated front view as an outfit reference.
 - Ideogram defaults to 12 steps, including new image requests and character sheets; explicitly selected step counts are preserved.
+- Added an Ideogram 4.6 generator template with the supplied model downloads and automatic VRAM selection: BF16 transformer at 19 GB, BF16 text encoder at 18 GB, and INT8 ConvRot variants at 10 GB, plus the FLUX.2 VAE. Existing custom generators and settings are preserved.
+- Enabled Ideogram INT8 ConvRot transformer and text-encoder projections on CUDA and Vulkan, with validation of quantization metadata and scales.
 - Improved Ideogram sampling, reference conditioning, CUDA precision and attention performance, with reduced memory overhead. Ordinary edits restore unchanged regions; Zoom and character sheets disable this restoration to allow borders and poses to change.
 - Fixed MiniMax H3 Image masked edits to preserve reference geometry.
 - Added pi-H3 two-step and four-step DWD generators, including both INT8 ConvRot adapter downloads and first/last-image conditioning. Video pixels are generated directly without a video VAE decoder.
