@@ -71,8 +71,7 @@ REQUIREMENTS
   x86_64 Linux with glibc 2.35 or newer, an NVIDIA GPU, the NVIDIA driver (libcuda.so.1) and
   CUDA 13 cuBLAS (libcublas.so.13). The worker finds cuBLAS in /usr/local/cuda*
   if the system linker does not. The Vulkan backend (--backend vulkan) also needs
-  the NVIDIA driver and cuBLAS, because the runtime links them. FFmpeg 8 shared
-  libraries enable video references.
+  the NVIDIA driver and cuBLAS, because the runtime links them.
 
 WEIGHTS
   Weights with download links are downloaded here on first use. Add folders that

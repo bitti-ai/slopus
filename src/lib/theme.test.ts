@@ -272,6 +272,8 @@ describe("every stylesheet resolves through the palette", () => {
     // The project's frame shape, so the export stage keeps one size whatever is
     // under the playhead.
     "--frame-aspect": "src/components/workspace/ExportView.tsx",
+    "--shot-frame-aspect": "src/components/workspace/SceneBoard.tsx",
+    "--shot-aspect": "src/components/workspace/ShotPopout.tsx",
   };
 
   for (const [token, source] of Object.entries(setByComponents)) {

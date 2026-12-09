@@ -86,13 +86,16 @@ it("keeps the application queue alive while switching projects and saves results
   render(<App />);
   fireEvent.doubleClick(await screen.findByRole("option", { name: "First project" }));
   fireEvent.click(screen.getByRole("tab", { name: "Video" }));
+  screen.queryAllByRole("button", { name: "Edit Scenes" }).forEach((button) => fireEvent.click(button));
   fireEvent.click(screen.getByRole("button", { name: /^Generate all$/i }));
   await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledTimes(1));
   const workId = vi.mocked(enqueueSlopfabGeneration).mock.calls[0][0].jobId;
+  fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
   fireEvent.click(screen.getByRole("button", { name: "Back to project library" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.doubleClick(screen.getByRole("option", { name: "Second project" }));
   fireEvent.click(screen.getByRole("tab", { name: "Video" }));
+  screen.queryAllByRole("button", { name: "Edit Scenes" }).forEach((button) => fireEvent.click(button));
   fireEvent.change(screen.getByRole("textbox", { name: "Rename First scene" }), { target: { value: "Unsaved second scene" } });
   // The title-bar button counts what is running or waiting.
   expect(screen.getByRole("button", { name: "Work queue" })).toHaveTextContent("2");
@@ -126,9 +129,11 @@ it("keeps the application queue alive while switching projects and saves results
   fireEvent.click(screen.getByRole("button", { name: "Work queue" }));
   fireEvent.click(screen.getByRole("button", { name: "Open Upcoming scene in First project" }));
   expect(screen.getByRole("complementary", { name: "Scene: Upcoming scene" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
   fireEvent.click(screen.getByRole("button", { name: "Back to project library" }));
   fireEvent.doubleClick(screen.getByRole("option", { name: "Second project" }));
   fireEvent.click(screen.getByRole("tab", { name: "Video" }));
+  screen.queryAllByRole("button", { name: "Edit Scenes" }).forEach((button) => fireEvent.click(button));
   expect(screen.getByRole("textbox", { name: "Rename Unsaved second scene" })).toHaveValue("Unsaved second scene");
   expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
 });
@@ -168,14 +173,14 @@ it("opens a pending image and its completed result without restarting generation
     expect(screen.getByRole("button", { name: "Work queue" })).toHaveClass("icon-button--busy");
   }
   fireEvent.click(screen.getByRole("button", { name: "Open Image · Pictures in Pictures" }));
-  expect(screen.getByRole("button", { name: "View Original" })).toHaveAttribute("aria-pressed", "true");
+  expect(document.querySelector(`[data-image-asset="${workId}"]`)).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("tab", { name: "Video" }));
   await act(async () => { handlers.get("slopfab-job")?.({ payload: { jobId: workId, state: "framesReady", detail: "Ready" } }); });
   await waitFor(() => expect(saveProject).toHaveBeenCalledWith(expect.objectContaining({ config: expect.objectContaining({ assets: expect.arrayContaining([expect.objectContaining({ id: workId })]) }) })));
   fireEvent.click(screen.getByRole("button", { name: "Work queue" }));
   fireEvent.click(screen.getByRole("button", { name: "Open Image · Pictures in Pictures" }));
   expect(document.querySelector(`[data-image-asset="${workId}"]`)).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: "Back to all images" })).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Back to all images" }).length).toBeGreaterThan(0);
   expect(enqueueSlopfabGeneration).toHaveBeenCalledTimes(1);
 });
 

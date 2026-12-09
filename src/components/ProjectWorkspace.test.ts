@@ -178,7 +178,7 @@ describe("project workspace timecode", () => {
     fireEvent.click(within(tabs).getByRole("tab", { name: "Video" }));
     const generatorBar = screen.getByRole("region", { name: "Video status" });
     expect(generatorBar).toBe(bar);
-    expect(within(generatorBar).getByRole("status")).toHaveTextContent(/scene/);
+    expect(generatorBar).toHaveTextContent(/Saved/);
     expect(generatorBar).not.toHaveTextContent("references");
     expect(document.querySelectorAll(".ui-statusbar")).toHaveLength(1);
   });
@@ -190,9 +190,12 @@ describe("project workspace timecode", () => {
       createDraftGenerationJob("Second", { id: "scene-second", title: "Second scene" }),
     ] };
     render(createElement(ProjectWorkspace, { project: { folderPath: "C:\Ceramic Lamp", config }, initialView: "generator", onBack: () => undefined, onSave: async () => undefined }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Scenes" }));
     fireEvent.click(screen.getByRole("button", { name: "Select scene Second scene" }));
     const tabs = screen.getByRole("tablist", { name: "Project views" });
     fireEvent.click(within(tabs).getByRole("tab", { name: "Timeline" }));
+    const videoFolder = screen.queryByRole("button", { name: /^Open video / });
+    if (videoFolder) fireEvent.click(videoFolder);
     const open = [...document.querySelectorAll(".scene-card.is-selected")];
     expect(open).toHaveLength(1);
     expect(open[0]).toHaveTextContent("Second scene");
@@ -477,7 +480,7 @@ describe("project workspace timecode", () => {
       { id: "ref-photo", kind: "image", name: "Lamp photograph", description: "The lamp itself.", relativePath: "references/lamp.jpg", intendedUse: ["product"], createdAt },
       { id: "ref-light", kind: "text", name: "Window light", description: "Soft north light.", content: "Soft north light.", intendedUse: ["style"], createdAt },
     ];
-    const config = parseProjectConfig({ ...fresh, references, generationJobs: [{ ...fresh.generationJobs[0], referenceIds: ["ref-photo"] }] });
+    const config = parseProjectConfig({ ...fresh, references, generationJobs: [{ ...fresh.generationJobs[0], sceneType: "first-last-frame", referenceIds: ["ref-photo"] }] });
     const { container } = render(createElement(GeneratorView, { config, folderPath: "C:\\Ceramic Lamp", onChange: () => undefined, onOpenTimeline: () => undefined, selectedJobId: config.generationJobs[0].id }));
 
     expect(container.querySelector(".job-refs")).toBeNull();
@@ -514,6 +517,7 @@ describe("project workspace timecode", () => {
       onBack: () => undefined, onSave: async () => undefined,
     }));
     const line = () => screen.getByRole("textbox", { name: "Describe shot 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Scenes" }));
     openShot(1);
     typePrompt(line(), "a slow push across the launch pad");
     fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
@@ -597,7 +601,7 @@ describe("project workspace timecode", () => {
     for (const staleRule of ["you’ve described", "described references", "skipped", "is skipped until you write"]) {
       expect(screenText, `stale binding rule on screen: ${staleRule}`).not.toContain(staleRule);
     }
-    expect(screenText).toContain("Not described yet — the picture is sent, but nothing tells the engine what to keep.");
+    expect(container.querySelector('[data-tooltip^="Not described yet"]')).toHaveAttribute("data-tooltip", expect.stringContaining("the picture is sent"));
   });
 
   it("lays references out as a scrolling main area beside a full-height inspector", () => {

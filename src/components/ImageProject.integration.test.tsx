@@ -9,9 +9,10 @@ import { PromptComposer } from "./PromptComposer";
 import { choose } from "./workspace/comboTestUtils";
 import { createProjectConfig, parseProjectConfig, type CreateProjectInput, type ProjectRecord } from "../lib/project";
 import { executeAgentCommands } from "../lib/runtime";
-import { imageScenePrompt } from "../lib/imageScene";
-import { EMPTY_ENGINE_SETTINGS, saveDebugOptionsEnabled, saveGeneratorTemplateSettings } from "../lib/settings";
+import { addImageNode, imageScenePrompt } from "../lib/imageScene";
+import { createGeneratorTemplate, EMPTY_ENGINE_SETTINGS, saveDebugOptionsEnabled, saveGeneratorTemplateSettings } from "../lib/settings";
 import { imageGenerationSnapshot } from "../lib/imageHistory";
+import { saveSceneDrafts } from "../lib/sceneHistory";
 import { WorkQueue } from "../lib/workQueue";
 import * as runtime from "../lib/runtime";
 import fixture from "../../fixtures/project-v1-image.json";
@@ -172,7 +173,7 @@ it.each([false, true])("scopes generation controls to each image and queues othe
   const toolbar = within(screen.getByRole("toolbar", { name: "Image tools" }));
   const inspector = within(screen.getByRole("complementary", { name: "Image node inspector" }));
   const selectOriginal = (name: string) => {
-    const back = screen.queryByRole("button", { name: "Back to all images" });
+    const back = screen.queryAllByRole("button", { name: "Back to all images" })[0];
     if (back) fireEvent.click(back);
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^View ${name}(,|$)`) }));
   };
@@ -291,12 +292,12 @@ it("shows the full image prompt at the end of the inspector only when debug is e
   ];
   // Only cited references reach the prompt; Unused is never cited.
   project.config.imageScene!.nodes[0].description = "A @[ref:subject] launch over the ocean at dawn, @[ref:mood]";
+  project.config.imageScene = addImageNode(project.config.imageScene!, "image-root", "text");
   render(<ProjectWorkspace project={project} onBack={vi.fn()} onSave={vi.fn()} />);
   expect(screen.queryByRole("button", { name: "Debug prompt" })).not.toBeInTheDocument();
   act(() => saveDebugOptionsEnabled(true));
   // The complete scene prompt is available even with a child selected.
-  fireEvent.contextMenu(screen.getByRole("button", { name: "Image" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "New Text" }));
+  fireEvent.click(screen.getByRole("button", { name: "Text" }));
   fireEvent.change(screen.getByLabelText("Text to render"), { target: { value: "TO THE MOON" } });
   const inspector = screen.getByRole("complementary", { name: "Image node inspector" });
   const button = within(inspector).getByRole("button", { name: "Debug prompt" });
@@ -332,6 +333,8 @@ it("creates one project without a separate image or video type", async () => {
 });
 
 it("opens a legacy image project on Image with all six tabs and saves composition edits", async () => {
+  const model = createGeneratorTemplate("MOSS", "moss");
+  saveGeneratorTemplateSettings({ templates: [model], defaultTemplateId: model.id });
   const save = vi.fn(async () => undefined);
   render(<ProjectWorkspace project={record()} onBack={vi.fn()} onSave={save} />);
   const navigation = within(screen.getByRole("tablist", { name: "Project views" }));
@@ -350,7 +353,7 @@ it("opens a legacy image project on Image with all six tabs and saves compositio
   fireEvent.click(navigation.getByRole("tab", { name: /References/ }));
   fireEvent.click(navigation.getByRole("tab", { name: "Image" }));
   expect(screen.getByRole("tree", { name: "Image nodes" })).toBeInTheDocument();
-  fireEvent.keyDown(document.body, { key: "5", code: "Digit5", ctrlKey: true });
+  fireEvent.keyDown(document.body, { key: "6", code: "Digit6", ctrlKey: true });
   expect(navigation.getByRole("tab", { name: /Export/ })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("region", { name: "Image preview" })).toBeInTheDocument();
 });
@@ -373,6 +376,8 @@ it("keeps the video tabs and applies image agent commands without changing gener
 });
 
 it("adds and reopens an image in an older video project while preserving its video content", async () => {
+  const model = createGeneratorTemplate("MOSS", "moss");
+  saveGeneratorTemplateSettings({ templates: [model], defaultTemplateId: model.id });
   const project = { folderPath: "D:/Legacy film", config: parseProjectConfig(videoFixture) };
   const save = vi.fn(async (_record: ProjectRecord) => undefined);
   const workspace = render(<ProjectWorkspace project={project} onBack={vi.fn()} onSave={save} />);
@@ -387,7 +392,7 @@ it("adds and reopens an image in an older video project while preserving its vid
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   const saved = save.mock.calls[0][0];
   expect(saved.config.timeline).toEqual(project.config.timeline);
-  expect(saved.config.generationJobs).toEqual(project.config.generationJobs);
+  expect(saved.config.generationJobs).toEqual(saveSceneDrafts(project.config).generationJobs);
   workspace.unmount();
   render(<ProjectWorkspace project={{ ...saved, config: parseProjectConfig(JSON.parse(JSON.stringify(saved.config))) }} onBack={vi.fn()} onSave={save} />);
   fireEvent.click(navigation().getByRole("tab", { name: "Image" }));

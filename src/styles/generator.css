@@ -614,8 +614,7 @@
   place-items: center;
   padding: var(--space-5);
   container-type: size;
-  background: color-mix(in srgb, var(--surface-chrome) 75%, transparent);
-  backdrop-filter: grayscale(1) brightness(.55);
+  background: var(--scrim);
 }
 
 .shot-popout__frame {

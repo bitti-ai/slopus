@@ -100,7 +100,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  cursor: pointer;
+  cursor: default;
 }
 
 .work-queue__open:hover { background: var(--fill-subtle-hover); }
