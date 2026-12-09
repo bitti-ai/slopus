@@ -1264,6 +1264,19 @@ describe("image generation work", () => {
     await queue.cancel(queue.getSnapshot()[0].id);
   });
 
+  it.each([undefined, 18])("defaults new Ideogram image requests to 12 while retaining authored steps (%s)", async (steps) => {
+    const { queue } = setup();
+    const template = createGeneratorTemplate("Ideogram local", "ideogram4.6");
+    template.paths = { transformer: "ideogram", textEncoder: "qwen8b", videoVae: "flux2", audioVae: "", tokenizer: "" };
+    const session = queue.project(imageProject());
+    session.update(current => ({ ...current, imageScene: steps === undefined ? undefined : { ...current.imageScene!, steps } }));
+    queue.enqueueImage(session, template);
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+    expect(vi.mocked(enqueueSlopfabGeneration).mock.calls[0][0].steps).toBe(steps ?? 12);
+    expect(session.getSnapshot().config.imageScene?.steps).toBe(steps ?? 12);
+    await queue.cancel(queue.getSnapshot()[0].id);
+  });
+
   it.each([mossImageTemplate(), ...kreaImageTemplates()])("routes $name text-to-image requests and refuses video and editing work", async (base) => {
     const { queue, first } = setup();
     const moss = { ...base, sources: {}, paths: { transformer: "moss", textEncoder: "qwen", videoVae: "flux", tokenizer: base.modelType === "moss" ? "tokenizer.json" : "", audioVae: "" } };

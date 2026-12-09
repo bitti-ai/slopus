@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { releaseRendered } from "./generatedVideo";
 import { createProjectConfig, parseProjectConfig, type ProjectRecord } from "./project";
 import { cancelSlopfabGeneration, enqueueSlopfabGeneration, resolveSlopfabPlan } from "./runtime";
-import { EMPTY_ENGINE_SETTINGS, type GeneratorTemplate } from "./settings";
+import { createGeneratorTemplate, EMPTY_ENGINE_SETTINGS, type GeneratorTemplate } from "./settings";
 import { WorkQueue } from "./workQueue";
 import { CHARACTER_SHEET_HEIGHTS, CHARACTER_SHEET_VIEWS, characterSheetDimensions, compileCharacterSheet, type CharacterSheetViews } from "./characterSheet";
 
@@ -49,7 +49,7 @@ async function requestAt(index: number) {
 it.each(["minimax-h3", "h3_image", "ideogram4.6"].flatMap((modelType) => [false, true].map((changed) => ({ modelType, changed }))))("uses a shared front-view outfit with square portrait and tall body views ($modelType, source changed: $changed)", async ({ modelType, changed }) => {
   const { queue, session } = setup();
   const original = structuredClone(session.getSnapshot().config);
-  const selected = { ...template, modelType };
+  const selected = { ...template, modelType, defaultSteps: createGeneratorTemplate("Test", modelType).defaultSteps };
   const height = modelType === "h3_image" ? 1696 : 1024;
   const bodyWidth = modelType === "h3_image" ? 960 : 576;
   const saved = { ...result, width: height + 2 * bodyWidth, height };
@@ -76,7 +76,7 @@ it.each(["minimax-h3", "h3_image", "ideogram4.6"].flatMap((modelType) => [false,
     const referencePaths = ["C:/Character/media/hero.png", ...(index > 0 ? [`C:/Character/cache/character-sheets/${id}/1.png`] : [])];
     expect(request).toMatchObject({ stillImage: true, frames: 1, referencePaths, seed });
     expect(request.imageSnapback).toBe(modelType === "ideogram4.6" ? false : undefined);
-    expect(request.steps).toBe(modelType === "h3_image" ? 6 : original.imageScene!.steps);
+    expect(request.steps).toBe(selected.defaultSteps);
     expect(vi.mocked(enqueueSlopfabGeneration).mock.calls[index][1].providerSettings.slopfab?.options.modelType).toBe(modelType);
     expect(request.canvasWidth).toBe(viewIndex === 0 ? height : bodyWidth);
     expect(request.canvasHeight).toBe(height);

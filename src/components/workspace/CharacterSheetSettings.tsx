@@ -17,7 +17,7 @@ export function CharacterSheetSettings({ config, source, references, missingLabe
   onExecute: (options: CharacterSheetOptions) => void; onClose: () => void;
 }) {
   const [options, setOptions] = useState<CharacterSheetOptions>(() => ({ ...emptyCharacterSheetOptions(), height: characterSheetDimensions(imageSettings(config).resolution)[0].height,
-    steps: config.imageScene?.steps ?? defaultSteps, seed: config.imageScene?.seed ?? -1, ...initialOptions,
+    steps: defaultSteps, seed: config.imageScene?.seed ?? -1, ...initialOptions,
     // Older submitted sheets always generated all four views.
     ...(initialOptions && !initialOptions.views ? { views: { closeUp: true, front: true, side: true, back: true } } : {}) }));
   // Submitted snapshots store actual pixels; editable settings store preset heights.

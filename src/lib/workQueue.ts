@@ -396,7 +396,7 @@ export class WorkQueue {
     if (!isTauri()) throw new Error("Image generation requires the desktop app and downloaded model weights.");
     if (!templateSupportsImages(template)) throw new Error("Choose a prompt generator for images.");
     let current = session.getSnapshot().config;
-    const scene = current.imageScene ?? createImageScene(current.brief.prompt);
+    const scene = current.imageScene ?? { ...createImageScene(current.brief.prompt), steps: template.defaultSteps };
     if (!templateSupportsEditing(template) && scene.rootType === "image") throw new Error(`${generatorModel(template.modelType).label} does not support image editing. Choose an editing generator.`);
     if (activeGenerationEffects(scene.generationEffects) && !generatorModel(template.modelType).generationEffects) throw new Error("This model does not support generation effects. Bypass or remove the effects, or choose another generator.");
     const edit = scene.rootType === "image" ? compileImageEdits(current, { modelType: template.modelType }) : null;
@@ -516,7 +516,7 @@ export class WorkQueue {
     const frontRelativePath = `cache/character-sheets/${id}/1.png`;
     const views = compileCharacterSheet(config, source, frontRelativePath, options, template.modelType);
     config.imageScene = { ...(config.imageScene ?? createImageScene()),
-      steps: generationStepsWithLoras(options?.steps ?? current.imageScene?.steps ?? template.defaultSteps, config),
+      steps: generationStepsWithLoras(options?.steps ?? template.defaultSteps, config),
       seed: options?.seed ?? current.imageScene?.seed ?? -1 };
     const dimensions = characterSheetDimensions(imageSettings(config).resolution, options?.height, template.modelType);
     const indices = characterSheetViewIndices(options);

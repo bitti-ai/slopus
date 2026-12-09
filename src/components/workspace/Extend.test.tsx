@@ -15,6 +15,26 @@ import type { ExtendBounds } from "../../lib/extendImage";
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 const source = { id: "source", name: "Source", kind: "image" as const, relativePath: "media/source.png", mimeType: "image/png", width: 400, height: 300, createdAt: "2026-10-04T00:00:00Z" };
 
+it.each(["Zoom", "Character sheet"])("defaults Ideogram %s to 12 steps instead of inheriting the source image's steps", (kind) => {
+  vi.spyOn(persistence, "readMediaFileUrl").mockResolvedValue(null);
+  vi.spyOn(persistence, "isTauri").mockReturnValue(true);
+  vi.spyOn(settings, "templateUsable").mockReturnValue(true);
+  const generator = settings.createGeneratorTemplate("Ideogram", "ideogram4.6");
+  settings.saveGeneratorTemplateSettings({ templates: [generator], defaultTemplateId: generator.id });
+  settings.saveActiveGeneratorId("image", generator.id);
+  const config = parseProjectConfig(fixture);
+  config.assets = [source]; config.imageScene!.outputAssetId = source.id; config.imageScene!.steps = 37;
+  const execute = vi.fn();
+  render(<ImageEditor config={config} folderPath="D:/Images" onChange={vi.fn()} onGenerate={vi.fn()} onCancel={vi.fn()}
+    onGenerateExtend={execute} onGenerateCharacterSheet={execute} />);
+  fireEvent.click(screen.getByRole("button", { name: "Template" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: kind }));
+  expect(screen.getByRole("spinbutton", { name: "Steps" })).toHaveValue(12);
+  fireEvent.click(screen.getByRole("button", { name: "Execute" }));
+  expect(execute).toHaveBeenCalledWith(expect.objectContaining({ id: generator.id }), source.id, expect.objectContaining({ steps: 12 }));
+  expect(config.imageScene!.steps).toBe(37);
+});
+
 it("opens Zoom from Template with box controls and returns to image settings", () => {
   vi.spyOn(persistence, "readMediaFileUrl").mockResolvedValue(null);
   const config = parseProjectConfig(fixture); config.assets = [source]; config.imageScene!.outputAssetId = source.id;
