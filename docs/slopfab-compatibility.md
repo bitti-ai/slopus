@@ -3,22 +3,36 @@
 ## Ideogram 4.6 (experimental, API 1.54.0)
 
 Windows and Linux runtimes use SlopFab commit
-`dfa5d3e9a20552abfde3bf05457e0cd73c1fc17d` with CUDA and Vulkan enabled and FFmpeg disabled. Linux retains
+`a91b5143b8a72d6e3589339ebf52bdf1e93b2e8d` with CUDA and Vulkan enabled and FFmpeg disabled. Linux retains
 Ubuntu 22.04 compatibility (glibc requirements at most 2.35). Worker protocol
 35 requires workers with the new model routing and validation.
 
 This runtime includes batched wide attention, reused text/reference conditioning
 and position tables, recycled temporary buffers, chunked feed-forward activations,
-GPU indicator broadcasting and token-aware residency estimates. These changes
-reduce repeated work and memory overhead without changing Slopus's prompt or
-sampling contracts. The C API remains 1.54.0 and worker protocol remains 35.
+GPU indicator broadcasting and token-aware residency estimates to reduce repeated
+work and memory overhead.
 
-The optimization update was verified without GPU use: both runtime builds pass
-the embedded-tokenizer test and selected C API version, defaults, image-mask,
-sampling and arithmetic-policy checks. Slopus's Ideogram request planning,
-validation and crop-preservation tests pass against the updated Windows DLL;
-the Linux library passes the glibc 2.35 ceiling check. Generation and performance
-benchmarks were not rerun because the GPU was reserved.
+The latest runtime corrects Ideogram's reference positions, edit chat formatting,
+float32 position arithmetic and sampling schedule to follow the official 4.6 dev
+source. CUDA keeps GEMM partial reductions in FP32 and uses fused attention for
+256-wide heads. MiniMax H3 Image masked edits also retain their reference geometry.
+
+Ideogram edits now enable the runtime's default snapback: when the output matches
+the source dimensions, unchanged regions are restored from the edit source or
+first reference. Explicit masks are composited afterward, preserving pixels
+outside the selection. Other model families retain snapback disabled by default;
+outpainting and video are excluded. This compatible runtime update keeps C API
+1.54.0 and worker protocol 35; restart Slopus and update worker runtimes to use it.
+
+Validation: both runtime builds pass the C API and embedded-tokenizer suites.
+Slopus core tests pass against the bundled libraries: 205 on Windows and 204 on
+Linux, with five opt-in generation tests ignored on each platform. The Linux
+library passes the glibc 2.35 ceiling check. Upstream Windows unit tests pass;
+Linux unit tests have one existing failure in `fibo_mask_plan_and_guards`, which
+expects strict Vulkan arithmetic even though Linux defaults to portable arithmetic.
+That test and default are unchanged from the previous bundled source. Ideogram
+and snapback unit checks pass on both platforms. Full model-weight generation
+and performance benchmarks were not rerun for this update.
 
 The `ideogram4.6` family uses Flash attention, 12 Euler updates by default,
 Qwen3-VL-8B-Instruct floating-point text weights and the FLUX.2 image VAE.
@@ -43,10 +57,10 @@ must be multiples of 16 in 256–8192, with at most 4096 × 4096 pixels and a 6:
 aspect ratio. CFG, negative prompts, LoRAs, H3 effects, previews, latent features
 and outpainting are unavailable for this family.
 
-SlopFab labels this a compatibility implementation: the 4.6 schedule, latent
-statistics and reference conditioning include assumptions inherited from the
-public V4 implementation, rather than verified parity with the official 4.6
-pipeline.
+SlopFab remains experimental. Its schedule, reference conditioning, transformer
+equations and latent statistics now follow the official 4.6 source, but inference
+is not bit-identical: RNG, VAE precision, image sizing/resampling, text limits and
+weight-loading support still differ from the Python pipeline.
 
 The initial integration at `8d219df` was validated with caption and submission tests, native planning on both
 backends, runtime C API/tokenizer suites, and a real-weight CUDA render at
