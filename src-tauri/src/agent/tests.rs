@@ -323,7 +323,7 @@ fn claude_stream_json_is_invoked_with_the_verbose_flag_it_requires() {
 /// `--skip-git-repo-check` and `--json` exist only on `codex exec`; the
 /// top-level `codex` command rejects them. Order matters
 /// twice over: after the subcommand, before the stdin marker.
-/// Verified against codex-cli 0.147.0.
+/// Verified against codex-cli 0.175.0.
 #[test]
 fn codex_flags_sit_between_the_exec_subcommand_and_the_stdin_marker() {
     let root = tempfile::tempdir().unwrap();
@@ -354,6 +354,17 @@ fn codex_flags_sit_between_the_exec_subcommand_and_the_stdin_marker() {
     let sandbox = args.iter().position(|arg| arg == "--sandbox").unwrap();
     assert_eq!(args[sandbox + 1], "read-only");
     assert!(sandbox < stdin_marker);
+    // Non-interactive exec must not inherit Codex's human approval default.
+    // Disabling prompts must preserve the read-only sandbox, not bypass it.
+    let approval = args
+        .windows(2)
+        .position(|pair| pair[0] == "--config" && pair[1] == "approval_policy=\"never\"")
+        .expect("Codex exec must explicitly disable interactive approval prompts");
+    assert!(approval > 0 && approval + 1 < stdin_marker);
+    assert!(!args.iter().any(|arg| matches!(
+        arg.as_str(),
+        "--dangerously-bypass-approvals-and-sandbox" | "--approve-for-me" | "--full-auto"
+    )));
 }
 
 #[test]

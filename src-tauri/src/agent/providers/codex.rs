@@ -28,6 +28,10 @@ impl CliProvider for CodexProvider {
             "exec".into(),
             "--ephemeral".into(),
             "--ignore-user-config".into(),
+            // exec cannot collect human approvals. Keep the read-only sandbox
+            // below and reject actions requiring escalation without prompting.
+            "--config".into(),
+            "approval_policy=\"never\"".into(),
             "--json".into(),
             // A Slopus project folder is a plain directory of media and
             // JSON; it is usually not a git repository, and Codex refuses to
