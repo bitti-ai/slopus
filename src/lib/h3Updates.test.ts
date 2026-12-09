@@ -15,7 +15,7 @@ it("adds the five new templates once and preserves removals and the selected def
   const ids = new Set(newH3Templates().map((entry) => entry.id));
   saveGeneratorTemplateSettings({ ...initial, catalogVersion: 23, templates: initial.templates.filter((entry) => !ids.has(entry.id)) });
   const upgraded = loadGeneratorTemplateSettings();
-  expect(upgraded.catalogVersion).toBe(24);
+  expect(upgraded.catalogVersion).toBe(25);
   expect(upgraded.defaultTemplateId).toBe(initial.defaultTemplateId);
   expect(upgraded.templates.filter((entry) => ids.has(entry.id))).toHaveLength(5);
   saveGeneratorTemplateSettings({ ...upgraded, templates: upgraded.templates.filter((entry) => !ids.has(entry.id)) });
