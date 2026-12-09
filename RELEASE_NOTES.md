@@ -2,6 +2,7 @@
 
 ## 0.4.3
 
+- Selecting an image-scene object fades the other bounding-box names to emphasize the selection.
 - Fixed long agent conversations creating a scrollbar for the entire application window; scrolling stays within the panels.
 - Fixed Codex agent approval warnings by explicitly using non-interactive approval settings with its read-only sandbox.
 - Added experimental Ideogram 4.6 image generation and masked editing on CUDA and Vulkan, with structured JSON captions, composition controls, lettering, palettes and up to nine reference images.
