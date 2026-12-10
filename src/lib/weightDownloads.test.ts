@@ -19,15 +19,15 @@ it.each([10, 17, 18, 19, 32])("downloads the three Ideogram weights for %s GiB o
   vi.mocked(invoke).mockImplementation(async (command, args) => command === "weight_download_hardware"
     ? [{ name: "GPU", memoryBytes: vram * 1024 ** 3 }] : normal(command, args));
   await downloadTemplateWeights("ideogram-4.6");
-  const root = "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/resolve/main/";
-  const transformer = `ideogram_4.6_${vram >= 19 ? "bf16" : "int8_convrot"}.safetensors`;
-  const encoder = `qwen3vl_8b_${vram >= 18 ? "bf16" : "int8_convrot"}.safetensors`;
+  const root = "https://huggingface.co/AI-Joe-git/Ideogram-4.6-dev-ComfyUI-INT8/resolve/main/";
+  const transformer = "ideogram46_dev_int8_convrot.safetensors";
+  const encoder = "qwen3vl_8b_ideogram46_int8_convrot.safetensors";
   const urls = vi.mocked(invoke).mock.calls.filter(([command]) => command === "download_weight")
     .map(([, args]) => (args as { url: string }).url);
-  expect(urls.sort()).toEqual([`${root}diffusion_models/${transformer}`, `${root}text_encoders/${encoder}`, `${root}vae/flux2-vae.safetensors`].sort());
+  expect(urls.sort()).toEqual([`${root}${transformer}`, `${root}${encoder}`, `${root}ideogram46_vae_bf16.safetensors`].sort());
   const template = loadGeneratorTemplateSettings().templates.find(({ id }) => id === "ideogram-4.6")!;
   expect(template.paths).toEqual({ transformer: `C:/Slopus/weights/${transformer}`, textEncoder: `C:/Slopus/weights/${encoder}`,
-    videoVae: "C:/Slopus/weights/flux2-vae.safetensors", audioVae: "", tokenizer: "" });
+    videoVae: "C:/Slopus/weights/ideogram46_vae_bf16.safetensors", audioVae: "", tokenizer: "" });
   expect(templateNeedsDownload(template)).toBe(false);
   expect(getWeightDownloadState()).toMatchObject({ active: false, completed: 3, error: null });
 });
