@@ -48,6 +48,18 @@ it("waits for a decision before any transfer and cancels without a download erro
   expect(downloads()).toHaveLength(3);
 });
 
+it.each([[6, "w4a8"], [7, "w4a8"], [8, "w6a8"], [9, "w6a8"]] as const)("warns only about the Ideogram encoder at %i GB and downloads %s", async (gb, variant) => {
+  devices = [gpu(gb)];
+  vi.mocked(askNative).mockResolvedValue(true);
+  await downloadTemplateWeights("ideogram-4.6");
+  expect(askNative).toHaveBeenCalledOnce();
+  const message = vi.mocked(askNative).mock.calls[0][0].message;
+  expect(message).toContain("Text encoder weights: at least 10 GB VRAM");
+  expect(message).not.toContain("Transformer weights");
+  expect(downloads()).toHaveLength(3);
+  expect(downloads()).toContain(`https://huggingface.co/AcademiaSD/Ideogram4.6_weights/resolve/main/Ideogram-4.6-dev_transformer_${variant}.safetensors`);
+});
+
 it("downloads the smallest matching variant after accepting the warning", async () => {
   vi.mocked(askNative).mockResolvedValue(true);
   await downloadTemplateWeights("minimax-h3-original");
@@ -163,7 +175,7 @@ it("seeds all agreed minimums and upgrades old defaults once without losing cust
   localStorage.setItem("slopus.generator-templates.v1", JSON.stringify({ ...settings, catalogVersion: 17 }));
   const migrated = loadGeneratorTemplateSettings();
   const updated = migrated.templates.find(({ id }) => id === original.id)!;
-  expect(migrated.catalogVersion).toBe(26);
+  expect(migrated.catalogVersion).toBe(28);
   expect(updated.paths.transformer).toBe(original.paths.transformer);
   expect(updated.sources!.transformer!.map(({ minVramGb }) => minVramGb)).toEqual([21, 10, 16, 0]);
   expect(updated.sources!.transformer![0].downloadedPath).toBe(original.paths.transformer);

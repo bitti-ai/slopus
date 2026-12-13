@@ -20,11 +20,12 @@ it.each([10, 17, 18, 19, 32])("downloads the three Ideogram weights for %s GiB o
     ? [{ name: "GPU", memoryBytes: vram * 1024 ** 3 }] : normal(command, args));
   await downloadTemplateWeights("ideogram-4.6");
   const root = "https://huggingface.co/AI-Joe-git/Ideogram-4.6-dev-ComfyUI-INT8/resolve/main/";
-  const transformer = "ideogram46_dev_int8_convrot.safetensors";
+  const transformer = vram >= 19 ? "Ideogram-4.6-dev_transformer_bf16.safetensors" : "ideogram46_dev_int8_convrot.safetensors";
+  const transformerRoot = vram >= 19 ? "https://huggingface.co/AcademiaSD/Ideogram4.6_weights/resolve/main/" : root;
   const encoder = "qwen3vl_8b_ideogram46_int8_convrot.safetensors";
   const urls = vi.mocked(invoke).mock.calls.filter(([command]) => command === "download_weight")
     .map(([, args]) => (args as { url: string }).url);
-  expect(urls.sort()).toEqual([`${root}${transformer}`, `${root}${encoder}`, `${root}ideogram46_vae_bf16.safetensors`].sort());
+  expect(urls.sort()).toEqual([`${transformerRoot}${transformer}`, `${root}${encoder}`, `${root}ideogram46_vae_bf16.safetensors`].sort());
   const template = loadGeneratorTemplateSettings().templates.find(({ id }) => id === "ideogram-4.6")!;
   expect(template.paths).toEqual({ transformer: `C:/Slopus/weights/${transformer}`, textEncoder: `C:/Slopus/weights/${encoder}`,
     videoVae: "C:/Slopus/weights/ideogram46_vae_bf16.safetensors", audioVae: "", tokenizer: "" });

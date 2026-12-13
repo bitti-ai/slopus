@@ -11,23 +11,31 @@ const modelType = "ideogram4.6";
 const project = () => createProjectConfig({ name: "Poster", generationType: "image", prompt: "A blue vase", aspectRatio: "1:1", resolution: "1088p", targetDurationSeconds: 15 });
 beforeEach(() => localStorage.clear());
 
-it("offers only the public INT8 Ideogram weights and BF16 VAE", () => {
+it("selects the highest fitting Ideogram transformer and keeps the INT8 encoder", () => {
   const template = ideogramImageTemplate();
   const root = "https://huggingface.co/AI-Joe-git/Ideogram-4.6-dev-ComfyUI-INT8/resolve/main/";
+  const academia = "https://huggingface.co/AcademiaSD/Ideogram4.6_weights/resolve/main/";
+  const bf16 = `${academia}Ideogram-4.6-dev_transformer_bf16.safetensors`;
+  const w6a8 = `${academia}Ideogram-4.6-dev_transformer_w6a8.safetensors`;
+  const w4a8 = `${academia}Ideogram-4.6-dev_transformer_w4a8.safetensors`;
   expect(template).toMatchObject({ name: "Ideogram 4.6", modelType, defaultSteps: 12, attention: "flash2", editingModel: true });
   expect(template.paths).toEqual({ transformer: `${root}ideogram46_dev_int8_convrot.safetensors`,
     textEncoder: `${root}qwen3vl_8b_ideogram46_int8_convrot.safetensors`, videoVae: `${root}ideogram46_vae_bf16.safetensors`, tokenizer: "", audioVae: "" });
   expect(template.sources).toEqual({
-    transformer: [{ url: template.paths.transformer, gpuModel: "", minVramGb: 10 }],
+    transformer: [
+      { url: bf16, gpuModel: "", minVramGb: 19 }, { url: template.paths.transformer, gpuModel: "", minVramGb: 10 },
+      { url: w6a8, gpuModel: "", minVramGb: 8 }, { url: w4a8, gpuModel: "", minVramGb: 6 },
+    ],
     textEncoder: [{ url: template.paths.textEncoder, gpuModel: "", minVramGb: 10 }],
     videoVae: [{ url: template.paths.videoVae, gpuModel: "", minVramGb: 0 }],
   });
-  for (const gb of [10, 17, 18, 19, 32]) {
+  for (const [gb, expected] of [[6, w4a8], [7, w4a8], [8, w6a8], [9, w6a8],
+    [10, template.paths.transformer], [18, template.paths.transformer], [19, bf16], [32, bf16]] as const) {
     const devices = [{ name: "GPU", memoryBytes: gb * 1024 ** 3 }];
-    expect(chooseWeightSource(template.sources!.transformer!, devices)).toEqual(template.sources!.transformer![0]);
-    expect(chooseWeightSource(template.sources!.textEncoder!, devices)).toEqual(template.sources!.textEncoder![0]);
+    expect(chooseWeightSource(template.sources!.transformer!, devices)?.url).toBe(expected);
+    expect(chooseWeightSource(template.sources!.textEncoder!, devices)).toEqual(gb >= 10 ? template.sources!.textEncoder![0] : null);
   }
-  expect(chooseWeightSource(template.sources!.transformer!, [{ name: "GPU", memoryBytes: 9 * 1024 ** 3 }])).toBeNull();
+  expect(chooseWeightSource(template.sources!.transformer!, [{ name: "GPU", memoryBytes: 5 * 1024 ** 3 }])).toBeNull();
   expect(loadGeneratorTemplateSettings().templates.find(({ id }) => id === template.id)).toMatchObject(template);
 });
 
@@ -36,7 +44,7 @@ it("adds the Ideogram catalog entry once, preserving custom templates, selection
     paths: { transformer: "D:/my-model.safetensors", textEncoder: "D:/my-encoder.safetensors", videoVae: "D:/my-vae.safetensors", audioVae: "", tokenizer: "" } };
   saveGeneratorTemplateSettings({ templates: [custom], defaultTemplateId: custom.id, catalogVersion: 24 });
   const migrated = loadGeneratorTemplateSettings();
-  expect(migrated.catalogVersion).toBe(26);
+  expect(migrated.catalogVersion).toBe(28);
   expect(migrated.templates).toEqual([custom, ideogramImageTemplate()]);
   expect(migrated.defaultTemplateId).toBe(custom.id);
   expect(loadGeneratorTemplateSettings()).toEqual(migrated);
@@ -65,7 +73,7 @@ it.each(["int8_convrot", "bf16", "fp8_e4m3fn"])("migrates old Ideogram %s downlo
   saveGeneratorTemplateSettings({ templates: [template], defaultTemplateId: template.id, catalogVersion: 25 });
   const migrated = loadGeneratorTemplateSettings();
   const bundled = ideogramImageTemplate();
-  expect(migrated.catalogVersion).toBe(26);
+  expect(migrated.catalogVersion).toBe(28);
   expect(migrated.templates).toEqual([{ ...template, paths: bundled.paths,
     sources: { ...bundled.sources, transformer: [custom, ...bundled.sources!.transformer!] } }]);
   expect(migrated.defaultTemplateId).toBe(""); // Downloads are not usable local weights yet.
@@ -74,7 +82,22 @@ it.each(["int8_convrot", "bf16", "fp8_e4m3fn"])("migrates old Ideogram %s downlo
   expect(loadGeneratorTemplateSettings().templates.some(({ id }) => id === template.id)).toBe(false);
 });
 
-it("keeps local Ideogram weights without assigning old BF16 download records to INT8 sources", () => {
+it.each([26, 27])("adds missing Ideogram variants once to catalog %i while keeping local and custom sources", (catalogVersion) => {
+  const template = ideogramImageTemplate();
+  const [bf16, int8, w6a8, w4a8] = template.sources!.transformer!;
+  const custom = { url: "https://example.com/custom.safetensors", gpuModel: "Custom GPU", minVramGb: 12 };
+  const local = { ...int8, downloadedPath: "D:/weights/ideogram46_dev_int8_convrot.safetensors" };
+  template.paths.transformer = local.downloadedPath;
+  template.sources!.transformer = catalogVersion === 26 ? [custom, local] : [custom, bf16, local];
+  saveGeneratorTemplateSettings({ templates: [template], defaultTemplateId: template.id, catalogVersion });
+  const migrated = loadGeneratorTemplateSettings();
+  expect(migrated.catalogVersion).toBe(28);
+  expect(migrated.templates).toEqual([{ ...template, sources: { ...template.sources, transformer: [custom, bf16, local, w6a8, w4a8] } }]);
+  saveGeneratorTemplateSettings({ ...migrated, templates: [template] });
+  expect(loadGeneratorTemplateSettings().templates).toEqual([template]);
+});
+
+it("keeps local Ideogram weights without assigning old BF16 download records to new sources", () => {
   const template = ideogramImageTemplate();
   const local = "D:/weights/ideogram_4.6_bf16.safetensors";
   template.paths.transformer = local;

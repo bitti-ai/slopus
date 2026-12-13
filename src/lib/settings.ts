@@ -339,6 +339,13 @@ export function kreaImageTemplates(): GeneratorTemplate[] {
   });
 }
 
+const ideogramTransformerRoot = "https://huggingface.co/AcademiaSD/Ideogram4.6_weights/resolve/main/";
+const ideogramBf16: WeightSource = { url: `${ideogramTransformerRoot}Ideogram-4.6-dev_transformer_bf16.safetensors`, gpuModel: "", minVramGb: 19 };
+const ideogramQuantized: WeightSource[] = [
+  { url: `${ideogramTransformerRoot}Ideogram-4.6-dev_transformer_w6a8.safetensors`, gpuModel: "", minVramGb: 8 },
+  { url: `${ideogramTransformerRoot}Ideogram-4.6-dev_transformer_w4a8.safetensors`, gpuModel: "", minVramGb: 6 },
+];
+
 export function ideogramImageTemplate(): GeneratorTemplate {
   const root = "https://huggingface.co/AI-Joe-git/Ideogram-4.6-dev-ComfyUI-INT8/resolve/main/";
   const paths = { ...EMPTY_ENGINE_SETTINGS,
@@ -349,7 +356,9 @@ export function ideogramImageTemplate(): GeneratorTemplate {
   return { ...createGeneratorTemplate("Ideogram 4.6", IDEOGRAM_MODEL_TYPE), id: "ideogram-4.6", paths,
     sources: {
       transformer: [
+        { ...ideogramBf16 },
         { url: paths.transformer, gpuModel: "", minVramGb: 10 },
+        ...ideogramQuantized.map(source => ({ ...source })),
       ],
       textEncoder: [
         { url: paths.textEncoder, gpuModel: "", minVramGb: 10 },
@@ -528,7 +537,7 @@ export function newH3Templates(): GeneratorTemplate[] {
 const initialTemplateSettings = (paths = EMPTY_ENGINE_SETTINGS): GeneratorTemplateSettings => normalizeTemplateSettings({
   templates: [{ id: "default", name: "Default", modelType: MINIMAX_H3_MODEL_TYPE, defaultSteps: DEFAULT_GENERATION_STEPS, attention: "sage2", paths: copyPaths(paths) }, minimaxOriginalTemplate(), minimaxReferencesTemplate(), minimaxFastTemplate(), minimaxSingularityTemplate(), viggleAnimateTemplate(), mossImageTemplate(), fiboImageTemplate(), fiboBaseTemplate(), ...musicTemplates(), ...kreaImageTemplates(), minimaxSingularityV2Template(), minimaxImageTemplate(), ...newH3Templates(), ideogramImageTemplate()],
   defaultTemplateId: "default",
-  catalogVersion: 26,
+  catalogVersion: 28,
 })!;
 
 const normalizeTemplateSettings = (value: unknown, shareComponents = true): GeneratorTemplateSettings | null => {
@@ -599,7 +608,7 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
     ...shared,
     defaultTemplateId: !shareComponents ? requestedDefault : shared.templates.find((template) => template.id === requestedDefault && templateUsable(template))?.id
       ?? shared.templates.find(templateUsable)?.id ?? "",
-    catalogVersion: typeof record.catalogVersion === "number" && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26].includes(record.catalogVersion) ? record.catalogVersion : 0,
+    catalogVersion: typeof record.catalogVersion === "number" && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].includes(record.catalogVersion) ? record.catalogVersion : 0,
   };
 };
 
@@ -911,12 +920,32 @@ export function loadGeneratorTemplateSettings(): GeneratorTemplateSettings {
               // Keep local weights and custom sources; old download records must
               // not identify a BF16/FP8 file as the new INT8 variant.
               const retained = sources.filter(source => !isOldDownload(source.url));
-              if (!retained.some(source => source.url === bundled.paths[field])) retained.push({ ...bundled.sources![field]![0] });
+              for (const source of bundled.sources![field]!) {
+                if (!retained.some(entry => entry.url === source.url)) retained.push({ ...source });
+              }
               template.sources = { ...template.sources, [field]: retained };
               if (oldPath) template.paths[field] = bundled.paths[field];
             }
           }
           normalized = normalizeTemplateSettings({ ...normalized, catalogVersion: 26 }, false)!;
+          localStorage.setItem(GENERATOR_TEMPLATES_KEY, JSON.stringify(normalized));
+        }
+        if ((normalized.catalogVersion ?? 0) < 28) {
+          const bundled = ideogramImageTemplate();
+          const canonical = (url: string) => url.trim().replace("/blob/", "/resolve/");
+          for (const template of normalized.templates) {
+            if (template.id !== bundled.id || template.modelType !== bundled.modelType) continue;
+            const sources = template.sources?.transformer ?? [];
+            const hasSource = (url: string) => sources.some(entry => canonical(entry.url) === url);
+            const int8 = sources.findIndex(source => canonical(source.url) === bundled.paths.transformer);
+            if (int8 < 0 && !hasSource(ideogramBf16.url)) continue;
+            // Version 27 added BF16. Respect its removal in catalogs already on that version.
+            if ((normalized.catalogVersion ?? 0) < 27 && !hasSource(ideogramBf16.url)) {
+              sources.splice(int8, 0, ideogramBf16);
+            }
+            sources.push(...ideogramQuantized.filter(source => !hasSource(source.url)));
+          }
+          normalized = normalizeTemplateSettings({ ...normalized, catalogVersion: 28 }, false)!;
           localStorage.setItem(GENERATOR_TEMPLATES_KEY, JSON.stringify(normalized));
         }
         const shared = normalizeTemplateSettings(normalized)!;
