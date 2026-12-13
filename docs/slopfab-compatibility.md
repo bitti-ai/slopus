@@ -1,9 +1,9 @@
 # Slopfab compatibility
 
-## Ideogram 4.6 (experimental, API 1.54.0)
+## Ideogram 4.6 (experimental, API 1.55.0)
 
 Windows and Linux runtimes use SlopFab commit
-`a91b5143b8a72d6e3589339ebf52bdf1e93b2e8d` with CUDA and Vulkan enabled and FFmpeg disabled. Linux retains
+`6daaf1992ace0da028889afa337d7a195c33ddf7` with CUDA and Vulkan enabled and FFmpeg disabled. Linux retains
 Ubuntu 22.04 compatibility (glibc requirements at most 2.35). Worker protocol
 36 requires workers with the model routing, validation and image snapback override.
 
@@ -21,8 +21,8 @@ Ideogram edits now enable the runtime's default snapback: when the output matche
 the source dimensions, unchanged regions are restored from the edit source or
 first reference. Explicit masks are composited afterward, preserving pixels
 outside the selection. Other model families retain snapback disabled by default;
-native inverted-mask outpainting and video are excluded. The runtime keeps C API
-1.54.0; restart Slopus and update worker runtimes to use it.
+native inverted-mask outpainting and video are excluded. Restart Slopus and
+update worker runtimes to use it.
 
 Ideogram supports **Zoom** through explicit border masks: the outer canvas minus
 the preserved source rectangle. Extension uses full-strength generation; a box
@@ -60,7 +60,8 @@ and snapback unit checks pass on both platforms. Performance benchmarks were not
 rerun for this update.
 
 The `ideogram4.6` family uses Flash attention, 12 Euler updates by default,
-Qwen3-VL-8B-Instruct floating-point text weights and the FLUX.2 image VAE.
+Qwen3-VL-8B-Instruct floating-point or INT8 ConvRot text weights and the FLUX.2 image VAE.
+CUDA and Vulkan accept BF16, INT8 ConvRot and mixed W4A8 or W6A8 transformers.
 The tokenizer is embedded; H3's shared 32B encoder is not substituted.
 Vulkan uses portable arithmetic. Custom update counts remain available.
 

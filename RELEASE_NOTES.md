@@ -10,14 +10,14 @@
 - Added experimental Ideogram 4.6 image generation and masked editing on CUDA and Vulkan, with structured JSON captions, composition controls, lettering, palettes and up to nine reference images.
 - Added Ideogram Zoom for border extension and crop refinement, plus character sheets with selectable close-up, front, side and back views. Character sheets use the source for identity and share the generated front view as an outfit reference.
 - Ideogram defaults to 12 steps, including new image requests and character sheets; explicitly selected step counts are preserved.
-- Enabled Ideogram INT8 ConvRot transformer and text-encoder projections on CUDA and Vulkan, with validation of quantization metadata and scales.
+- Added CUDA and Vulkan support for Ideogram W4A8, W6A8 and INT8 ConvRot transformers and INT8 ConvRot text encoders.
 - Improved Ideogram sampling, reference conditioning, CUDA precision and attention performance, with reduced memory overhead. Ordinary edits restore unchanged regions; Zoom and character sheets disable this restoration to allow borders and poses to change.
 - Fixed MiniMax H3 Image masked edits to preserve reference geometry.
 - Added pi-H3 two-step and four-step DWD generators, including both INT8 ConvRot adapter downloads and first/last-image conditioning. Video pixels are generated directly without a video VAE decoder.
 - Added Hybrid DMAD-PDMD with INT8 and W6A8 downloads and its eight-update default.
 - Added Viggle Remake, the newer replacement for Viggle Animate, with Swap and Edit generators, source-video and painted-image selection, custom step counts, optional timeline pins, and keyframe release controls.
 - First & Last Frame scenes now use native image anchors on CUDA and Vulkan.
-- Updated Windows and Linux Slopfab runtimes to API 1.54 with Ideogram 4.6 support. LAN workers must be updated to protocol 36.
+- Updated Windows and Linux Slopfab runtimes to API 1.55 with Ideogram 4.6 support. LAN workers must be updated to protocol 36.
 
 ## 0.4.2
 
