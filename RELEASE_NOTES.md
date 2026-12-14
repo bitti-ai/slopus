@@ -17,7 +17,8 @@
 - Added Hybrid DMAD-PDMD with INT8 and W6A8 downloads and its eight-update default.
 - Added Viggle Remake, the newer replacement for Viggle Animate, with Swap and Edit generators, source-video and painted-image selection, custom step counts, optional timeline pins, and keyframe release controls.
 - First & Last Frame scenes now use native image anchors on CUDA and Vulkan.
-- Updated Windows and Linux Slopfab runtimes to API 1.55 with Ideogram 4.6 support. LAN workers must be updated to protocol 36.
+- Added Ace Music Flash for 48 kHz stereo songs and instrumentals on CUDA, with optional lyrics and ABC scores. The template uses a single INT8 ConvRot download with a 6 GB VRAM threshold.
+- Updated Windows and Linux Slopfab runtimes to API 1.55 with Ideogram 4.6 and Ace Music Flash support. LAN workers must be updated to protocol 37.
 
 ## 0.4.2
 

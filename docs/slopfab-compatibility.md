@@ -16,6 +16,12 @@ ACE uses CUDA and a single INT8 ConvRot transformer bundle. Its 16 midpoint
 steps run 32 flow evaluations. It accepts full or disabled ABC planning and
 produces 48 kHz stereo audio. Duration sets an upper bound.
 
+With the INT8 ConvRot checkpoint on an RTX 5090, both builds generated
+two seconds of stereo audio at 16 steps. Windows used full planning.
+Linux under WSL used planning off and passed the progress, cancellation
+and same-seed audio checks. The 6 GB download threshold was tested with
+simulated GPU capacities.
+
 ## Ideogram 4.6 (experimental, API 1.55.0)
 
 This runtime includes batched wide attention, reused text/reference conditioning
