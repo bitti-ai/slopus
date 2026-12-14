@@ -68,6 +68,27 @@ it("starts YuE2 at six steps and lets the song select the Midpoint baseline", ()
   expect(latest.musicSongs![0].settings.flow_sampler).toBe("midpoint");
 });
 
+it("offers ACE score planning and keeps compatible song settings when switching generators", () => {
+  const settings = loadGeneratorTemplateSettings();
+  saveGeneratorTemplateSettings({ ...settings, templates: settings.templates.map(template => template.id === "ace_music_v1_flash"
+    ? { ...template, paths: { ...template.paths, transformer: "C:/weights/ace.safetensors" }, sources: {} } : template) });
+  const song = newSong();
+  Object.assign(song.settings, { lyrics: "Sunrise", planning: "melody", abc: "K:C", temperature: 0.7, semantic_guidance: 2 });
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  fireEvent.click(screen.getByRole("combobox", { name: "Generator" }));
+  fireEvent.click(screen.getByRole("option", { name: /Ace Music Flash/ }));
+  expect(latest.musicSongs![0]).toMatchObject({ generatorId: "ace_music_v1_flash", steps: 16,
+    settings: { lyrics: "Sunrise", planning: "full", abc: "K:C", temperature: 0.7, semantic_guidance: 0, flow_sampler: "midpoint" } });
+  fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+  expect(screen.getByLabelText("Music ABC")).toHaveValue("K:C");
+  for (const label of ["Guidance", "Flow guidance", "Music flow sampler"]) expect(screen.queryByLabelText(label)).toBeNull();
+  fireEvent.click(screen.getByRole("combobox", { name: "Music planning" }));
+  expect(screen.queryByRole("option", { name: "Melody" })).toBeNull();
+  fireEvent.click(screen.getByRole("option", { name: "Off" }));
+  expect(screen.queryByLabelText("Music ABC")).toBeNull();
+  expect(latest.musicSongs![0].settings).toMatchObject({ planning: "off", abc: "" });
+});
+
 it("generates artwork for the context-menu song and displays saved covers in both views", async () => {
   const songs = [{ ...newSong(), title: "First" }, { ...newSong(), title: "Second", coverRelativePath: "media/generated/cover.jpg" }];
   render(<Harness initial={{ ...createConfig(), musicSongs: songs }} />);
@@ -335,7 +356,7 @@ it("shows missing downloads in the shared selector and status bar, outside the i
   expect(selector).toHaveClass("generator-template");
   fireEvent.click(selector);
   expect(screen.getAllByRole("option").every((option) => option.getAttribute("aria-disabled") === "true")).toBe(true);
-  expect(screen.getAllByText("Download in Settings")).toHaveLength(2);
+  expect(screen.getAllByText("Download in Settings")).toHaveLength(musicTemplates().length);
 });
 
 it("selects the new song returned by generation while keeping the original visible", () => {

@@ -527,7 +527,7 @@ it.each([0, -1, 1.5, 101, NaN, Infinity])("rejects invalid music batch count %s 
   expect(queue.getSnapshot()).toHaveLength(0);
 });
 
-it.each(["yue2", "minimax_music3"])("records the actual flow sampler sent for %s", async modelType => {
+it.each(["yue2", "minimax_music3", "ace_music_v1_flash"])("records the actual flow sampler sent for %s", async modelType => {
   const { queue, first } = setup();
   const song = { ...newSong(), style: "Jazz", steps: 32 };
   song.settings.flow_sampler = "midpoint";
@@ -542,7 +542,7 @@ it.each(["yue2", "minimax_music3"])("records the actual flow sampler sent for %s
   vi.mocked(invoke).mockResolvedValue({ relativePath: "media/generated/song.wav", durationMs: 30000 });
   queue.enqueueMusic(first, song.id, template);
   await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
-  const expected = modelType === "yue2" ? "midpoint" : "default";
+  const expected = modelType === "minimax_music3" ? "default" : "midpoint";
   expect(vi.mocked(enqueueSlopfabGeneration).mock.calls[0][0]).toMatchObject({ steps: 32, music: { flow_sampler: expected } });
   await finish(queue, queue.getSnapshot()[0].id);
   expect(first.getSnapshot().config.musicSongs![0].generation?.settings.flow_sampler).toBe(expected);

@@ -2,6 +2,11 @@ import { z } from "zod";
 import type { ProjectAsset, ProjectConfig, ProjectReference } from "./project";
 
 export const YUE2_DEFAULT_STEPS = 6;
+export const ACE_MUSIC_MODEL_TYPE = "ace_music_v1_flash";
+
+export function musicDefaultSteps(modelType: string): number {
+  return modelType === ACE_MUSIC_MODEL_TYPE ? 16 : modelType === "minimax_music3" ? 30 : YUE2_DEFAULT_STEPS;
+}
 
 export const musicSettingsSchema = z.object({
   lyrics: z.string().max(30000).default(""),
@@ -51,9 +56,9 @@ export function albumCoverPrompt(song: MusicSong, modelType: string): string {
 export const musicFolderSchema = z.object({ id: z.string().min(1), name: z.string().trim().min(1).max(200), parentId: z.string().min(1).nullish() });
 export type MusicFolder = z.infer<typeof musicFolderSchema>;
 
-export function newSong(generatorId = "yue2", steps = generatorId === "minimax_music3" ? 30 : YUE2_DEFAULT_STEPS, folderId?: string | null): MusicSong {
+export function newSong(generatorId = "yue2", steps = musicDefaultSteps(generatorId), folderId?: string | null): MusicSong {
   return musicSongSchema.parse({ id: `song-${crypto.randomUUID()}`, title: "New song", generatorId, steps,
-    settings: { flow_sampler: generatorId === "minimax_music3" ? "default" : "dpmpp_2m" },
+    settings: musicSettingsForModel(musicSettingsSchema.parse({}), generatorId),
     ...(folderId ? { folderId } : {}), createdAt: new Date().toISOString() });
 }
 
@@ -102,8 +107,11 @@ export function musicFolderLabel(folders: readonly MusicFolder[], id: string): s
 }
 
 export function musicSettingsForModel(settings: MusicSettings, modelType: string): MusicSettings {
-  const defaults = musicSettingsSchema.parse({});
-  return modelType === "minimax_music3" ? { ...defaults, lyrics: settings.lyrics, duration: settings.duration,
+  if (modelType === ACE_MUSIC_MODEL_TYPE) {
+    return { ...settings, planning: settings.planning === "melody" ? "full" : settings.planning,
+      semantic_guidance: 0, flow_guidance: 0, flow_sampler: "midpoint" };
+  }
+  return modelType === "minimax_music3" ? { ...musicSettingsSchema.parse({}), lyrics: settings.lyrics, duration: settings.duration,
     top_k: settings.top_k, semantic_guidance: settings.semantic_guidance, flow_guidance: settings.flow_guidance }
     : { ...settings, flow_guidance: 0, flow_sampler: settings.flow_sampler === "midpoint" ? "midpoint" : "dpmpp_2m" };
 }

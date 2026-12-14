@@ -44,18 +44,18 @@ it("adds the Ideogram catalog entry once, preserving custom templates, selection
     paths: { transformer: "D:/my-model.safetensors", textEncoder: "D:/my-encoder.safetensors", videoVae: "D:/my-vae.safetensors", audioVae: "", tokenizer: "" } };
   saveGeneratorTemplateSettings({ templates: [custom], defaultTemplateId: custom.id, catalogVersion: 24 });
   const migrated = loadGeneratorTemplateSettings();
-  expect(migrated.catalogVersion).toBe(28);
-  expect(migrated.templates).toEqual([custom, ideogramImageTemplate()]);
+  expect(migrated.catalogVersion).toBe(29);
+  expect(migrated.templates.filter(template => template.modelType === modelType)).toEqual([custom, ideogramImageTemplate()]);
   expect(migrated.defaultTemplateId).toBe(custom.id);
   expect(loadGeneratorTemplateSettings()).toEqual(migrated);
   saveGeneratorTemplateSettings({ ...migrated, templates: [custom] });
-  expect(loadGeneratorTemplateSettings().templates).toEqual([custom]);
+  expect(loadGeneratorTemplateSettings().templates.filter(template => template.modelType === modelType)).toEqual([custom]);
 });
 
 it("does not replace an existing customized Ideogram catalog entry", () => {
   const custom = { ...ideogramImageTemplate(), name: "Local Ideogram", defaultSteps: 16 };
   saveGeneratorTemplateSettings({ templates: [custom], defaultTemplateId: custom.id, catalogVersion: 24 });
-  expect(loadGeneratorTemplateSettings().templates).toEqual([custom]);
+  expect(loadGeneratorTemplateSettings().templates.filter(template => template.modelType === modelType)).toEqual([custom]);
 });
 
 it.each(["int8_convrot", "bf16", "fp8_e4m3fn"])("migrates old Ideogram %s downloads once and preserves custom sources", (variant) => {
@@ -73,8 +73,8 @@ it.each(["int8_convrot", "bf16", "fp8_e4m3fn"])("migrates old Ideogram %s downlo
   saveGeneratorTemplateSettings({ templates: [template], defaultTemplateId: template.id, catalogVersion: 25 });
   const migrated = loadGeneratorTemplateSettings();
   const bundled = ideogramImageTemplate();
-  expect(migrated.catalogVersion).toBe(28);
-  expect(migrated.templates).toEqual([{ ...template, paths: bundled.paths,
+  expect(migrated.catalogVersion).toBe(29);
+  expect(migrated.templates.filter(template => template.modelType === modelType)).toEqual([{ ...template, paths: bundled.paths,
     sources: { ...bundled.sources, transformer: [custom, ...bundled.sources!.transformer!] } }]);
   expect(migrated.defaultTemplateId).toBe(""); // Downloads are not usable local weights yet.
   expect(loadGeneratorTemplateSettings()).toEqual(migrated);
@@ -91,8 +91,8 @@ it.each([26, 27])("adds missing Ideogram variants once to catalog %i while keepi
   template.sources!.transformer = catalogVersion === 26 ? [custom, local] : [custom, bf16, local];
   saveGeneratorTemplateSettings({ templates: [template], defaultTemplateId: template.id, catalogVersion });
   const migrated = loadGeneratorTemplateSettings();
-  expect(migrated.catalogVersion).toBe(28);
-  expect(migrated.templates).toEqual([{ ...template, sources: { ...template.sources, transformer: [custom, bf16, local, w6a8, w4a8] } }]);
+  expect(migrated.catalogVersion).toBe(29);
+  expect(migrated.templates.filter(template => template.modelType === modelType)).toEqual([{ ...template, sources: { ...template.sources, transformer: [custom, bf16, local, w6a8, w4a8] } }]);
   saveGeneratorTemplateSettings({ ...migrated, templates: [template] });
   expect(loadGeneratorTemplateSettings().templates).toEqual([template]);
 });
@@ -108,7 +108,7 @@ it("keeps local Ideogram weights without assigning old BF16 download records to 
   template.paths.textEncoder = "https://example.com/custom-encoder.safetensors";
   template.sources!.textEncoder = [{ url: template.paths.textEncoder, gpuModel: "", minVramGb: 8 }];
   saveGeneratorTemplateSettings({ templates: [template], defaultTemplateId: template.id, catalogVersion: 25 });
-  expect(loadGeneratorTemplateSettings().templates).toEqual([{ ...template,
+  expect(loadGeneratorTemplateSettings().templates.filter(template => template.modelType === modelType)).toEqual([{ ...template,
     sources: { ...template.sources, transformer: ideogramImageTemplate().sources!.transformer } }]);
 });
 
