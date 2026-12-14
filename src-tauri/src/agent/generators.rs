@@ -265,11 +265,17 @@ pub(crate) fn prepare(
             return Err("A new generator needs a name.".into());
         }
         if let Some(model) = &patch.model_type {
-            if !["minimax-h3", "moss", "fibo2", "krea2", "ideogram4.6"].contains(&model.as_str()) {
+            if !["minimax-h3", "moss", "fibo2", "krea2", "ideogram4.6", "ace_music_v1_flash"].contains(&model.as_str()) {
                 return Err("Unsupported generator model family.".into());
             }
             if model != "minimax-h3" && (add || template["modelType"] != model.as_str()) {
-                template["defaultSteps"] = json!(if model == "ideogram4.6" { 12 } else if model == "fibo2" { 4 } else if model == "krea2" { 8 } else { 50 });
+                template["defaultSteps"] = json!(match model.as_str() {
+                    "ace_music_v1_flash" => 16,
+                    "ideogram4.6" => 12,
+                    "fibo2" => 4,
+                    "krea2" => 8,
+                    _ => 50,
+                });
                 template["attention"] = json!("flash2");
                 template["mode"] = json!("prompt");
                 template["motionCache"] = json!(false);
@@ -357,7 +363,12 @@ pub(crate) fn prepare(
             template["loras"] = serde_json::to_value(loras).map_err(|e| e.to_string())?;
         }
         if make_default {
-            if PATH_FIELDS.iter().any(|role| {
+            let roles = if template["modelType"] == "ace_music_v1_flash" {
+                &["transformer"][..]
+            } else {
+                &PATH_FIELDS[..]
+            };
+            if roles.iter().any(|role| {
                 let path = template["paths"][role].as_str().unwrap_or_default();
                 is_url(path)
                     || path.is_empty()
@@ -376,8 +387,7 @@ pub(crate) fn prepare(
             {
                 return Err("Download the generator's weights and additional files before making it the default.".into());
             }
-            for role in ["transformer", "textEncoder", "videoVae", "audioVae", "tokenizer"] {
-                let features = slopus_core::models::generator_features(template["modelType"].as_str().unwrap_or("minimax-h3"));
+            for &role in roles {
                 if (!features.video_generation && role == "audioVae") || (template["modelType"] != "moss" && role == "tokenizer") { continue; }
                 if role == "textEncoder" && template["mode"] == "animate" {
                     continue;

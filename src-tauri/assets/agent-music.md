@@ -11,7 +11,9 @@ Return one command per line followed by {"op":"commit","summary":"..."}, exactly
 
 Generation
 ----------
-Inspect generator.list/get and choose an existing music template. Supported modelType values: yue2 and minimax_music3. YuE2 needs transformer; Music3 needs transformer, textEncoder and audioVae. Do not apply video defaults, references, LoRAs or effects to music. MiniMax Music3 uses defaults for YuE2 planning/ABC/sampling controls; flow_guidance is Music3-only. The queue normalizes settings for the selected model.
+Inspect generator.list/get and choose an existing music template. YuE2 (yue2) needs transformer. MiniMax Music3 (minimax_music3) needs transformer, textEncoder and audioVae. Do not apply video defaults, references, LoRAs or effects to music. MiniMax Music3 uses defaults for YuE2 planning/ABC/sampling controls; flow_guidance is Music3-only. The queue normalizes settings for the selected model.
+
+Ace Music Flash (ace_music_v1_flash) requires CUDA and one transformer bundle. Set steps to 16 in music.add unless the user or template specifies otherwise. Use midpoint flow, zero guidance overrides and full or off planning. Full planning accepts an optional ABC score. Off skips the score and requires empty abc. Blank or section-only lyrics request an instrumental. Duration is an upper bound.
 
 {"kind":"generation","summary":"Generate a song","prepare":[{"op":"music.add","id":"song-intro","title":"Intro","style":"Warm electronic instrumental, steady pulse","settings":{"duration":30,"lyrics":""}}],"command":{"op":"music.generate","song":"song-intro","template":"existing-music-template-id"}}
 

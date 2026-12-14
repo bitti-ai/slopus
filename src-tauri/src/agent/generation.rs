@@ -116,8 +116,10 @@ mod tests {
         validate(&command,&prepared,&generators).unwrap();
         generators.settings["templates"][0]["modelType"] = json!("minimax-h3");
         assert!(validate(&command,&prepared,&generators).is_err());
-        generators.settings["templates"][0]["modelType"] = json!("minimax_music3");
-        validate(&command,&prepared,&generators).unwrap();
+        for model in ["minimax_music3", "ace_music_v1_flash"] {
+            generators.settings["templates"][0]["modelType"] = json!(model);
+            validate(&command,&prepared,&generators).unwrap();
+        }
         let bad = json!({"kind":"generation","summary":"Bad","command":{"op":"music.generate","song":"song","template":"music","assetId":"fake"}});
         assert!(parse_turn_result(&bad.to_string()).is_err());
     }

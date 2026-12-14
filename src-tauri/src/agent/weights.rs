@@ -133,6 +133,13 @@ pub(super) fn inspect(path: &Path, budget: &mut u64) -> Result<Value, String> {
             evidence.push(format!("Tensor {} suggests {role}.", short(key, 256)));
         }
     }
+    // ACE bundles include their own text encoders. Assign the whole file to the transformer slot.
+    if keys.iter().any(|key| key == "text_encoders.ace_lm_tokenizer_json")
+        && keys.iter().any(|key| key == "model.diffusion_model.flow_head.weight") {
+        hints.retain(|role| *role != "textEncoder");
+        hints.push("transformer");
+        evidence.push("The ACE tokenizer and flow head suggest an Ace Music Flash bundle with embedded text encoders.".into());
+    }
     if hints.is_empty() && (lower.contains("minimax_h3") || lower.contains("minimax-h3")) {
         hints.push("transformer");
         evidence.push("MiniMax H3 filename; verify tensor architecture before selecting.".into());

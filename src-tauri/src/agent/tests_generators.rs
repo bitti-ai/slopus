@@ -81,6 +81,32 @@ fn malformed_headers_are_reported_without_loading_payloads() {
 }
 
 #[test]
+fn ace_music_bundle_is_a_single_transformer_with_embedded_text_encoders() {
+    let dir = tempfile::tempdir().unwrap();
+    let bundle = dir.path().join("music.safetensors");
+    let tensor = json!({"dtype":"F32","shape":[1],"data_offsets":[0,4]});
+    let header = json!({
+        "text_encoders.ace_lm_tokenizer_json": tensor,
+        "text_encoders.lm.embed_tokens.weight": tensor,
+        "model.diffusion_model.flow_head.weight": tensor,
+    }).to_string();
+    let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+    bytes.extend(header.as_bytes());
+    bytes.extend([0; 4]);
+    fs::write(&bundle, bytes).unwrap();
+    let info = weights::inspect(&bundle, &mut 4096).unwrap();
+    assert_eq!(info["roleHints"], json!(["transformer"]));
+    let add = command(json!({"op":"generator.add","id":"ace","makeDefault":true,"settings":{
+        "name":"My ACE", "modelType":"ace_music_v1_flash", "paths":{"transformer":bundle}
+    }}));
+    let context = prepare(&GeneratorContext::default(), &[add]).unwrap();
+    let template = &context.settings["templates"][0];
+    assert_eq!(template["defaultSteps"], 16);
+    assert_eq!(template["attention"], "flash2");
+    assert_eq!(context.settings["defaultTemplateId"], "ace");
+}
+
+#[test]
 fn ideogram_generator_defaults_and_explicit_steps_survive_agent_updates() {
     let add = command(json!({"op":"generator.add","id":"ideogram","settings":{
         "name":"Ideogram local", "modelType":"ideogram4.6"
