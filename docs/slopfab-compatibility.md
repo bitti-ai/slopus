@@ -1,11 +1,22 @@
 # Slopfab compatibility
 
-## Ideogram 4.6 (experimental, API 1.55.0)
+## Ace Music Flash (API 1.55.0)
 
-Windows and Linux runtimes use SlopFab commit
-`6daaf1992ace0da028889afa337d7a195c33ddf7` with CUDA and Vulkan enabled and FFmpeg disabled. Linux retains
-Ubuntu 22.04 compatibility (glibc requirements at most 2.35). Worker protocol
-36 requires workers with the model routing, validation and image snapback override.
+The Windows and Linux builds combine SlopFab's packed Ideogram revision
+`6daaf1992ace0da028889afa337d7a195c33ddf7` with the ACE changes through
+`fdd827db2801767d1f907fc1f56b9ce403985f71`. The merge keeps the CLI's
+`run_seconds` timing and uses `options.mmpeg.enabled || slopfab::is_music_family(plan.model.family)`
+in the C API's Flash attention check alongside the H3 image families.
+The resulting source tree is `aa30ca3c9068567951bb9218af822d4d6a7d9dad`.
+Both builds enable CUDA, Vulkan and embedded tokenizers with FFmpeg disabled.
+Linux retains Ubuntu 22.04 compatibility (glibc requirements at most 2.35).
+
+Worker protocol 37 requires workers that recognize `ace_music_v1_flash`.
+ACE uses CUDA and a single INT8 ConvRot transformer bundle. Its 16 midpoint
+steps run 32 flow evaluations. It accepts full or disabled ABC planning and
+produces 48 kHz stereo audio. Duration sets an upper bound.
+
+## Ideogram 4.6 (experimental, API 1.55.0)
 
 This runtime includes batched wide attention, reused text/reference conditioning
 and position tables, recycled temporary buffers, chunked feed-forward activations,
