@@ -26,14 +26,15 @@ pub(super) fn configure_request(
     if platform == ComputePlatform::Vulkan && configuration.sampling.as_ref().map_err(Clone::clone)?.sampler.as_deref() == Some("ab2") {
         return Err("AB2 sampling requires CUDA. Select a CUDA GPU or worker, or choose another sampler in Settings.".into());
     }
+    let features = crate::models::generator_features(&configuration.model_type);
+    if features.cuda_only && platform == ComputePlatform::Vulkan {
+        return Err(format!("{} requires CUDA. Select a CUDA backend or worker.", features.label));
+    }
     if request.music.is_some() { return super::music::configure(api, handle, request, configuration, platform).map(|()| None); }
     if request.single_shot.is_some() && request.keystone_path.is_none() { api.require_end_anchor()?; }
     let source_noise = super::continuation::source_noise(request);
     if source_noise.is_some() { api.require_continuation_source_init()?; }
-    if crate::models::generator_features(&configuration.model_type).cuda_only {
-        if platform == ComputePlatform::Vulkan {
-            return Err(format!("{} requires CUDA. Select a CUDA backend or worker.", crate::models::generator_features(&configuration.model_type).label));
-        }
+    if features.cuda_only {
         api.set_model_family(handle, &configuration.model_type)?;
     }
     if matches!(configuration.model_type.as_str(), "krea2" | "h3_image" | "ideogram4.6") {

@@ -3,6 +3,11 @@ use super::{config::Configuration, ffi::{Api, RequestHandle}, platform::ComputeP
 use serde::{Deserialize, Serialize};
 
 pub const YUE2_DEFAULT_STEPS: i32 = 6;
+
+pub(super) fn uses_model(model_type: &str, id: i32) -> bool {
+    id == 0 || model_type == "minimax_music3" && matches!(id, 1 | 4)
+}
+
 fn default_flow_sampler(value: &String) -> bool { value == "default" }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -51,7 +56,7 @@ impl MusicSettings {
 pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> Result<(), String> {
     let settings = request.music.as_ref().ok_or("Music settings are missing.")?;
     settings.validate()?;
-    if !matches!(config.model_type.as_str(), "yue2" | "minimax_music3") { return Err("Choose a music generator.".into()); }
+    if !crate::models::generator_features(&config.model_type).music_generation { return Err("Choose a music generator.".into()); }
     if request.prompt.trim().is_empty() || request.prompt.contains('\0') || request.prompt.chars().count() > 10000
         || !(2..=100).contains(&request.steps) || request.seed < -1 { return Err("Music needs a style prompt, 2–100 steps and a valid seed.".into()); }
     if request.still_image || request.image_edit.is_some() || request.reference_count() != 0 || !request.refmods.is_empty()
@@ -68,6 +73,10 @@ pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> R
         || settings.abc_max_tokens != defaults.abc_max_tokens || settings.temperature != defaults.temperature
         || settings.top_p != defaults.top_p || settings.repetition_penalty != defaults.repetition_penalty || settings.flow_sampler != "default") {
         return Err("MiniMax Music3 does not support YuE2 planning and sampling controls.".into());
+    }
+    if config.model_type == "ace_music_v1_flash" && (settings.planning == "melody"
+        || settings.flow_sampler == "dpmpp_2m" || settings.semantic_guidance != 0.0 || settings.flow_guidance != 0.0) {
+        return Err("Ace Music Flash supports full or off planning, midpoint flow and no guidance overrides.".into());
     }
     if config.model_type == "yue2" && settings.flow_guidance != 0.0 { return Err("Flow guidance is available for MiniMax Music3 only.".into()); }
     Ok(())
@@ -86,8 +95,8 @@ pub(super) fn configure(api: &Api, handle: &RequestHandle, request: &GenerationR
     if platform == ComputePlatform::Vulkan { api.set_vulkan_portable(handle)?; }
     api.set_attention(handle, "flash2")?;
     for (id, _, path) in &config.models {
-        if (*id == 0 || config.model_type == "minimax_music3" && (*id == 1 || *id == 4)) && path.is_some() {
-            api.set_model(handle, *id, path.as_ref().unwrap())?;
+        if let Some(path) = path.as_ref().filter(|_| uses_model(&config.model_type, *id)) {
+            api.set_model(handle, *id, path)?;
         }
     }
     Ok(())

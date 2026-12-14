@@ -3,13 +3,14 @@ use crate::settings::ProviderSetting;
 use std::{collections::BTreeMap, path::Path};
 
 fn model_statuses(configuration: &Configuration, available: impl Fn(&Path) -> bool) -> Vec<ModelStatus> {
+    let features = crate::models::generator_features(&configuration.model_type);
     let mut models = configuration
         .models
         .iter()
-        .filter(|(id, _, _)| match configuration.model_type.as_str() {
-            "yue2" => *id == 0,
-            "minimax_music3" => matches!(id, 0 | 1 | 4),
-            _ => crate::models::generator_features(&configuration.model_type).video_generation || *id != 4,
+        .filter(|(id, _, _)| if features.music_generation {
+            super::music::uses_model(&configuration.model_type, *id)
+        } else {
+            features.video_generation || *id != 4
         })
         .filter(|(id, _, _)| !configuration.animate || (*id != 1 && *id != 2))
         .filter(|(id, _, _)| !configuration.is_pi_h3() || *id != 3)

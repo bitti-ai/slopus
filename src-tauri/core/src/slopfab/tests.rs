@@ -376,6 +376,40 @@ fn music_plans_on_cuda_and_vulkan_without_video_controls() {
 }
 
 #[test]
+fn ace_music_plans_on_cuda_and_rejects_unsupported_controls() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
+    let api = ffi::Api::load(&path).unwrap();
+    let mut config = Configuration::from_settings(&BTreeMap::new());
+    config.model_type = "ace_music_v1_flash".into();
+    let request = GenerationRequest {
+        prompt: "Quiet piano".into(), steps: 16, seed: 42, music: Some(Default::default()), ..Default::default()
+    };
+    let configure = |settings, platform| {
+        let handle = RequestHandle::new(&api).unwrap();
+        let request = GenerationRequest { music: Some(settings), ..request.clone() };
+        configure_request(&api, &handle, &request, &config, platform, RequestPurpose::Plan, &ReferenceVideos::default())?;
+        api.resolve(&handle)
+    };
+    for settings in [
+        music::MusicSettings { abc: "X:1\nK:C\nCDEF".into(), flow_sampler: "midpoint".into(), ..Default::default() },
+        music::MusicSettings { planning: "off".into(), ..Default::default() },
+    ] {
+        let plan = configure(settings, ComputePlatform::Cuda13).unwrap();
+        assert_eq!(plan.num_model_evaluations, 32);
+        assert_eq!((plan.canvas_width, plan.canvas_height), (0, 0));
+    }
+    assert!(configure(Default::default(), ComputePlatform::Vulkan).err().unwrap().contains("requires CUDA"));
+    for settings in [
+        music::MusicSettings { planning: "melody".into(), ..Default::default() },
+        music::MusicSettings { semantic_guidance: 2.0, ..Default::default() },
+        music::MusicSettings { flow_guidance: 1.0, ..Default::default() },
+        music::MusicSettings { flow_sampler: "dpmpp_2m".into(), ..Default::default() },
+    ] {
+        assert!(configure(settings, ComputePlatform::Cuda12).err().unwrap().contains("Ace Music Flash"));
+    }
+}
+
+#[test]
 fn yue_fast_flow_sampler_reaches_native_planning_and_generation() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
     let api = ffi::Api::load(&path).unwrap();
@@ -445,7 +479,7 @@ fn sampler_and_scheduler_options_reach_planning_and_generation_and_reset() {
 #[test]
 fn unsupported_sampling_choices_are_rejected_before_generation() {
     for (family, sampler, scheduler) in [("moss", "ab2", "default"), ("fibo2", "renoise", "default"),
-        ("krea2", "euler", "unknown"), ("yue2", "er_sde", "default"), ("minimax_music3", "default", "beta")] {
+        ("krea2", "euler", "unknown"), ("yue2", "er_sde", "default"), ("minimax_music3", "default", "beta"), ("ace_music_v1_flash", "euler", "default")] {
         let settings = BTreeMap::from([("slopfab".into(), ProviderSetting { enabled: true, model: None,
             options: BTreeMap::from([("modelType".into(), ProviderOption::String(family.into())),
                 ("sampler".into(), ProviderOption::String(sampler.into())), ("scheduler".into(), ProviderOption::String(scheduler.into()))]) })]);
