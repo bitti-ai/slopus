@@ -1,15 +1,20 @@
 # Slopfab compatibility
 
-## Ace Music Flash (API 1.55.0)
+## Bundled SlopFab runtime (API 1.54.0)
 
-The Windows and Linux builds combine SlopFab's packed Ideogram revision
-`6daaf1992ace0da028889afa337d7a195c33ddf7` with the ACE changes through
-`fdd827db2801767d1f907fc1f56b9ce403985f71`. The merge keeps the CLI's
-`run_seconds` timing and uses `options.mmpeg.enabled || slopfab::is_music_family(plan.model.family)`
-in the C API's Flash attention check alongside the H3 image families.
-The resulting source tree is `aa30ca3c9068567951bb9218af822d4d6a7d9dad`.
+Windows and Linux use SlopFab commit
+`6da497f4368cb8a32932f54021406da1b91a32c9` directly. This revision includes
+Ace Music Flash and packed Ideogram W4A8 and W6A8 support. It reports C API
+1.54.0 because the experimental mixed-resolution H3 API from the previous
+build is absent. Slopus does not call that API.
 Both builds enable CUDA, Vulkan and embedded tokenizers with FFmpeg disabled.
 Linux retains Ubuntu 22.04 compatibility (glibc requirements at most 2.35).
+
+SlopFab's unit, C API and embedded tokenizer suites passed on both platforms.
+The Slopus workspace passed 267 desktop and 207 core tests on Windows.
+Linux passed 206 core tests.
+
+## Ace Music Flash
 
 Worker protocol 37 requires workers that recognize `ace_music_v1_flash`.
 ACE uses CUDA and a single INT8 ConvRot transformer bundle. Its 16 midpoint
@@ -18,11 +23,11 @@ produces 48 kHz stereo audio. Duration sets an upper bound.
 
 With the INT8 ConvRot checkpoint on an RTX 5090, both builds generated
 two seconds of stereo audio at 16 steps. Windows used full planning.
-Linux under WSL used planning off and passed the progress, cancellation
+Linux under WSL used planning off. Both passed the progress, cancellation
 and same-seed audio checks. The 6 GB download threshold was tested with
 simulated GPU capacities.
 
-## Ideogram 4.6 (experimental, API 1.55.0)
+## Ideogram 4.6 (experimental)
 
 This runtime includes batched wide attention, reused text/reference conditioning
 and position tables, recycled temporary buffers, chunked feed-forward activations,
@@ -55,26 +60,18 @@ the other views. Heights of 512, 1024, 1536 and 2048 pixels are supported.
 Both templates explicitly disable snapback so blank borders and earlier poses
 are not restored over the requested changes. Zoom's explicit mask still preserves
 the source rectangle exactly. Ordinary image editing keeps the runtime default.
-Worker protocol 36 carries this override; older workers must be updated.
+Worker protocol 37 retains the snapback override introduced in protocol 36.
 
-Template validation covers JSON prompts, all four character views and size presets,
-queue submission, saved templates and reopening, with 256 focused frontend tests
-passing, and native planning on CUDA and Vulkan. Slopus core tests pass: 206 on
-Windows and 205 on Linux, with six opt-in
-generation tests ignored by the normal suites. The production frontend build
-passes. A real-weight CUDA smoke test generates a source image, extends borders
-with exact preservation of every source pixel, refines a crop, and generates front
-and back reference views at the normal 12-step setting. Vulkan model-weight renders
-were not rerun. Windows app tests have 263 passes and one pre-existing agent CLI
-command-line-length failure, reproduced on the unchanged commit `015f230`.
+Windows C API tests with the packed checkpoints passed on an RTX 5090 using
+W4A8 on CUDA and W6A8 on Vulkan. Both four-step masked edits produced finite
+pixels, preserved every pixel outside the mask and passed cancellation checks.
 
-Runtime refresh validation: both builds pass the C API and embedded-tokenizer
-suites, and Linux passes the glibc 2.35 ceiling check. Upstream Windows unit tests pass;
-Linux unit tests have one existing failure in `fibo_mask_plan_and_guards`, which
-expects strict Vulkan arithmetic even though Linux defaults to portable arithmetic.
-That test and default are unchanged from the previous bundled source. Ideogram
-and snapback unit checks pass on both platforms. Performance benchmarks were not
-rerun for this update.
+The template tests cover JSON prompts, all four character views and size
+presets, queue submission, saved templates and reopening. The native tests
+cover CUDA and Vulkan planning for generation, references and masked edits.
+The optional CUDA integration test generates a source image, extends borders,
+checks source pixel preservation, refines a crop and generates front and back
+reference views at 12 steps.
 
 The `ideogram4.6` family uses Flash attention, 12 Euler updates by default,
 Qwen3-VL-8B-Instruct floating-point or INT8 ConvRot text weights and the FLUX.2 image VAE.
