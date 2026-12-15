@@ -60,6 +60,9 @@ pub const SEEDVR2_MODEL: &str = "https://huggingface.co/Comfy-Org/SeedVR2/resolv
 pub const SEEDVR2_VAE: &str = "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors";
 pub const DEFAULT_PORT: u16 = 47321;
 pub const TOKEN_HEADER: &str = "x-slopus-token";
+pub const UPDATE_MANIFEST: &str = "x-slopus-manifest";
+pub const UPDATE_SIGNATURE: &str = "x-slopus-signature";
+pub const UPDATE_ID: &str = "x-slopus-worker-id";
 
 /// A request can only name a worker file through one of these tokens. Raw
 /// paths are refused, so a client cannot make the worker read its own disk.
@@ -72,6 +75,9 @@ pub struct WorkerInfo {
     pub name: String,
     pub version: String,
     pub protocol: u32,
+    /// Independent of the generation protocol. Absent on pre-updater workers.
+    #[serde(default)]
+    pub update_target: Option<String>,
     pub requires_token: bool,
     pub gpus: Vec<GpuDevice>,
     pub runtime: WorkerRuntime,

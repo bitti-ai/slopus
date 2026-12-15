@@ -5,6 +5,7 @@ use super::{
     discovery,
     protocol::*,
     store::FileStore,
+    update,
 };
 use crate::{
     diagnostics,
@@ -180,6 +181,8 @@ struct Worker {
     jobs: Mutex<HashMap<String, Arc<JobLog>>>,
     preparations: Mutex<HashMap<String, Arc<Preparation>>>,
     upscales: Mutex<HashMap<String, Arc<crate::upscale_stream::Session>>>,
+    requests: std::sync::RwLock<()>,
+    updating: Mutex<()>,
 }
 
 struct HttpError(u16, String);
@@ -310,6 +313,8 @@ pub fn run(options: WorkerOptions) -> Result<(), String> {
         jobs: Mutex::default(),
         preparations: Mutex::default(),
         upscales: Mutex::default(),
+        requests: Default::default(),
+        updating: Default::default(),
     });
     let server = Server::http(("0.0.0.0", options.port)).map_err(|error| format!("Could not listen on port {}: {error}", options.port))?;
     let cleanup = Arc::downgrade(&worker);
@@ -345,6 +350,7 @@ pub fn run(options: WorkerOptions) -> Result<(), String> {
     } else {
         None
     };
+    update::ready()?;
     for request in server.incoming_requests() {
         let worker = worker.clone();
         std::thread::spawn(move || worker.handle(request));
@@ -361,6 +367,7 @@ impl Worker {
             name: self.name.clone(),
             version: env!("CARGO_PKG_VERSION").into(),
             protocol: PROTOCOL_VERSION,
+            update_target: Some(update::TARGET.to_string()),
             requires_token: self.token.is_some(),
             gpus: crate::weights::hardware_devices(),
             runtime: WorkerRuntime {
@@ -378,7 +385,19 @@ impl Worker {
         let started = Instant::now();
         let method = request.method().clone();
         let url = request.url().to_string();
-        let reply = self.route(&mut request, &method, &url);
+        let is_update = method == Method::Post && url == "/v1/update";
+        // Keep ordinary requests (including response streams) alive across the
+        // idle check. No new work may start between that check and shutdown.
+        let _request = (!is_update).then(|| self.requests.read().unwrap());
+        let mut restart = None;
+        let reply = if is_update {
+            self.authorize(&request).and_then(|_| self.receive_update(&mut request)).and_then(|handoff| {
+                restart = Some(handoff);
+                json(&true)
+            })
+        } else {
+            self.route(&mut request, &method, &url)
+        };
         let response = match reply {
             Ok(response) => response,
             Err(HttpError(status, message)) => {
@@ -390,9 +409,49 @@ impl Worker {
             }
         };
         let _ = request.respond(response);
+        if restart.is_some() {
+            // Hold the exclusive guard and the helper's stdin until exit.
+            std::process::exit(0);
+        }
         if started.elapsed() > Duration::from_secs(30) && !url.contains("/events") {
             diagnostics::debug("worker", "request.slow", "Slow worker request.", serde_json::json!({ "url": url, "ms": started.elapsed().as_millis() as u64 }));
         }
+    }
+
+    fn authorize(&self, request: &Request) -> Result<(), HttpError> {
+        if let Some(token) = &self.token {
+            if header(request, TOKEN_HEADER) != Some(token.as_str()) {
+                return Err(HttpError(401, "This worker requires an access token. Enter it in Settings → Workers.".into()));
+            }
+        }
+        Ok(())
+    }
+
+    fn receive_update(&self, request: &mut Request) -> Result<(std::sync::RwLockWriteGuard<'_, ()>, std::process::Child), HttpError> {
+        let _upload = self.updating.try_lock().map_err(|_| HttpError(409, "An update is already in progress.".into()))?;
+        if header(request, UPDATE_ID) != Some(self.id.as_str()) {
+            return Err("The worker at this address has changed.".into());
+        }
+        let manifest = update::Manifest::verify(header(request, UPDATE_MANIFEST).ok_or("Missing update manifest.")?,
+            header(request, UPDATE_SIGNATURE).ok_or("Missing update signature.")?)?;
+        if !update::newer(&manifest.version, env!("CARGO_PKG_VERSION")) {
+            return Err("Only newer Slopus releases can be installed.".into());
+        }
+        let length = request.body_length().filter(|n| (1..=update::MAX_BYTES).contains(n))
+            .ok_or("Invalid update length.")?;
+        let mut bytes = Vec::new();
+        request.as_reader().take(length as u64).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        if bytes.len() != length { return Err("Worker update interrupted.".into()); }
+        let busy = || HttpError(409, "Worker is busy. Finish or release current work before updating.".into());
+        let guard = self.requests.try_write().map_err(|_| busy())?;
+        if self.runtime.busy() || !self.jobs.lock().map_err(|_| busy())?.is_empty()
+            || !self.upscales.lock().map_err(|_| busy())?.is_empty()
+            || self.preparations.lock().map_err(|_| busy())?.values()
+                .any(|p| !p.status.lock().is_ok_and(|s| s.state != "running")) {
+            return Err(busy());
+        }
+        let child = update::stage(&manifest, &bytes)?;
+        Ok((guard, child))
     }
 
     fn route(&self, request: &mut Request, method: &Method, url: &str) -> Reply {
@@ -402,11 +461,7 @@ impl Worker {
             return Err(HttpError(404, "Unknown worker route.".into()));
         }
         if !matches!(parts.as_slice(), ["v1", "info"]) {
-            if let Some(token) = &self.token {
-                if header(request, TOKEN_HEADER) != Some(token.as_str()) {
-                    return Err(HttpError(401, "This worker requires an access token. Enter it in Settings → Workers.".into()));
-                }
-            }
+            self.authorize(request)?;
         }
         match (method, &parts[1..]) {
             (Method::Get, ["info"]) => json(&self.info()),

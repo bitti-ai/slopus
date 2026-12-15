@@ -28,8 +28,15 @@ image = { version = "=0.25.8", default-features = false, features = ["jpeg", "pn
 tiny_http = "0.12"
 mdns-sd = "0.21"
 tempfile = "3"
+minisign-verify = "0.2"
+semver = "1"
+flate2 = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tar = { version = "0.4", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+zip = { version = "4.6", default-features = false, features = ["deflate-flate2"] }
 # DXGI reads GPU memory for weight selection without a CUDA toolkit.
 windows = { version = "0.61", features = ["Win32_Graphics_Dxgi", "Win32_Foundation"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }

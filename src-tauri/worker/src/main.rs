@@ -46,7 +46,9 @@ fn parse() -> Result<WorkerOptions, String> {
 }
 
 fn main() {
-    if let Err(error) = parse().and_then(run_worker) {
+    if let Err(error) = slopus_core::worker::update::apply_if_requested().and_then(|applied| {
+        if applied { Ok(()) } else { parse().and_then(run_worker) }
+    }) {
         eprintln!("{error}");
         std::process::exit(1);
     }

@@ -9,6 +9,10 @@ fn main() {
         _ => return,
     };
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let app = root.join("tauri.conf.json");
+    println!("cargo:rerun-if-changed={}", app.display());
+    let app: serde_json::Value = serde_json::from_slice(&fs::read(app).unwrap()).unwrap();
+    println!("cargo:rustc-env=SLOPUS_UPDATE_KEY={}", app["plugins"]["updater"]["pubkey"].as_str().unwrap());
     let config = root.join(format!("tauri.{os}.conf.json"));
     println!("cargo:rerun-if-changed={}", config.display());
     let config: serde_json::Value = serde_json::from_slice(&fs::read(config).unwrap()).unwrap();

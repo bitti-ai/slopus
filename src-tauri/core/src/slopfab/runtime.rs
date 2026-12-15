@@ -119,6 +119,12 @@ pub(super) fn clear_reused_models(configuration: &Configuration) -> Result<(), S
 }
 
 impl SlopfabRuntime {
+    pub(crate) fn busy(&self) -> bool {
+        !self.cancellations.lock().is_ok_and(|jobs| jobs.is_empty())
+            || !self.references.videos.lock().is_ok_and(|videos| videos.is_empty())
+            || !self.references.audios.lock().is_ok_and(|audios| audios.is_empty())
+    }
+
     pub fn enqueue(
         &self,
         events: EventSink,
