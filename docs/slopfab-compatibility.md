@@ -1,16 +1,16 @@
 # Slopfab compatibility
 
-## Bundled SlopFab runtime (API 1.54.0)
+## Bundled SlopFab 0.3.1 (API 1.54.0)
 
 Windows and Linux use SlopFab commit
-`be5823138e112d87c37c26c779d02249d01d98b3` with CUDA, Vulkan and embedded
+`64f0c27fd9ef7f3914394c638be706d6e2ad3229` with CUDA, Vulkan and embedded
 tokenizers enabled and FFmpeg disabled. Linux retains Ubuntu 22.04 compatibility
-(glibc requirements at most 2.35). The C API stays at 1.54.0 and the worker
-protocol stays at 37.
+(glibc requirements at most 2.35). The Linux C library is byte-identical to
+the previous build. The worker protocol stays at 37.
 
 SlopFab's unit, C API and embedded tokenizer suites passed on both platforms.
-The Slopus workspace passed 267 desktop and 207 core tests on Windows.
-Linux passed 206 core tests.
+The Slopus workspace passed 269 desktop and 212 core tests on Windows.
+Linux passed 210 core tests.
 
 ## DirectStorage on Windows
 
@@ -20,21 +20,24 @@ CUDA and Vulkan. MOSS and Fibo support it on Vulkan. Converted tensors,
 merged adapters and offloaded blocks still use staged uploads. If the driver
 or runtime lacks support or a read fails, SlopFab falls back to staged uploads.
 
-The installer, portable app and LAN worker include `dstorage.dll` and
-`dstoragecore.dll` beside `slopfab.dll`. The DLLs come from `native/bin/x64` in
-Microsoft.Direct3D.DirectStorage 1.4.0. The packages also include the
-SDK license and third-party notices. The Windows resource map in
-`src-tauri/tauri.windows.conf.json` controls staging for all three packages.
-Linux needs no additional libraries for this change.
+SlopFab 0.3.1 embeds Microsoft DirectStorage 1.4.0 in `slopfab.dll`. On the
+first eligible upload it extracts `dstorage.dll` and `dstoragecore.dll` to
+`%LOCALAPPDATA%\slopfab\directstorage\<hash>\`. Each process verifies the
+cached DLLs against the embedded bytes and repairs missing or damaged files.
+If the cache is unwritable, SlopFab can still use staged uploads.
+
+The Windows app and worker packages also retain the matching DLLs, SDK
+license and third-party notices listed in `src-tauri/tauri.windows.conf.json`.
+The worker update installer expects these files in the ZIP. When updating
+SlopFab, check that the packaged pair still matches the embedded runtime.
 
 Set `SLOPFAB_PROFILE=1` before starting the process that runs generation
 to log transfer counts and fallback reasons. Set `SLOPFAB_DIRECTSTORAGE=0`
 to use staged uploads for comparison. No checkpoint conversion is required.
 
-On an RTX 5090, the CUDA H3 W4A8 checkpoint test loaded 817 tensors through
-DirectStorage. The complete GPU weight buffer had the same hash as the staged
-upload. A Vulkan MOSS generation through the portable DLL used DirectStorage
-for 1,044 weight ranges and passed pixel and cancellation checks.
+On an RTX 5090, a Vulkan MOSS generation with only the 0.3.1 `slopfab.dll`
+and an empty cache used DirectStorage for 1,044 weight ranges and passed
+pixel and cancellation checks. The extracted DLLs matched the packaged pair.
 
 ## Ace Music Flash
 

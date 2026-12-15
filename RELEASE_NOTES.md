@@ -5,7 +5,7 @@
 - Slopus now includes Windows and Linux x64 worker packages. Settings → Workers can send a signed update over the LAN and restart an idle worker. Workers older than 0.4.4 need one manual upgrade.
 - Added Ace Music Flash for 48 kHz stereo songs and instrumentals on CUDA, with optional lyrics and ABC scores. The template uses a single INT8 ConvRot download with a 6 GB VRAM threshold.
 - Added automatic DirectStorage weight loading on Windows for H3 on CUDA and Vulkan, and for MOSS and Fibo on Vulkan. Slopus and LAN workers fall back to staged uploads when needed.
-- Updated the Windows and Linux SlopFab runtimes. LAN workers must be updated to protocol 37.
+- Updated SlopFab to 0.3.1. On Windows, SlopFab now extracts and verifies its embedded DirectStorage runtime on first use. LAN workers require protocol 37.
 
 ## 0.4.3
 
