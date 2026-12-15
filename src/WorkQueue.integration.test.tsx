@@ -16,10 +16,11 @@ import { reportGenerationJobs } from "./lib/nativeShell";
 import { getExportJob, resetExportJobForTests, setExportJobForTests } from "./lib/exportJob";
 import { EMPTY_ENGINE_SETTINGS, minimaxOriginalTemplate, saveGeneratorTemplateSettings } from "./lib/settings";
 import { getWeightDownloadState } from "./lib/weightDownloads";
+import { startWeightDiscovery } from "./lib/weightDiscovery";
 import { createImageScene } from "./lib/imageScene";
 import { saveLoras } from "./lib/loras";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined), Channel: class {} }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("./lib/weightDownloads", async (original) => ({ ...await original<typeof import("./lib/weightDownloads")>(), getWeightDownloadState: vi.fn(() => null), subscribeWeightDownloads: () => () => undefined }));
 vi.mock("./lib/nativeShell", async (original) => ({ ...await original<typeof import("./lib/nativeShell")>(), reportGenerationJobs: vi.fn(async () => undefined) }));
@@ -44,6 +45,39 @@ beforeEach(() => {
   vi.mocked(saveGeneratedScene).mockResolvedValue({ relativePath: "media/generated/queued-result.mp4", bytes: 42, note: null });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); resetExportJobForTests(); });
+
+it("follows a search started before React mounts and cancels it independently of generation", async () => {
+  vi.mocked(listRecentProjects).mockResolvedValue({ projects: [], unreadable: [] });
+  let finish!: () => void;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "discover_weights") {
+      const progress = (args as { progress: { onmessage: (value: unknown) => void } }).progress;
+      const scan = { files: 2, folders: 78, verifying: false, matches: {}, cancelled: false };
+      progress.onmessage(scan);
+      return new Promise((resolve) => { finish = () => resolve({ ...scan, cancelled: true }); });
+    }
+    if (command === "cancel_weight_discovery") finish();
+    if (command === "find_downloaded_weights" || command === "check_weight_files") return {};
+    if (command === "weight_download_hardware") return [];
+  });
+  const search = startWeightDiscovery();
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  render(<App />);
+  const button = screen.getByRole("button", { name: "Work queue" });
+  expect(button).toHaveTextContent("1");
+  expect(button).toHaveClass("icon-button--busy");
+  fireEvent.click(button);
+  expect(screen.getByRole("region", { name: "Local weight search" })).toHaveTextContent("78 folders");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Cancel local weight search" }));
+    await search;
+  });
+  expect(invoke).toHaveBeenCalledWith("cancel_weight_discovery");
+  expect(button).not.toHaveClass("icon-button--busy");
+  expect(screen.getByRole("region", { name: "Local weight search" })).toHaveTextContent("Cancelled");
+  fireEvent.click(screen.getByRole("button", { name: "Clear finished" }));
+  expect(screen.getByText("No work yet")).toBeInTheDocument();
+});
 
 it("keeps icon confirmation available after returning to the library", async () => {
   const config = createProjectConfig({ name: "Icon project", prompt: "A quiet scene", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 30 });

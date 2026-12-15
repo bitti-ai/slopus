@@ -5,6 +5,11 @@ import { showSplash } from "./lib/splash";
 const splash = document.querySelector<HTMLElement>(".splash")!;
 splash.querySelector(".splash__version")!.textContent = `v${__APP_VERSION__}`;
 
+if ("__TAURI_INTERNALS__" in window) {
+  void import("./lib/weightDiscovery").then(({ startWeightDiscovery }) => startWeightDiscovery())
+    .catch((error) => console.error("Could not start local weight search", error));
+}
+
 showSplash(splash)
   .then(() => import("./main"))
   .catch((error) => {

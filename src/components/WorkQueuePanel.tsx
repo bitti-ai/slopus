@@ -6,6 +6,7 @@ import { loadGeneratorTemplateSettings } from "../lib/settings";
 import { cancelExportJob, clearFinishedExports, exportFraction, isExportActive, useExportJobs } from "../lib/exportJob";
 import { cancelQueuedWeightDownload, getQueuedWeightDownloads, cancelWeightDownload, retryWeightDownload, getWeightDownloadState, subscribeWeightDownloads, weightDownloadProgress, type DownloadState } from "../lib/weightDownloads";
 import { Flyout, ProgressBar, ProgressRing } from "./ui";
+import { cancelWeightDiscovery, clearWeightDiscovery, getWeightDiscovery, subscribeWeightDiscovery } from "../lib/weightDiscovery";
 
 /* The work queue, as a flyout hanging from its title-bar button: no scrim, no
    focus trap, light dismiss (a click outside, Esc, the window losing focus).
@@ -40,6 +41,8 @@ export function WorkQueuePanel({ queue, items, open = true, anchor = null, onClo
 }) {
   // Downloads are observed here, never enqueued in the GPU generation scheduler.
   const download = useSyncExternalStore(subscribeWeightDownloads, getWeightDownloadState);
+  const search = useSyncExternalStore(subscribeWeightDiscovery, getWeightDiscovery);
+  const searching = search?.status === "running";
   const queuedDownloads = useSyncExternalStore(subscribeWeightDownloads, getQueuedWeightDownloads);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const downloadName = download ? download.name ?? loadGeneratorTemplateSettings().templates.find((template) => template.id === download.templateId)?.name ?? "Generator weights" : "";
@@ -74,11 +77,25 @@ export function WorkQueuePanel({ queue, items, open = true, anchor = null, onClo
     <Flyout open={open} anchor={anchor} onClose={onClose} placement="bottom" aria-labelledby="work-queue-title" className="work-queue" width={360}>
       <header className="work-queue__header">
         <h2 id="work-queue-title">Work queue</h2>
-        {(finished.length > 0 || finishedExports.length > 0) && <button type="button" className="work-queue__link" onClick={() => { queue.clearFinished(); clearFinishedExports(); }}>Clear finished</button>}
+        {(finished.length > 0 || finishedExports.length > 0 || (search && !searching)) && <button type="button" className="work-queue__link" onClick={() => { queue.clearFinished(); clearFinishedExports(); clearWeightDiscovery(); }}>Clear finished</button>}
       </header>
       <div className="work-queue__list">
-        {items.length === 0 && !download && !queuedDownloads.length && !exports.length && <div className="work-queue__empty"><WorkQueue32 aria-hidden="true" /><strong>No work yet</strong><span>Generation, exports, and downloads show up here.</span></div>}
+        {items.length === 0 && !search && !download && !queuedDownloads.length && !exports.length && <div className="work-queue__empty"><WorkQueue32 aria-hidden="true" /><strong>No work yet</strong><span>Generation, exports, and downloads show up here.</span></div>}
         {current.length > 0 && <section aria-label="In progress"><ul>{current.map(row)}</ul></section>}
+        {search && <section aria-label="Local weight search"><ul><li className="work-queue__row">
+          <span className={`work-queue__state work-queue__state--${search.status}`} aria-hidden="true">{searching ? <ProgressRing size={16} /> : search.status === "completed" ? <Check16 /> : search.status === "failed" ? <Warning16 /> : <Dismiss16 />}</span>
+          <div className="work-queue__text">
+            <span className="work-queue__title">Find local weights</span>
+            <span className="work-queue__caption">
+              {searching ? search.cancelling ? "Cancelling…" : search.verifying ? "Verifying files" : `${search.folders.toLocaleString()} folders` :
+                search.status === "completed" ? "Completed" : search.status === "cancelled" ? "Cancelled" : "Search failed"}
+              {" · "}{search.found} {search.found === 1 ? "match" : "matches"}
+            </span>
+            {searching && <ProgressBar aria-label="Local weight search progress" className="work-queue__progress" />}
+            {search.error && <span className="work-queue__error">{search.error}</span>}
+          </div>
+          {searching && <button type="button" className="icon-button work-queue__cancel" aria-label="Cancel local weight search" data-tooltip="Cancel" disabled={search.cancelling} onClick={() => void cancelWeightDiscovery()}><Dismiss16 /></button>}
+        </li></ul></section>}
         {exports.length > 0 && <section aria-label="Export"><ul>{exports.map((exportJob) => {
           const exportTitle = exportJob.kind === "image" ? `Export image · ${exportJob.projectName}` : exportJob.kind === "music" ? `Export music · ${exportJob.projectName}` : `Export ${exportJob.projectName ?? ""}`;
           const exporting = exportJob.progress;

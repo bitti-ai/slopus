@@ -3,6 +3,7 @@
 ## 0.4.4
 
 - Slopus now opens with an illustrated splash screen and a loading bar for at least two seconds.
+- Slopus searches local drives for existing template weights during startup. You can follow or cancel the search in the work queue. Removing a linked weight leaves the original file in place.
 - Slopus now includes Windows and Linux x64 worker packages. Settings → Workers can send a signed update over the LAN and restart an idle worker. Workers older than 0.4.4 need one manual upgrade.
 - Added Ace Music Flash for 48 kHz stereo songs and instrumentals on CUDA, with optional lyrics and ABC scores. The template uses a single INT8 ConvRot download with a 6 GB VRAM threshold.
 - Added automatic DirectStorage weight loading on Windows for H3 on CUDA and Vulkan, and for MOSS and Fibo on Vulkan. Slopus and LAN workers fall back to staged uploads when needed.
