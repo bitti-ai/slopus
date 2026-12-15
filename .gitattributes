@@ -6,6 +6,9 @@
 # the wire format genuinely changed.
 fixtures/*.json text eol=lf
 
+# Preserve the SDK's license and notices byte for byte, including CRLF and spaces.
+lib/slopfab/DirectStorage-*.txt -text whitespace=-trailing-space,cr-at-eol
+
 # Binary assets belong in Git LFS. Git attributes cannot detect binary content
 # dynamically, so keep the extension list broad enough to cover media, fonts,
 # model weights, archives, native binaries, and binary design documents.
