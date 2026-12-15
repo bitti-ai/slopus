@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "./persistence";
+import { findAvailableWeights, removeOrUnlinkWeights, weightLinks } from "./weightLinks";
 import { askNative } from "./nativeShell";
 import { OTHER_WEIGHT_TEMPLATES, refreshOtherWeights, otherWeightPaths, saveOtherWeightPath } from "./upscalers";
 import { effectiveLoras, downloadableTemplateLoras, loadLoras, saveLoras, type Lora } from "./loras";
@@ -19,6 +20,13 @@ const gpuSources = (sources: WeightSource[], devices: WeightGpu[]) => sources.fi
 function chooseDownloadSource(sources: WeightSource[], devices: WeightGpu[]): WeightSource | null {
   return chooseWeightSource(sources, devices)
     ?? gpuSources(sources, devices).sort((a, b) => a.minVramGb - b.minVramGb)[0] ?? null;
+}
+
+function chooseLocalSource(sources: WeightSource[], devices: WeightGpu[], links: Record<string, string>) {
+  const preferred = chooseDownloadSource(sources, devices);
+  if (preferred?.downloadedPath) return preferred;
+  // Reuse a compatible discovered variant even when a higher tier is offered.
+  return chooseWeightSource(sources.filter((s) => s.downloadedPath && links[s.url] === s.downloadedPath), devices) ?? preferred;
 }
 
 async function confirmDownloadVram(name: string, weights: { label: string; sources: WeightSource[] }[], devices: WeightGpu[]): Promise<boolean> {
@@ -65,6 +73,17 @@ const subscribers = new Set<() => void>();
 export const getWeightDownloadState = () => state;
 export const subscribeWeightDownloads = (listener: () => void) => { subscribers.add(listener); return () => { subscribers.delete(listener); }; };
 const publish = (next: DownloadState | null) => { state = next; subscribers.forEach((listener) => listener()); };
+
+// A scan may find the next file while a multi-file download is running.
+async function localOrDownload(url: string): Promise<string> {
+  const path = weightLinks()[url];
+  if (path) {
+    const exists = await invoke<Record<string, boolean>>("check_weight_files", { paths: [path] });
+    if (cancelled) throw new Error("Download cancelled.");
+    if (exists?.[path]) return path;
+  }
+  return invoke<string>("download_weight", { requestId, url });
+}
 
 interface QueuedDownload { state: DownloadState; run: () => Promise<void>; done: Promise<void>; resolve: () => void; reject: (reason: unknown) => void }
 let pending: QueuedDownload[] = [];
@@ -142,11 +161,12 @@ async function refreshH3Components() {
   const urls = [...new Set(before.templates.flatMap((entry) => [...entry.sources.map((source) => source.url), ...(entry.tokenizerUrl ? [entry.tokenizerUrl] : [])]))];
   const [exists, found, devices] = await Promise.all([
     paths.length ? invoke<Record<string, boolean>>("check_weight_files", { paths }) : Promise.resolve({} as Record<string, boolean>),
-    urls.length ? invoke<Record<string, string>>("find_downloaded_weights", { urls }) : Promise.resolve({} as Record<string, string>),
+    urls.length ? findAvailableWeights(urls) : Promise.resolve({} as Record<string, string>),
     invoke<WeightGpu[]>("weight_download_hardware"),
   ]);
   const current = loadGeneratorTemplateSettings();
   const library = current.h3Components!;
+  const links = weightLinks();
   let changed = false;
   const templates = library.templates.map((entry) => {
     if (!before.templates.some((old) => old.id === entry.id && JSON.stringify(old) === JSON.stringify(entry))) return entry;
@@ -154,7 +174,7 @@ async function refreshH3Components() {
       downloadedPath: source.downloadedPath && exists?.[source.downloadedPath] !== false ? source.downloadedPath : found?.[source.url] }));
     let path = entry.path;
     if (!path || isDownloadUrl(path) || exists?.[path] === false) {
-      const source = chooseDownloadSource(sources, devices ?? []);
+      const source = chooseLocalSource(sources, devices ?? [], links);
       path = source?.downloadedPath ?? source?.url ?? (exists?.[path] === false ? "" : path);
     }
     const tokenizer = entry.tokenizerUrl && (!entry.tokenizer || isDownloadUrl(entry.tokenizer) || exists?.[entry.tokenizer] === false)
@@ -198,7 +218,7 @@ export function downloadH3Component(id: string): Promise<void> {
         if (cancelled) throw new Error("Download cancelled.");
         requestId = crypto.randomUUID();
         publish({ ...state!, field: tokenizer ? "tokenizer" : entry.type === "video" ? "videoVae" : entry.type === "audio" ? "audioVae" : "textEncoder", downloaded: 0, total: null });
-        const path = source.downloadedPath ?? await invoke<string>("download_weight", { requestId, url: source.url });
+        const path = source.downloadedPath ?? await localOrDownload(source.url);
         if (!path || isDownloadUrl(path)) throw new Error("The download did not return a local file.");
         saveH3Download(entry, tokenizer, source.url, path);
         publish({ ...state!, completed: state!.completed + 1 });
@@ -211,6 +231,12 @@ export function downloadH3Component(id: string): Promise<void> {
 }
 
 let refreshPending: Promise<void> | null = null;
+// A settings refresh already in flight may have read the previous set of links.
+export async function refreshAfterDiscovery() {
+  if (refreshPending) await refreshPending;
+  await Promise.all([refreshDownloadedWeights(), refreshOtherWeights()]);
+}
+
 export function refreshDownloadedWeights(): Promise<void> {
   if (!isTauri()) return Promise.resolve();
   if (refreshPending) return refreshPending;
@@ -229,10 +255,11 @@ export function refreshDownloadedWeights(): Promise<void> {
     if (!paths.length && !urls.length) return;
     const [exists, found, devices] = await Promise.all([
       paths.length ? invoke<Record<string, boolean>>("check_weight_files", { paths }) : Promise.resolve({} as Record<string, boolean>),
-      invoke<Record<string, string>>("find_downloaded_weights", { urls }),
+      findAvailableWeights(urls),
       invoke<WeightGpu[]>("weight_download_hardware"),
     ]);
     const current = loadGeneratorTemplateSettings();
+    const links = weightLinks();
     let changed = false;
     const templates = current.templates.map((template) => {
       const restored = { ...template, paths: { ...template.paths }, sources: { ...template.sources } };
@@ -250,7 +277,7 @@ export function refreshDownloadedWeights(): Promise<void> {
           return downloadedPath ? { ...remaining, downloadedPath } : remaining;
         });
         if (!restored.paths[id].trim() || isDownloadUrl(restored.paths[id])) {
-          const selected = chooseDownloadSource(restored.sources[id]!, devices ?? []);
+          const selected = chooseLocalSource(restored.sources[id]!, devices ?? [], links);
           if (selected?.downloadedPath) { restored.paths[id] = selected.downloadedPath; changed = true; }
         }
       }
@@ -318,7 +345,7 @@ async function runTemplateDownload(templateId: string): Promise<void> {
       if (cancelled) throw new Error("Download cancelled.");
       requestId = crypto.randomUUID();
       publish({ ...state!, field, downloaded: 0, total: null });
-      const path = source.downloadedPath ?? await invoke<string>("download_weight", { requestId, url: source.url });
+      const path = source.downloadedPath ?? await localOrDownload(source.url);
       if (!path || isDownloadUrl(path)) throw new Error("The download did not return a local file.");
       if (component) saveH3Download(component, field === "tokenizer", source.url, path);
       const current = loadGeneratorTemplateSettings();
@@ -339,7 +366,7 @@ async function runTemplateDownload(templateId: string): Promise<void> {
       if (cancelled) throw new Error("Download cancelled.");
       requestId = crypto.randomUUID();
       publish({ ...state!, currentAdditionalId: file.id, downloaded: 0, total: null });
-      const path = await invoke<string>("download_weight", { requestId, url: file.url });
+      const path = await localOrDownload(file.url);
       if (!path || isDownloadUrl(path)) throw new Error("The download did not return a local file.");
       const current = loadGeneratorTemplateSettings();
       saveGeneratorTemplateSettings({ ...current, templates: current.templates.map((template) => template.id !== templateId ? template : {
@@ -372,7 +399,7 @@ export async function cancelWeightDownload() {
 
 async function transferLora(lora: Lora): Promise<void> {
   requestId = crypto.randomUUID();
-  const path = await invoke<string>("download_weight", { requestId, url: lora.url });
+  const path = await localOrDownload(lora.url!);
   if (!path || isDownloadUrl(path)) throw new Error("The download did not return a local file.");
   if (cancelled) throw new Error("Download cancelled.");
   saveLoras(loadLoras().map((entry) => entry.id === lora.id && entry.path === lora.path ? { ...entry, needsPreparation: true } : entry));
@@ -458,7 +485,7 @@ export function downloadOtherWeights(id: string): Promise<void> {
         requestId = crypto.randomUUID();
         publish({ ...state!, currentAdditionalId: file.id, currentFile: file.name, downloaded: 0, total: null });
         const existing = otherWeightPaths()[file.url];
-        const path = existing ?? await invoke<string>("download_weight", { requestId, url: file.url });
+        const path = existing ?? await localOrDownload(file.url);
         if (!path || isDownloadUrl(path)) throw new Error("The download did not return a local file.");
         if (!existing) saveOtherWeightPath(file.url, path);
         if (cancelled) throw new Error("Download cancelled.");
@@ -483,17 +510,19 @@ export function refreshDownloadedLoras(): Promise<void> {
     if (!urls.length) return;
     const [exists, found] = await Promise.all([
       paths.length ? invoke<Record<string, boolean>>("check_weight_files", { paths }) : Promise.resolve({} as Record<string, boolean>),
-      invoke<Record<string, string>>("find_downloaded_weights", { urls }),
+      findAvailableWeights(urls),
     ]);
+    const links = weightLinks();
     let changed = false;
     const loras = loadLoras().map((entry) => {
-      if (entry.needsPreparation) return entry;
+      if (entry.needsPreparation && (!entry.path || exists?.[entry.path] !== false)) return entry;
       if (!entry.url || !before.some((old) => old.id === entry.id && old.url === entry.url && old.path === entry.path)) return entry;
       if (entry.path.trim() && !isDownloadUrl(entry.path) && exists?.[entry.path] !== false) return entry;
       const path = found?.[entry.url] || "";
       if (entry.path === path) return entry;
       changed = true;
-      return { ...entry, path };
+      // Grid preparation may write the adapter. Leave that to an explicit action.
+      return { ...entry, path, needsPreparation: path && links[entry.url] === path ? true : undefined };
     });
     if (changed) saveLoras(loras);
   })().finally(() => { loraRefreshPending = null; });
@@ -507,9 +536,9 @@ export async function removeLora(loraId: string): Promise<void> {
   // Manual imports are links to the user's file; removing them never deletes it.
   if (lora.url && lora.path) {
     if (!isTauri()) return;
-    await invoke("remove_downloaded_weights", { paths: [lora.path] });
+    await removeOrUnlinkWeights([lora.path]);
   }
-  saveLoras(loadLoras().flatMap((entry) => entry.id !== loraId ? [entry] : entry.url ? [{ ...entry, path: "" }] : []));
+  saveLoras(loadLoras().flatMap((entry) => entry.id !== loraId ? [entry] : entry.url ? [{ ...entry, path: "", needsPreparation: undefined }] : []));
   if (state?.loraId === loraId) publish(null);
   await refreshDownloadedLoras();
 }
@@ -523,18 +552,18 @@ export async function removeTemplateWeights(templateId: string): Promise<void> {
     ...(template.additionalSafetensors ?? []).flatMap((file) => file.downloadedPath ? [file.downloadedPath] : []),
   ])];
   try {
-    await invoke("remove_downloaded_weights", { paths });
+    await removeOrUnlinkWeights(paths);
     const current = loadGeneratorTemplateSettings();
     const templates = current.templates.map((template) => {
-      if (template.id !== templateId) return template;
       const restored = { ...template, paths: { ...template.paths }, sources: { ...template.sources } };
       restored.additionalSafetensors = template.additionalSafetensors?.map((file) => paths.includes(file.downloadedPath ?? "") ? { ...file, downloadedPath: undefined } : file);
       for (const { id } of generatorPathFields(template)) {
         if (isSharedH3Field(template.modelType, id)) continue;
         const sources = template.sources?.[id];
         if (!sources?.length) continue;
-        restored.paths[id] = (sources.find((source) => source.downloadedPath === template.paths[id]) ?? sources[0]).url;
-        restored.sources[id] = sources.map(({ downloadedPath: _removed, ...source }) => source);
+        const removed = sources.find((source) => source.downloadedPath === template.paths[id] && paths.includes(template.paths[id]));
+        if (removed || template.id === templateId) restored.paths[id] = (removed ?? sources[0]).url;
+        restored.sources[id] = sources.map((source) => paths.includes(source.downloadedPath ?? "") ? { ...source, downloadedPath: undefined } : source);
       }
       return restored;
     });

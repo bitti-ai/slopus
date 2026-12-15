@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { findAvailableWeights } from "./weightLinks";
 import { isTauri } from "./persistence";
 import { selectedWorker } from "./workers";
 
@@ -77,6 +77,6 @@ export function latentUpscalerPath(): string | undefined {
 export async function refreshOtherWeights() {
   if (!isTauri()) return;
   const urls = OTHER_WEIGHT_TEMPLATES.flatMap((item) => item.files.map((file) => file.url));
-  const found = await invoke<Record<string, string>>("find_downloaded_weights", { urls });
+  const found = await findAvailableWeights(urls);
   if (found) savePaths(found);
 }

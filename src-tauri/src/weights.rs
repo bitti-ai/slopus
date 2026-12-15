@@ -14,6 +14,36 @@ use tauri::{AppHandle, Emitter, State};
 #[derive(Default)]
 pub struct WeightDownloads(Mutex<HashMap<String, Arc<AtomicBool>>>);
 
+#[derive(Default)]
+pub struct WeightDiscovery(Mutex<Option<Arc<AtomicBool>>>);
+
+#[tauri::command]
+pub async fn discover_weights(
+    discovery: State<'_, WeightDiscovery>,
+    urls: Vec<String>,
+    progress: tauri::ipc::Channel<discovery::Scan>,
+) -> Result<discovery::Scan, String> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    // A reloaded webview supersedes the scan owned by its predecessor.
+    if let Some(previous) = discovery.0.lock().map_err(|_| "Weight search lock failed.")?.replace(cancel.clone()) {
+        previous.store(true, Ordering::Relaxed);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::discover(urls, &cancel, |status| {
+            if progress.send(status.clone()).is_err() {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        })
+    }).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn cancel_weight_discovery(discovery: State<'_, WeightDiscovery>) {
+    if let Ok(Some(cancel)) = discovery.0.lock().map(|mut active| active.take()) {
+        cancel.store(true, Ordering::Relaxed);
+    }
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Progress { request_id: String, downloaded: u64, total: Option<u64> }

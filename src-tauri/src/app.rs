@@ -105,6 +105,7 @@ pub fn run() {
         .manage(agent::AgentRuntime::default())
         .manage(slopfab::SlopfabRuntime::default())
         .manage(weights::WeightDownloads::default())
+        .manage(weights::WeightDiscovery::default())
         .manage(worker::Workers::default())
         .manage(commands::generation::RefmodExportTargets::default())
         .manage(ExitGuard::default())
@@ -202,6 +203,8 @@ pub fn run() {
             weights::cancel_weight_download,
             weights::check_weight_files,
             weights::find_downloaded_weights,
+            weights::discover_weights,
+            weights::cancel_weight_discovery,
             weights::remove_downloaded_weights,
             weights::weight_download_hardware,
             cuda_support::open_cuda_download,

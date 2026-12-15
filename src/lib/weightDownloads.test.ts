@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { invoke } from "@tauri-apps/api/core";
+import { getWeightDiscovery, startWeightDiscovery } from "./weightDiscovery";
+import { OTHER_WEIGHT_TEMPLATES, otherWeightPaths } from "./upscalers";
 import { cancelWeightDownload, downloadLora, prepareLora, removeLora, refreshDownloadedLoras, retryWeightDownload } from "./weightDownloads";
 import { HYPERFLOW_LORA, PIKA_FL2VA_LORA, PIKA_REF2VA_LORA, DMAD_LORA, LIGHTX2V_TURBO_LORA, loadLoras, saveLoras, TAOMATE_LORA, TURBO_LORA, VIGGLE_ANIMATE_LORA } from "./loras";
 import { beforeEach, expect, it, vi } from "vitest";
 import { chooseWeightSource, downloadTemplateWeights, getWeightDownloadState, refreshDownloadedWeights, removeTemplateWeights, updateWeightPath, weightDownloadProgress, type DownloadState } from "./weightDownloads";
 import { ANIMATE_CONDITIONING_URL, minimaxImageTemplate, mossImageTemplate, fiboImageTemplate, engineProviderSetting, createGeneratorTemplate, defaultGeneratorTemplate, isDownloadUrl, loadGeneratorTemplateSettings, minimaxOriginalTemplate, minimaxSingularityTemplate, saveGeneratorTemplateSettings, templateNeedsDownload, type WeightSource } from "./settings";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 vi.mock("./persistence", () => ({ isTauri: () => true }));
 vi.mock("./nativeShell", () => ({ askNative: vi.fn(async () => true) }));
@@ -260,6 +262,49 @@ beforeEach(() => {
       files.add(path); return path;
     }
   });
+});
+
+it("links local files across generators, shared encoders, variants, adapters, extras and upscalers", async () => {
+  const settings = loadGeneratorTemplateSettings();
+  const fibo = settings.templates.find((entry) => entry.id === fiboImageTemplate().id)!;
+  const video = settings.templates.find((entry) => entry.id === minimaxOriginalTemplate().id)!;
+  const smaller = video.sources!.transformer![1].url;
+  const encoder = video.paths.textEncoder;
+  const manual = "C:/mine/custom.safetensors";
+  fibo.paths.videoVae = manual;
+  const extra = "https://example.net/another.safetensors";
+  fibo.additionalSafetensors = [{ id: "another", name: "Another", url: extra }];
+  saveGeneratorTemplateSettings(settings);
+  const scaler = OTHER_WEIGHT_TEMPLATES[0].files[0].url;
+  const urls = [fibo.paths.transformer, fibo.paths.textEncoder, fibo.sources!.videoVae![0].url, smaller, encoder, extra, scaler, TURBO_LORA.url!];
+  const matches = Object.fromEntries(urls.map((url) => [url, "D:/Comfy/" + url.split("/").at(-1)]));
+  for (const path of [...Object.values(matches), manual]) files.add(path);
+  const normal = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "discover_weights") return { folders: 12, files: 9, matches, cancelled: false, verifying: false };
+    return normal(command, args);
+  });
+  await startWeightDiscovery();
+  expect(invoke).toHaveBeenCalledWith("discover_weights", expect.objectContaining({ urls: expect.arrayContaining(urls) }));
+  expect(getWeightDiscovery()).toMatchObject({ status: "completed", found: urls.length });
+  const restored = () => loadGeneratorTemplateSettings().templates.find((entry) => entry.id === fibo.id)!;
+  expect(restored().paths.videoVae).toBe(manual);
+  expect(restored().additionalSafetensors![0].downloadedPath).toBe(matches[extra]);
+  expect(saved().paths.transformer).toBe(matches[smaller]);
+  expect(saved().paths.textEncoder).toBe(matches[encoder]);
+  expect(otherWeightPaths()[scaler]).toBe(matches[scaler]);
+  expect(loadLoras().find((entry) => entry.id === TURBO_LORA.id)).toMatchObject({ path: matches[TURBO_LORA.url!], needsPreparation: true });
+  expect(invoke).not.toHaveBeenCalledWith("prepare_lora", expect.anything());
+  expect(templateNeedsDownload(restored())).toBe(false);
+  await downloadTemplateWeights(fibo.id);
+  expect(invoke).not.toHaveBeenCalledWith("download_weight", expect.anything());
+  files.delete(matches[fibo.paths.transformer]);
+  await refreshDownloadedWeights();
+  expect(restored().paths.transformer).toBe(fibo.paths.transformer);
+  await removeTemplateWeights(fibo.id);
+  expect(invoke).toHaveBeenCalledWith("remove_downloaded_weights", { paths: [] });
+  expect(files.has(matches[extra])).toBe(true);
+  expect(restored().additionalSafetensors![0].downloadedPath).toBeUndefined();
 });
 
 it("discovers model weights and LoRAs without saved paths or starting downloads", async () => {
