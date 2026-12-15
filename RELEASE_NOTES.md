@@ -18,7 +18,8 @@
 - Added Viggle Remake, the newer replacement for Viggle Animate, with Swap and Edit generators, source-video and painted-image selection, custom step counts, optional timeline pins, and keyframe release controls.
 - First & Last Frame scenes now use native image anchors on CUDA and Vulkan.
 - Added Ace Music Flash for 48 kHz stereo songs and instrumentals on CUDA, with optional lyrics and ABC scores. The template uses a single INT8 ConvRot download with a 6 GB VRAM threshold.
-- Updated the Windows and Linux SlopFab runtimes to a single revision supporting Ace Music Flash and packed Ideogram 4.6 weights. LAN workers must be updated to protocol 37.
+- Added automatic DirectStorage weight loading on Windows for H3 on CUDA and Vulkan, and for MOSS and Fibo on Vulkan. Slopus and LAN workers fall back to staged uploads when needed.
+- Updated the Windows and Linux SlopFab runtimes. LAN workers must be updated to protocol 37.
 
 ## 0.4.2
 

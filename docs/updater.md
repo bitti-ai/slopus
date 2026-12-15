@@ -10,16 +10,15 @@ Browser previews and debug builds do not check for updates. On Windows, release
 builds enable installer updates only when a Slopus NSIS or MSI uninstall entry
 registers the running executable's exact installation folder. Detection checks
 both user and machine registrations and both registry views, including custom
-installation folders and existing installations. Unregistered copies of
-`Slopus.exe` and `slopfab.dll` are portable automatically; no marker file is needed.
-They check on startup and in Settings, show
+installation folders and existing installations. Slopus treats unregistered
+copies as portable. Portable copies check on startup and in Settings, show
 available versions and release notes, and offer **Open releases** to open
 https://github.com/bitti-ai/slopus/releases in the default browser. They never
 download or run an installer, and opening the page does not require closing a
 project or stopping background work.
 
 To update a portable copy, download the newer portable ZIP, close Slopus, and
-replace `Slopus.exe` and `slopfab.dll` together in the existing folder. Settings,
+extract all files into the existing folder, including the DirectStorage DLLs. Settings,
 projects and downloaded models are preserved. A portable copy remains portable
 even if another copy of Slopus is installed elsewhere on the same computer.
 

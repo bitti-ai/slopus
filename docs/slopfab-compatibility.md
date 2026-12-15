@@ -3,16 +3,38 @@
 ## Bundled SlopFab runtime (API 1.54.0)
 
 Windows and Linux use SlopFab commit
-`6da497f4368cb8a32932f54021406da1b91a32c9` directly. This revision includes
-Ace Music Flash and packed Ideogram W4A8 and W6A8 support. It reports C API
-1.54.0 because the experimental mixed-resolution H3 API from the previous
-build is absent. Slopus does not call that API.
-Both builds enable CUDA, Vulkan and embedded tokenizers with FFmpeg disabled.
-Linux retains Ubuntu 22.04 compatibility (glibc requirements at most 2.35).
+`be5823138e112d87c37c26c779d02249d01d98b3` with CUDA, Vulkan and embedded
+tokenizers enabled and FFmpeg disabled. Linux retains Ubuntu 22.04 compatibility
+(glibc requirements at most 2.35). The C API stays at 1.54.0 and the worker
+protocol stays at 37.
 
 SlopFab's unit, C API and embedded tokenizer suites passed on both platforms.
 The Slopus workspace passed 267 desktop and 207 core tests on Windows.
 Linux passed 206 core tests.
+
+## DirectStorage on Windows
+
+On Windows x64, SlopFab automatically tries DirectStorage for eligible
+file-backed safetensors checkpoints larger than 64 MiB. H3 supports this on
+CUDA and Vulkan. MOSS and Fibo support it on Vulkan. Converted tensors,
+merged adapters and offloaded blocks still use staged uploads. If the driver
+or runtime lacks support or a read fails, SlopFab falls back to staged uploads.
+
+The installer, portable app and LAN worker include `dstorage.dll` and
+`dstoragecore.dll` beside `slopfab.dll`. The DLLs come from `native/bin/x64` in
+Microsoft.Direct3D.DirectStorage 1.4.0. The packages also include the
+SDK license and third-party notices. The Windows resource map in
+`src-tauri/tauri.windows.conf.json` controls staging for all three packages.
+Linux needs no additional libraries for this change.
+
+Set `SLOPFAB_PROFILE=1` before starting the process that runs generation
+to log transfer counts and fallback reasons. Set `SLOPFAB_DIRECTSTORAGE=0`
+to use staged uploads for comparison. No checkpoint conversion is required.
+
+On an RTX 5090, the CUDA H3 W4A8 checkpoint test loaded 817 tensors through
+DirectStorage. The complete GPU weight buffer had the same hash as the staged
+upload. A Vulkan MOSS generation through the portable DLL used DirectStorage
+for 1,044 weight ranges and passed pixel and cancellation checks.
 
 ## Ace Music Flash
 
