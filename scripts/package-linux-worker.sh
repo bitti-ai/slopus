@@ -66,6 +66,8 @@ Run ./slopus-worker to let Slopus generate on this computer over the local netwo
 Slopus finds it automatically; choose it in Settings, Workers. Open TCP port 47321
 (or the --port you choose) and UDP port 5353 (mDNS) in the firewall.
 Keep libslopfab.so beside slopus-worker.
+Use --token to restrict access. Slopus can send signed updates from Settings,
+Workers when this folder is writable and the worker is idle.
 
 REQUIREMENTS
   x86_64 Linux with glibc 2.35 or newer, an NVIDIA GPU, the NVIDIA driver (libcuda.so.1) and

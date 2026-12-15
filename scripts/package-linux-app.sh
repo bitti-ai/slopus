@@ -132,6 +132,11 @@ forbidden=$(find "$extract/squashfs-root" -type f \( -name 'libavcodec.so*' -o -
   -o -name 'libcuda.so*' -o -name 'libcublas*.so*' \) -printf '%f\n')
 [[ -z $forbidden ]] || fail "the AppImage bundles libraries it must not ship: $(echo $forbidden)"
 [[ -f $extract/squashfs-root/usr/lib/Slopus/libslopfab.so ]] || fail 'the AppImage is missing libslopfab.so.'
+for file in windows-x64.zip linux-x64.tar.gz manifest.json manifest.json.sig; do
+  if [[ $file == manifest.json.sig && $signed == 0 && ! -f $root/src-tauri/worker-bundles/$file ]]; then continue; fi
+  cmp "$root/src-tauri/worker-bundles/$file" "$extract/squashfs-root/usr/lib/Slopus/workers/$file" \
+    || fail "the AppImage is missing the correct worker resource $file."
+done
 # Check mode bits rather than test -r/-x: packaging may run as the file owner
 # or root, while the downloaded AppImage is launched by an unrelated user.
 inaccessible=$(find "$extract/squashfs-root" \( \( -type d ! -perm -0005 \) -o \( -type f \( ! -perm -0004 -o \( -perm /0111 ! -perm -0001 \) \) \) \) -print)

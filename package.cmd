@@ -62,6 +62,14 @@ echo.
 echo [1/5] Installing locked frontend dependencies...
 call npm ci || goto :fail
 
+echo Building both LAN workers before packaging the desktop app...
+if not exist "%ARTIFACTS_DIR%" mkdir "%ARTIFACTS_DIR%"
+rem The LAN worker is its own crate on slopus-core, without Tauri, so plain cargo is right.
+"%CARGO_EXE%" build --release --locked --manifest-path "%ROOT_DIR%\src-tauri\Cargo.toml" -p slopus-worker || goto :fail
+call :package_worker || goto :fail
+call :package_linux_worker || goto :fail
+node scripts\stage-workers.mjs || goto :fail
+
 rem `npm run tauri build` - NOT `cargo build --release`. Plain cargo compiles the
 rem binary but never runs the Tauri CLI, so the app keeps its dev configuration:
 rem it points the webview at the dev server on localhost:1420 instead of the
@@ -78,9 +86,6 @@ if not exist "%RELEASE_EXE%" (
   goto :fail
 )
 
-rem The LAN worker is its own crate on slopus-core, without Tauri, so plain cargo is right.
-"%CARGO_EXE%" build --release --manifest-path "%ROOT_DIR%\src-tauri\Cargo.toml" -p slopus-worker || goto :fail
-
 rem Guard against silently shipping the dev-mode binary again: a production
 rem build embeds the hashed frontend assets, a dev-mode one does not.
 echo.
@@ -90,7 +95,6 @@ if errorlevel 1 goto :fail
 
 echo.
 echo [4/5] Collecting artifacts...
-if not exist "%ARTIFACTS_DIR%" mkdir "%ARTIFACTS_DIR%"
 
 rem Portable layout: the executable plus the generation runtime beside it. The
 rem previous folder is removed first so it never mixes two builds.
@@ -104,6 +108,7 @@ mkdir "%OUTPUT_DIR%" || goto :fail
 copy /Y "%RELEASE_EXE%" "%OUTPUT_DIR%\Slopus.exe" >nul || goto :fail
 
 node scripts\stage-windows-runtime.mjs "%OUTPUT_DIR%" || goto :fail
+node scripts\stage-workers.mjs --portable "%OUTPUT_DIR%" || goto :fail
 
 call :write_readme "%OUTPUT_DIR%\README.txt"
 echo        Folder:    %OUTPUT_STEM%-portable\
@@ -112,8 +117,6 @@ echo.
 echo [5/5] Creating the portable archive...
 rem Loose binaries are portable automatically; no marker file is needed.
 powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; Compress-Archive -Path (Join-Path $env:OUTPUT_DIR '*') -DestinationPath $env:OUTPUT_ZIP -CompressionLevel Optimal -Force" || goto :fail
-call :package_worker || goto :fail
-call :package_linux_worker || goto :fail
 call :package_linux_app || goto :fail
 
 echo.
@@ -154,6 +157,7 @@ node scripts\stage-windows-runtime.mjs "%WORKER_DIR%" || exit /b 1
 >>"%WORKER_DIR%\README.txt" echo Run "slopus-worker.exe" to let Slopus generate on this computer over the local network.
 >>"%WORKER_DIR%\README.txt" echo Slopus finds it automatically; choose it in Settings, Workers. Allow it through Windows Firewall when asked.
 >>"%WORKER_DIR%\README.txt" echo Keep all bundled DLLs beside slopus-worker.exe.
+>>"%WORKER_DIR%\README.txt" echo Use --token to restrict access. Slopus can send signed updates from Settings, Workers when this folder is writable and the worker is idle.
 >>"%WORKER_DIR%\README.txt" echo.
 >>"%WORKER_DIR%\README.txt" echo WEIGHTS
 >>"%WORKER_DIR%\README.txt" echo   Weights with download links are downloaded here on first use. Add folders that already
@@ -168,8 +172,8 @@ exit /b 0
 rem The Linux worker is built inside WSL, which has the Linux toolchain, and
 rem packed with lib\slopfab\libslopfab.so. See scripts\package-linux-worker.sh.
 where.exe wsl.exe >nul 2>nul || (
-  echo        Linux:     skipped - WSL was not found. Releases require it.
-  exit /b 0
+  echo ERROR: WSL is required to include the Linux worker in Slopus.
+  exit /b 1
 )
 if not defined SLOPUS_WSL_DISTRO set "SLOPUS_WSL_DISTRO=Ubuntu-22.04"
 wsl.exe --distribution "%SLOPUS_WSL_DISTRO%" --cd "%ROOT_DIR%" -e bash scripts/package-linux-worker.sh "%APP_VERSION%" "artifacts/%LINUX_WORKER_NAME%" || exit /b 1
@@ -205,7 +209,7 @@ exit /b 0
 >>"%~1" echo   Model weights are not included. Set their paths in Settings.
 >>"%~1" echo.
 >>"%~1" echo LAN WORKER
->>"%~1" echo   To generate on another computer, run the separate Slopus worker package there.
+>>"%~1" echo   Copy the matching archive in workers to the other computer, unpack it and run slopus-worker.
 exit /b 0
 
 :fail

@@ -90,6 +90,14 @@ echo.
 echo [2/6] Running pre-release tests...
 call npm run test:release || goto :fail
 
+echo Building both LAN workers before packaging the desktop app...
+if not exist "%ARTIFACTS_DIR%" mkdir "%ARTIFACTS_DIR%"
+rem The LAN worker is its own crate on slopus-core, without Tauri, so plain cargo is right.
+"%CARGO_EXE%" build --release --locked --manifest-path "%ROOT_DIR%\src-tauri\Cargo.toml" -p slopus-worker || goto :fail
+call :package_worker || goto :fail
+call :package_linux_worker || goto :fail
+node scripts\stage-workers.mjs --sign || goto :fail
+
 rem `npm run tauri build` - NOT `cargo build --release`. Plain cargo compiles the
 rem binary but never runs the Tauri CLI, so the app keeps its dev configuration:
 rem it points the webview at the dev server on localhost:1420 instead of the
@@ -107,9 +115,6 @@ if not exist "%RELEASE_EXE%" (
   goto :fail
 )
 
-rem The LAN worker is its own crate on slopus-core, without Tauri, so plain cargo is right.
-"%CARGO_EXE%" build --release --manifest-path "%ROOT_DIR%\src-tauri\Cargo.toml" -p slopus-worker || goto :fail
-
 rem Guard against silently shipping the dev-mode binary again: a production
 rem build embeds the hashed frontend assets, a dev-mode one does not.
 echo.
@@ -119,7 +124,6 @@ if errorlevel 1 goto :fail
 
 echo.
 echo [5/6] Collecting artifacts...
-if not exist "%ARTIFACTS_DIR%" mkdir "%ARTIFACTS_DIR%"
 
 rem Pick the newest bundle of each kind rather than hard-coding Tauri's file
 rem naming, which includes the product name and locale and has changed before.
@@ -161,6 +165,7 @@ mkdir "%OUTPUT_DIR%" || goto :fail
 copy /Y "%RELEASE_EXE%" "%OUTPUT_DIR%\Slopus.exe" >nul || goto :fail
 
 node scripts\stage-windows-runtime.mjs "%OUTPUT_DIR%" || goto :fail
+node scripts\stage-workers.mjs --portable "%OUTPUT_DIR%" || goto :fail
 
 call :write_readme "%OUTPUT_DIR%\README.txt"
 echo        Folder:    %OUTPUT_STEM%-portable\
@@ -169,8 +174,6 @@ echo.
 echo [6/6] Creating the portable archive...
 rem Loose binaries are portable automatically; no marker file is needed.
 powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; Compress-Archive -Path (Join-Path $env:OUTPUT_DIR '*') -DestinationPath $env:OUTPUT_ZIP -CompressionLevel Optimal -Force" || goto :fail
-call :package_worker || goto :fail
-call :package_linux_worker || goto :fail
 
 echo.
 echo Package complete.
@@ -233,6 +236,7 @@ node scripts\stage-windows-runtime.mjs "%WORKER_DIR%" || exit /b 1
 >>"%WORKER_DIR%\README.txt" echo Run "slopus-worker.exe" to let Slopus generate on this computer over the local network.
 >>"%WORKER_DIR%\README.txt" echo Slopus finds it automatically; choose it in Settings, Workers. Allow it through Windows Firewall when asked.
 >>"%WORKER_DIR%\README.txt" echo Keep all bundled DLLs beside slopus-worker.exe.
+>>"%WORKER_DIR%\README.txt" echo Use --token to restrict access. Slopus can send signed updates from Settings, Workers when this folder is writable and the worker is idle.
 >>"%WORKER_DIR%\README.txt" echo.
 >>"%WORKER_DIR%\README.txt" echo WEIGHTS
 >>"%WORKER_DIR%\README.txt" echo   Weights with download links are downloaded here on first use. Add folders that already
@@ -292,7 +296,7 @@ exit /b 0
 >>"%~1" echo   Model weights are not included. Set their paths in Settings.
 >>"%~1" echo.
 >>"%~1" echo LAN WORKER
->>"%~1" echo   To generate on another computer, run the separate Slopus worker package there.
+>>"%~1" echo   Copy the matching archive in workers to the other computer, unpack it and run slopus-worker.
 exit /b 0
 
 :fail
