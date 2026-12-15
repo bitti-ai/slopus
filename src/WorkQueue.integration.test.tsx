@@ -49,10 +49,12 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); resetExportJobForTests(); });
 it("follows a search started before React mounts and cancels it independently of generation", async () => {
   vi.mocked(listRecentProjects).mockResolvedValue({ projects: [], unreadable: [] });
   let finish!: () => void;
+  let checkIndex!: () => void;
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "discover_weights") {
       const progress = (args as { progress: { onmessage: (value: unknown) => void } }).progress;
-      const scan = { files: 2, folders: 78, verifying: false, matches: {}, cancelled: false };
+      const scan = { files: 2, folders: 78, indexing: false, verifying: false, matches: {}, cancelled: false };
+      checkIndex = () => progress.onmessage({ ...scan, indexing: true });
       progress.onmessage(scan);
       return new Promise((resolve) => { finish = () => resolve({ ...scan, cancelled: true }); });
     }
@@ -68,6 +70,8 @@ it("follows a search started before React mounts and cancels it independently of
   expect(button).toHaveClass("icon-button--busy");
   fireEvent.click(button);
   expect(screen.getByRole("region", { name: "Local weight search" })).toHaveTextContent("78 folders");
+  act(() => checkIndex());
+  expect(screen.getByRole("region", { name: "Local weight search" })).toHaveTextContent("Checking file index");
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel local weight search" }));
     await search;

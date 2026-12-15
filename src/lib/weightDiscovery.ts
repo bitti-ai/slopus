@@ -6,6 +6,7 @@ import { refreshAfterDiscovery } from "./weightDownloads";
 import { findAvailableWeights, linkWeights } from "./weightLinks";
 
 interface Scan {
+  indexing: boolean;
   folders: number;
   files: number;
   verifying: boolean;
@@ -14,6 +15,7 @@ interface Scan {
 }
 
 interface SearchJob {
+  indexing: boolean;
   status: "running" | "completed" | "cancelled" | "failed";
   cancelling: boolean;
   folders: number;
@@ -70,7 +72,7 @@ export async function cancelWeightDiscovery() {
 /** Only a completed search suppresses the next startup scan, even after a manual rerun. */
 export async function startWeightDiscovery(trigger: "startup" | "manual" = "startup") {
   if (weightDiscoveryActive()) return;
-  const initial: SearchJob = { status: "running", folders: 0, files: 0, verifying: false, found: 0, cancelling: false };
+  const initial: SearchJob = { status: "running", folders: 0, files: 0, indexing: false, verifying: false, found: 0, cancelling: false };
   try {
     if (trigger === "startup" && localStorage.getItem(COMPLETED_KEY) === "true") return;
     // Clear the previous success before starting so cancellation, failure or
@@ -95,7 +97,7 @@ export async function startWeightDiscovery(trigger: "startup" | "manual" = "star
           await refreshAfterDiscovery();
         }).catch((reason) => { refreshError = String(reason); });
       }
-      publish({ ...job, folders: scan.folders, files: scan.files, verifying: scan.verifying,
+      publish({ ...job, folders: scan.folders, files: scan.files, indexing: scan.indexing, verifying: scan.verifying,
         found: new Set(Object.values(scan.matches)).size });
     };
     if (urls.length && !job!.cancelling) {

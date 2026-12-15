@@ -87,7 +87,7 @@ export function WorkQueuePanel({ queue, items, open = true, anchor = null, onClo
           <div className="work-queue__text">
             <span className="work-queue__title">Find local weights</span>
             <span className="work-queue__caption">
-              {searching ? search.cancelling ? "Cancelling…" : search.verifying ? "Verifying files" : `${search.folders.toLocaleString()} folders` :
+              {searching ? search.cancelling ? "Cancelling…" : search.indexing ? "Checking file index" : search.verifying ? "Verifying files" : `${search.folders.toLocaleString()} folders` :
                 search.status === "completed" ? "Completed" : search.status === "cancelled" ? "Cancelled" : "Search failed"}
               {" · "}{search.found} {search.found === 1 ? "match" : "matches"}
             </span>
