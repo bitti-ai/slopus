@@ -1,7 +1,7 @@
 use crate::window::{CloseDecision, ExitGuard};
 use crate::{
     agent, app_paths, app_settings, commands, cuda_support, diagnostics, export, native_shell,
-    slopfab, weights, window, worker,
+    slopfab, splash, weights, window, worker,
 };
 use std::io;
 /// Portable copies check for updates but open the release page for manual updates.
@@ -28,9 +28,9 @@ pub fn run() {
                 .windows
                 .first()
                 .ok_or_else(|| io::Error::other("Missing main window configuration"))?;
-            /* Built hidden and shown at the end of setup, so the restore of the
-               remembered size/position (tauri-plugin-window-state, which runs as
-               the window is created) never shows as a jump. */
+            // Restore the workspace behind a separate poster. Its minimum size
+            // and saved maximized state must never affect the splash window.
+            let poster = splash::build(app, data_directory.clone())?;
             let mut builder = tauri::WebviewWindowBuilder::from_config(app, window_config)?
                 .data_directory(data_directory)
                 .visible(false);
@@ -96,10 +96,11 @@ pub fn run() {
             crate::linux_webview::configure(&window);
             app.state::<worker::Workers>().start(app.handle(), &app_paths::data_directory(app.handle()));
             window::apply_theme(&window);
-            window.show()?;
-            let _ = window.set_focus();
+            poster.show()?;
+            let _ = poster.set_focus();
             Ok(())
         })
+        .manage(splash::SplashReady(tokio::sync::watch::Sender::new(false)))
         .manage(crate::media::access::MediaAccess::default())
         .manage(agent::ProviderDiscovery::default())
         .manage(agent::AgentRuntime::default())
@@ -124,6 +125,10 @@ pub fn run() {
                     if let Some(webview_window) = window.get_webview_window(window.label()) {
                         window::apply_theme(&webview_window);
                     }
+                }
+                tauri::WindowEvent::CloseRequested { .. } if window.label() == splash::LABEL => {
+                    // Alt+F4 during startup must also close the hidden workspace.
+                    window.app_handle().exit(0);
                 }
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     let guard = window.state::<ExitGuard>();
@@ -165,10 +170,10 @@ pub fn run() {
             }
         })
         .plugin(tauri_plugin_dialog::init())
-        /* Size, position and maximized only: decorations are always off and
-           visibility is ours (the window is shown at the end of setup). */
+        // The frontend reveals the restored workspace after its first render.
         .plugin(
             tauri_plugin_window_state::Builder::new()
+                .with_denylist(&[splash::LABEL])
                 .with_state_flags(
                     tauri_plugin_window_state::StateFlags::SIZE
                         | tauri_plugin_window_state::StateFlags::POSITION
@@ -179,6 +184,9 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
+            splash::splash_finished,
+            splash::wait_for_splash,
+            splash::show_main_window,
             commands::artifacts::save_generated_image,
             commands::artifacts::save_generated_music,
             commands::character_sheet::save_character_sheet_view,

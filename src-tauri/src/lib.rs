@@ -14,6 +14,7 @@ mod media;
 mod native_shell;
 mod project;
 mod slop;
+mod splash;
 mod updater_mode;
 mod upscale;
 mod weights;

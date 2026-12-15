@@ -1,24 +1,41 @@
+import { invoke } from "@tauri-apps/api/core";
 import { showSplash } from "./lib/splash";
 
-// React replaces the splash inside #root on its first commit, preserving
-// the saved window geometry and avoiding a blank frame during the handoff.
+const desktop = "__TAURI_INTERNALS__" in window;
+const posterWindow = "__SLOPUS_SPLASH__" in window;
 const splash = document.querySelector<HTMLElement>(".splash")!;
 splash.querySelector(".splash__version")!.textContent = `v${__APP_VERSION__}`;
 
-if ("__TAURI_INTERNALS__" in window) {
-  void import("./lib/weightDiscovery").then(({ startWeightDiscovery }) => startWeightDiscovery())
-    .catch((error) => console.error("Could not start local weight search", error));
+async function launch() {
+  if (posterWindow) {
+    splash.classList.add("splash--window");
+    await showSplash(splash);
+    await invoke("splash_finished");
+    return;
+  }
+  if (desktop) {
+    // The hidden workspace owns the queue so closing the poster cannot
+    // interrupt discovery or discard the running job.
+    splash.hidden = true;
+    void import("./lib/weightDiscovery").then(({ startWeightDiscovery }) => startWeightDiscovery())
+      .catch((error) => console.error("Could not start local weight search", error));
+    await invoke("wait_for_splash");
+  } else {
+    await showSplash(splash);
+  }
+  await import("./main");
+  if (desktop) await invoke("show_main_window");
 }
 
-showSplash(splash)
-  .then(() => import("./main"))
-  .catch((error) => {
-    console.error("Slopus failed to start", error);
-    splash.querySelector('[role="status"]')!.textContent = "Could not start Slopus";
-    splash.querySelector(".splash__track")!.remove();
-    const retry = document.createElement("button");
-    retry.className = "secondary-button";
-    retry.textContent = "Retry";
-    retry.onclick = () => window.location.reload();
-    splash.querySelector(".splash__identity")!.append(retry);
-  });
+void launch().catch((error) => {
+  console.error("Slopus failed to start", error);
+  splash.hidden = false;
+  splash.querySelector('[role="status"]')!.textContent = "Could not start Slopus";
+  splash.querySelector(".splash__track")!.remove();
+  const retry = document.createElement("button");
+  retry.className = "secondary-button";
+  retry.textContent = "Retry";
+  retry.onclick = () => window.location.reload();
+  splash.querySelector(".splash__identity")!.append(retry);
+  if (desktop && !posterWindow) void invoke("show_main_window");
+});

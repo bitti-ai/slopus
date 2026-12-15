@@ -1,4 +1,5 @@
 import React from "react";
+import { flushSync } from "react-dom";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { FluentRuntime } from "./components/ui";
@@ -32,10 +33,13 @@ followSystemAccent();
    no longer navigates the window away. See installBrowserGuards. */
 installBrowserGuards();
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+// Commit before startup.ts reveals the restored window. A hidden webview
+// may not receive animation frames until after it has been shown.
+const root = ReactDOM.createRoot(document.getElementById("root")!);
+flushSync(() => root.render(
   <React.StrictMode>
     <App />
     {/* Delegated [data-tooltip] tooltips and the filled track on every slider. */}
     <FluentRuntime />
   </React.StrictMode>,
-);
+));

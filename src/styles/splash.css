@@ -11,13 +11,21 @@
 
 .splash__poster {
   position: relative;
-  width: min(90vw, 140vh, 960px);
+  width: min(90vw, 140vh, 480px);
   aspect-ratio: 5 / 3;
+  container-type: inline-size;
   overflow: hidden;
   border-radius: var(--radius-xl);
   background: var(--splash-sky);
   box-shadow: var(--shadow);
   pointer-events: none;
+}
+
+.splash--window .splash__poster {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .splash__art:not([hidden]) {
@@ -32,7 +40,7 @@
   left: 8%;
   transform: translateY(-50%);
   width: 28%;
-  font-size: min(8.1vw, 12.6vh, 86.4px);
+  font-size: 9cqw;
 }
 
 .splash__logo {
