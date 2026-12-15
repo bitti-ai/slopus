@@ -23,6 +23,7 @@ interface SearchJob {
   error?: string;
 }
 
+const COMPLETED_KEY = "slopus.weight-discovery-completed.v1";
 let job: SearchJob | null = null;
 const listeners = new Set<() => void>();
 export const subscribeWeightDiscovery = (listener: () => void) => {
@@ -66,11 +67,16 @@ export async function cancelWeightDiscovery() {
   }
 }
 
-/** Starts during the splash. The queue subscribes later, even if the scan has already finished. */
-export async function startWeightDiscovery() {
+/** Only a completed search suppresses the next startup scan, even after a manual rerun. */
+export async function startWeightDiscovery(trigger: "startup" | "manual" = "startup") {
   if (weightDiscoveryActive()) return;
-  publish({ status: "running", folders: 0, files: 0, verifying: false, found: 0, cancelling: false });
+  const initial: SearchJob = { status: "running", folders: 0, files: 0, verifying: false, found: 0, cancelling: false };
   try {
+    if (trigger === "startup" && localStorage.getItem(COMPLETED_KEY) === "true") return;
+    // Clear the previous success before starting so cancellation, failure or
+    // closing Slopus mid-search leaves the next launch eligible to retry.
+    localStorage.removeItem(COMPLETED_KEY);
+    publish(initial);
     const all = templateUrls();
     const available = await findAvailableWeights(all);
     const urls = all.filter((url) => !available[url]);
@@ -103,8 +109,9 @@ export async function startWeightDiscovery() {
     await refresh;
     if (refreshError) throw new Error(refreshError);
     if (!seen.size && !job!.cancelling) await refreshAfterDiscovery();
+    if (!job!.cancelling) localStorage.setItem(COMPLETED_KEY, "true");
     publish({ ...job!, status: job!.cancelling ? "cancelled" : "completed", cancelling: false });
   } catch (reason) {
-    publish({ ...job!, status: "failed", error: String(reason), cancelling: false });
+    publish({ ...(job ?? initial), status: "failed", error: String(reason), cancelling: false });
   }
 }

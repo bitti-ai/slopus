@@ -7,11 +7,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SettingsView } from "./SettingsView";
 import { loadGeneratorTemplateSettings, minimaxSingularityTemplate } from "../lib/settings";
 import { getWeightDownloadState } from "../lib/weightDownloads";
+import { cancelWeightDiscovery, clearWeightDiscovery, getWeightDiscovery, startWeightDiscovery } from "../lib/weightDiscovery";
 import { WorkQueuePanel } from "./WorkQueuePanel";
 import { WorkQueue } from "../lib/workQueue";
 import { DMAD_LORA, PIKA_FL2VA_LORA, PIKA_REF2VA_LORA, loadLoras, saveLoras, TAOMATE_LORA, TURBO_LORA } from "../lib/loras";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 const files = new Set<string>();
 const pick = (name: string, option: string) => {
@@ -114,7 +115,41 @@ beforeEach(() => {
     return { state: "modelsMissing", dllPath: "slopfab.dll", version: "1.4.0", platform: "Vulkan", detail: "Missing models", models: [] };
   });
 });
-afterEach(() => { cleanup(); delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__; });
+afterEach(() => { cleanup(); clearWeightDiscovery(); delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__; });
+
+it("skips a completed startup search, allows a manual rerun and retries it after cancellation", async () => {
+  const normal = vi.mocked(invoke).getMockImplementation()!;
+  const result = { folders: 12, files: 3, matches: {}, verifying: false, cancelled: false };
+  let runs = 0;
+  let stop!: () => void;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "discover_weights") {
+      if (++runs === 2) return new Promise((resolve) => { stop = () => resolve({ ...result, cancelled: true }); });
+      return result;
+    }
+    if (command === "cancel_weight_discovery") return stop();
+    return normal(command, args);
+  });
+  await startWeightDiscovery();
+  expect(getWeightDiscovery()?.status).toBe("completed");
+  clearWeightDiscovery();
+  await startWeightDiscovery();
+  expect(getWeightDiscovery()).toBeNull();
+  expect(runs).toBe(1);
+
+  render(<SettingsView onClose={() => undefined} />);
+  fireEvent.click(screen.getByRole("button", { name: "Find local weights" }));
+  await waitFor(() => expect(runs).toBe(2));
+  expect(screen.getByRole("button", { name: "Searching…" })).toBeDisabled();
+  await act(async () => { await cancelWeightDiscovery(); });
+  expect(await screen.findByText(/Search cancelled.*next launch/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Find local weights" })).toBeEnabled();
+
+  await act(async () => { await startWeightDiscovery(); });
+  expect(screen.getByText(/Search complete.*0 new matches/)).toBeInTheDocument();
+  await startWeightDiscovery();
+  expect(runs).toBe(3);
+});
 
 it("adds and downloads an additional safetensor from a generator's settings", async () => {
   render(<SettingsView onClose={() => undefined} />);

@@ -27,6 +27,7 @@ import { OpenableCard } from "./OpenableCard";
 import { TitleBar } from "./TitleBar";
 import { effectiveLoras, downloadableTemplateLoras, loadLoras, subscribeLoras } from "../lib/loras";
 import { retryWeightDownload } from "../lib/weightDownloads";
+import { getWeightDiscovery, startWeightDiscovery, subscribeWeightDiscovery } from "../lib/weightDiscovery";
 import { getQueuedWeightDownloads, cancelWeightDownload, downloadTemplateWeights, getWeightDownloadState, refreshDownloadedWeights, removeTemplateWeights, subscribeWeightDownloads, updateWeightPath, weightDownloadProgress, type DownloadState } from "../lib/weightDownloads";
 import { CHECKING_PROVIDERS, chooseEnginePath, getAgentModels, getEngineStatus, type ProviderStatus, type ModelStatus, type SlopfabStatus } from "../lib/runtime";
 import {
@@ -112,7 +113,22 @@ function DownloadStatus({ state, templateName, onError }: { state: DownloadState
   </div>;
 }
 
-/* --- Generator page: reference icons ------------------------------------------ */
+/* --- Generator page --------------------------------------------------------- */
+
+function LocalWeightSearch() {
+  const search = useSyncExternalStore(subscribeWeightDiscovery, getWeightDiscovery);
+  const running = search?.status === "running";
+  let description = "Search local drives for missing template weights and link matching files.";
+  if (running) description = search.cancelling ? "Cancelling search…" : "Follow or cancel the search in the work queue.";
+  if (search?.status === "completed") description = `Search complete. Found ${search.found} new ${search.found === 1 ? "match" : "matches"}.`;
+  if (search?.status === "cancelled") description = "Search cancelled. Slopus will try again on the next launch.";
+  if (search?.status === "failed") description = `Search failed. ${search.error}`;
+  return <SettingsCard icon={<Folder20 />} header="Local weights" description={<span role="status">{description}</span>}>
+    <button type="button" className="secondary-button" disabled={running} onClick={() => void startWeightDiscovery("manual")}>
+      {running ? "Searching…" : "Find local weights"}
+    </button>
+  </SettingsCard>;
+}
 
 function ReferenceIconSetting({ templates }: { templates: GeneratorTemplateSettings }) {
   const automation = useSyncExternalStore(subscribeReferenceIconAutomation, loadReferenceIconAutomation);
@@ -703,6 +719,7 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
     {downloadStatus}
     {modelPage === null ? <>
       <SettingsGroup heading="Models">
+      {desktop && <LocalWeightSearch />}
       <div className="settings-card-list" role="list" aria-label="Generator models">
         {[...modelPages, "other"].map((model) =>
           <OpenableCard key={model} icon={model === "other" ? <ModelFile20 /> : generatorModel(model).musicGeneration ? <Audio22 /> : !generatorModel(model).videoGeneration ? <Image20 /> : <Video20 />} header={modelPageLabel(model)}
