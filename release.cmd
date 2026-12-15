@@ -29,8 +29,6 @@ if not defined TAURI_SIGNING_PRIVATE_KEY (
 )
 node scripts\updater-manifest.mjs --check || goto :fail
 
-set "SLOPFAB_DIR=%ROOT_DIR%\lib\slopfab"
-
 where.exe npm.cmd >nul 2>nul || (
   echo ERROR: npm was not found on PATH.
   goto :fail
@@ -162,9 +160,7 @@ if exist "%OUTPUT_DIR%" (
 mkdir "%OUTPUT_DIR%" || goto :fail
 copy /Y "%RELEASE_EXE%" "%OUTPUT_DIR%\Slopus.exe" >nul || goto :fail
 
-rem Match the installer's resource layout: one DLL beside Slopus.exe.
-copy /Y "%SLOPFAB_DIR%\slopfab.dll" "%OUTPUT_DIR%\slopfab.dll" >nul || goto :fail
-echo        Runtime:   slopfab.dll included.
+node scripts\stage-windows-runtime.mjs "%OUTPUT_DIR%" || goto :fail
 
 call :write_readme "%OUTPUT_DIR%\README.txt"
 echo        Folder:    %OUTPUT_STEM%-portable\
@@ -231,12 +227,12 @@ if exist "%WORKER_DIR%" (
 )
 mkdir "%WORKER_DIR%" || exit /b 1
 copy /Y "%WORKER_EXE%" "%WORKER_DIR%\slopus-worker.exe" >nul || exit /b 1
-copy /Y "%SLOPFAB_DIR%\slopfab.dll" "%WORKER_DIR%\slopfab.dll" >nul || exit /b 1
+node scripts\stage-windows-runtime.mjs "%WORKER_DIR%" || exit /b 1
 > "%WORKER_DIR%\README.txt" echo Slopus worker %APP_VERSION% ^(windows-%PACKAGE_ARCH%^)
 >>"%WORKER_DIR%\README.txt" echo.
 >>"%WORKER_DIR%\README.txt" echo Run "slopus-worker.exe" to let Slopus generate on this computer over the local network.
 >>"%WORKER_DIR%\README.txt" echo Slopus finds it automatically; choose it in Settings, Workers. Allow it through Windows Firewall when asked.
->>"%WORKER_DIR%\README.txt" echo Keep slopfab.dll beside slopus-worker.exe.
+>>"%WORKER_DIR%\README.txt" echo Keep all bundled DLLs beside slopus-worker.exe.
 >>"%WORKER_DIR%\README.txt" echo.
 >>"%WORKER_DIR%\README.txt" echo WEIGHTS
 >>"%WORKER_DIR%\README.txt" echo   Weights with download links are downloaded here on first use. Add folders that already
@@ -286,13 +282,13 @@ exit /b 0
 >>"%~1" echo.
 >>"%~1" echo UPDATES
 >>"%~1" echo   Download the latest portable ZIP from https://github.com/bitti-ai/slopus/releases
->>"%~1" echo   Close Slopus, then replace Slopus.exe and slopfab.dll together in this folder.
+>>"%~1" echo   Close Slopus, then extract the entire new ZIP into this folder.
 >>"%~1" echo.
 >>"%~1" echo REQUIREMENTS
 >>"%~1" echo   Microsoft Edge WebView2. Use the setup installer if it is missing.
 >>"%~1" echo.
 >>"%~1" echo VIDEO GENERATION
->>"%~1" echo   The runtime is included. Keep slopfab.dll beside Slopus.exe. Download generator weights in Settings.
+>>"%~1" echo   The runtime is included. Keep all bundled DLLs beside Slopus.exe. Download generator weights in Settings.
 >>"%~1" echo   Model weights are not included. Set their paths in Settings.
 >>"%~1" echo.
 >>"%~1" echo LAN WORKER

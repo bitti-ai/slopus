@@ -2,7 +2,11 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "resources": {
-      "../lib/slopfab/slopfab.dll": "slopfab.dll"
+      "../lib/slopfab/slopfab.dll": "slopfab.dll",
+      "../lib/slopfab/dstorage.dll": "dstorage.dll",
+      "../lib/slopfab/dstoragecore.dll": "dstoragecore.dll",
+      "../lib/slopfab/DirectStorage-LICENSE.txt": "DirectStorage-LICENSE.txt",
+      "../lib/slopfab/DirectStorage-NOTICES.txt": "DirectStorage-NOTICES.txt"
     }
   }
 }

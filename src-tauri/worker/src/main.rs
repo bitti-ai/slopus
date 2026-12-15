@@ -1,8 +1,8 @@
 //! Headless generation worker for Slopus on the local network.
 //!
 //! Runs the same generation code as the desktop app and announces itself with
-//! mDNS, so Slopus lists it under Settings → Workers. Place it beside
-//! slopfab.dll, like Slopus.exe.
+//! mDNS, so Slopus lists it under Settings → Workers. Keep the bundled runtime files
+//! beside the worker executable.
 use slopus_core::worker::{run as run_worker, WorkerOptions, DEFAULT_PORT as DEFAULT_WORKER_PORT};
 use std::path::PathBuf;
 
