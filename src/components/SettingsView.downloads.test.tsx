@@ -138,7 +138,9 @@ it("skips a completed startup search, allows a manual rerun and retries it after
   expect(runs).toBe(1);
 
   render(<SettingsView onClose={() => undefined} />);
-  fireEvent.click(screen.getByRole("button", { name: "Find local weights" }));
+  const search = screen.getByRole("button", { name: "Find local weights" });
+  expect(document.querySelector(".settings-page > :last-child")).toContainElement(search);
+  fireEvent.click(search);
   await waitFor(() => expect(runs).toBe(2));
   expect(screen.getByRole("button", { name: "Searching…" })).toBeDisabled();
   await act(async () => { await cancelWeightDiscovery(); });
