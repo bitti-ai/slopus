@@ -12,6 +12,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod index;
+mod locations;
+mod parallel;
+use locations::{drives, Drives};
+
 #[cfg(test)]
 mod tests;
 
@@ -20,6 +25,7 @@ pub struct Scan {
     pub folders: usize,
     pub files: usize,
     pub matches: HashMap<String, String>,
+    pub indexing: bool,
     pub verifying: bool,
     pub cancelled: bool,
 }
@@ -161,193 +167,141 @@ fn digest(path: &Path, cancel: &AtomicBool) -> Option<String> {
     None
 }
 
-#[derive(Default)]
-struct Drives {
-    roots: Vec<PathBuf>,
-    mounts: HashSet<PathBuf>,
+struct Search<'a> {
+    scan: Scan,
+    targets: Targets,
+    cancel: &'a AtomicBool,
+    seen: HashSet<PathBuf>,
+    candidates: Vec<(bool, PathBuf, u64)>,
 }
 
-#[cfg(windows)]
-fn drives() -> Drives {
-    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
-    let mask = unsafe { GetLogicalDrives() };
-    let mut drives = Drives::default();
-    for index in 0..26 {
-        if mask & (1 << index) == 0 {
-            continue;
-        }
-        let root = format!("{}:\\", (b'A' + index) as char);
-        let wide: Vec<_> = root.encode_utf16().chain([0]).collect();
-        if unsafe { GetDriveTypeW(wide.as_ptr()) } == 3 {
-            // DRIVE_FIXED
-            drives.roots.push(root.into());
-        }
+impl Search<'_> {
+    fn done(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed) || self.scan.matches.len() == self.targets.count
     }
-    drives
-}
 
-#[cfg(target_os = "linux")]
-fn drives() -> Drives {
-    // Treat every mount as a boundary, and enter local disks separately.
-    // This also avoids procfs, network shares, container binds and FUSE portals.
-    let mut drives = Drives {
-        roots: vec!["/".into()],
-        ..Default::default()
-    };
-    for line in fs::read_to_string("/proc/self/mountinfo")
-        .unwrap_or_default()
-        .lines()
-    {
-        let Some((info, fs)) = line.split_once(" - ") else {
-            continue;
-        };
-        let Some(path) = info.split_whitespace().nth(4) else {
-            continue;
-        };
-        let path = PathBuf::from(
-            path.replace("\\040", " ")
-                .replace("\\011", "\t")
-                .replace("\\134", "\\"),
-        );
-        if drives.mounts.insert(path.clone())
-            && path != Path::new("/")
-            && fs
-                .split_whitespace()
-                .nth(1)
-                .is_some_and(|s| s.starts_with("/dev/") && !s.starts_with("/dev/loop"))
-        {
-            drives.roots.push(path);
+    fn consider(&mut self, path: PathBuf, name: String, size: u64) {
+        let Some(value) = path.to_str() else { return };
+        if !self.seen.insert(path.clone()) {
+            return;
+        }
+        self.scan.files += 1;
+        if let Some(urls) = self.targets.names.get(&name) {
+            if urls.iter().any(|url| !self.scan.matches.contains_key(url))
+                && complete(&path, size).is_some()
+            {
+                for url in urls {
+                    self.scan
+                        .matches
+                        .entry(url.clone())
+                        .or_insert_with(|| value.to_owned());
+                }
+            }
+        }
+        if self.targets.hashes.contains_key(&size) {
+            self.candidates
+                .push((!self.targets.aliases.contains(&name), path, size));
         }
     }
-    drives
-}
 
-#[cfg(not(any(windows, target_os = "linux")))]
-fn drives() -> Drives {
-    Drives {
-        roots: vec!["/".into()],
-        mounts: ["/Volumes".into(), "/dev".into(), "/net".into()].into(),
+    fn indexed(&mut self, drives: &Drives, path: &Path) -> bool {
+        if self.done() {
+            return false;
+        }
+        if let Some(name) = path.file_name().and_then(|n| n.to_str()).and_then(stem) {
+            // Avoid probing every unrelated index result. The filesystem
+            // fallback collects size matches if any names remain unresolved.
+            if self.targets.names.contains_key(&name) && !self.seen.contains(path) {
+                if let Some(meta) = drives.local(path).filter(|m| m.is_file()) {
+                    self.consider(path.to_owned(), name, meta.len());
+                }
+            }
+        }
+        !self.done()
+    }
+
+    fn verify(&mut self, progress: &mut impl FnMut(&Scan)) {
+        // Exhaust filename matches (including unindexed folders) before
+        // reading any multi-GB payload. Try published aliases first.
+        self.candidates.sort_by_key(|item| item.0);
+        for (_, path, size) in &self.candidates {
+            if self.done() {
+                break;
+            }
+            let hashes = &self.targets.hashes[size];
+            if hashes
+                .iter()
+                .all(|(_, url)| self.scan.matches.contains_key(url))
+            {
+                continue;
+            }
+            self.scan.verifying = true;
+            progress(&self.scan);
+            let Some(hash) = digest(path, self.cancel) else {
+                continue;
+            };
+            for (expected, url) in hashes {
+                if hash == *expected {
+                    self.scan
+                        .matches
+                        .entry(url.clone())
+                        .or_insert_with(|| path.to_string_lossy().into_owned());
+                }
+            }
+        }
+        self.scan.verifying = false;
     }
 }
 
-#[cfg(windows)]
-fn skip(entry: &fs::DirEntry) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_REPARSE_POINT,
-    };
-    entry.metadata().map_or(true, |m| {
-        m.file_attributes() & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_REPARSE_POINT) != 0
-    })
-}
-#[cfg(not(windows))]
-fn skip(entry: &fs::DirEntry) -> bool {
-    entry.file_type().map_or(true, |t| t.is_symlink())
-}
-
-pub fn discover(urls: Vec<String>, cancel: &AtomicBool, progress: impl FnMut(&Scan)) -> Scan {
+pub fn discover(
+    urls: Vec<String>,
+    folders: Vec<PathBuf>,
+    cancel: &AtomicBool,
+    progress: impl FnMut(&Scan),
+) -> Scan {
     let fingerprints: Vec<Fingerprint> =
         serde_json::from_str(include_str!("fingerprints.json")).expect("weight fingerprints");
-    walk(
-        drives(),
-        Targets::new(urls, &fingerprints),
-        cancel,
-        progress,
-    )
+    let targets = Targets::new(urls, &fingerprints);
+    if targets.count == 0 || cancel.load(Ordering::Relaxed) {
+        return Scan {
+            cancelled: cancel.load(Ordering::Relaxed),
+            ..Scan::default()
+        };
+    }
+    let drives = drives();
+    let preferred = drives.preferred(folders, cancel);
+    walk(drives, preferred, targets, cancel, progress, |visit| {
+        index::search(cancel, visit)
+    })
 }
 
 fn walk(
-    mut drives: Drives,
+    drives: Drives,
+    preferred: Vec<PathBuf>,
     targets: Targets,
     cancel: &AtomicBool,
     mut progress: impl FnMut(&Scan),
+    index: impl FnOnce(&mut dyn FnMut(&Path) -> bool),
 ) -> Scan {
-    let mut scan = Scan::default();
-    let mut reported = Instant::now();
-    let mut candidates = Vec::new();
-    'walk: while let Some(dir) = drives.roots.pop() {
-        if cancel.load(Ordering::Relaxed) || scan.matches.len() == targets.count {
-            break;
-        }
-        let Ok(entries) = fs::read_dir(dir) else {
-            continue;
-        };
-        scan.folders += 1;
-        for entry in entries.flatten() {
-            if cancel.load(Ordering::Relaxed) || scan.matches.len() == targets.count {
-                break 'walk;
-            }
-            if reported.elapsed() >= Duration::from_millis(500) {
-                progress(&scan);
-                reported = Instant::now();
-            }
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() {
-                if !skip(&entry)
-                    && !drives.mounts.contains(&entry.path())
-                    && !entry
-                        .file_name()
-                        .eq_ignore_ascii_case(std::ffi::OsStr::new("$Recycle.Bin"))
-                {
-                    drives.roots.push(entry.path());
-                }
-                continue;
-            }
-            if !kind.is_file() {
-                continue;
-            }
-            let Some(name) = entry.file_name().to_str().and_then(stem) else {
-                continue;
-            };
-            if skip(&entry) {
-                continue;
-            }
-            scan.files += 1;
-            let Ok(meta) = entry.metadata() else { continue };
-            let path = entry.path();
-            let Some(value) = path.to_str() else { continue };
-            if let Some(urls) = targets.names.get(&name) {
-                if urls.iter().any(|url| !scan.matches.contains_key(url))
-                    && complete(&path, meta.len()).is_some()
-                {
-                    for url in urls {
-                        scan.matches
-                            .entry(url.clone())
-                            .or_insert_with(|| value.to_owned());
-                    }
-                }
-            }
-            if targets.hashes.contains_key(&meta.len()) {
-                candidates.push((!targets.aliases.contains(&name), path, meta.len()));
-            }
-        }
+    let mut search = Search {
+        scan: Scan::default(),
+        targets,
+        cancel,
+        seen: HashSet::new(),
+        candidates: Vec::new(),
+    };
+    let mut boundaries = drives.mounts.clone();
+    boundaries.extend(preferred.iter().cloned());
+    parallel::walk(&preferred, &boundaries, &mut search, &mut progress);
+    if !search.done() {
+        search.scan.indexing = true;
+        progress(&search.scan);
+        index(&mut |path| search.indexed(&drives, path));
+        search.scan.indexing = false;
+        progress(&search.scan);
     }
-    // Prefer name matches anywhere on disk over hashing multi-GB weights.
-    candidates.sort_by_key(|item| item.0);
-    for (_, path, size) in candidates {
-        if cancel.load(Ordering::Relaxed) {
-            break;
-        }
-        let hashes = &targets.hashes[&size];
-        if hashes.iter().all(|(_, url)| scan.matches.contains_key(url)) {
-            continue;
-        }
-        scan.verifying = true;
-        progress(&scan);
-        let Some(hash) = digest(&path, cancel) else {
-            continue;
-        };
-        for (expected, url) in hashes {
-            if hash == *expected {
-                scan.matches
-                    .entry(url.clone())
-                    .or_insert_with(|| path.to_string_lossy().into_owned());
-            }
-        }
-    }
-    scan.verifying = false;
-    scan.cancelled = cancel.load(Ordering::Relaxed);
-    scan
+    parallel::walk(&drives.roots, &boundaries, &mut search, &mut progress);
+    search.verify(&mut progress);
+    search.scan.cancelled = cancel.load(Ordering::Relaxed);
+    search.scan
 }

@@ -19,6 +19,7 @@ pub struct WeightDiscovery(Mutex<Option<Arc<AtomicBool>>>);
 
 #[tauri::command]
 pub async fn discover_weights(
+    app: AppHandle,
     discovery: State<'_, WeightDiscovery>,
     urls: Vec<String>,
     progress: tauri::ipc::Channel<discovery::Scan>,
@@ -29,7 +30,8 @@ pub async fn discover_weights(
         previous.store(true, Ordering::Relaxed);
     }
     tauri::async_runtime::spawn_blocking(move || {
-        discovery::discover(urls, &cancel, |status| {
+        let folders = configured_weight_roots(&app).unwrap_or_default();
+        discovery::discover(urls, folders, &cancel, |status| {
             if progress.send(status.clone()).is_err() {
                 cancel.store(true, Ordering::Relaxed);
             }
