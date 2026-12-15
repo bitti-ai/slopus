@@ -1,26 +1,37 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 0.3.1 (API 1.54.0)
+## Bundled SlopFab dcf80a3 (API 1.54.0)
 
 Windows and Linux use SlopFab commit
-`64f0c27fd9ef7f3914394c638be706d6e2ad3229` with CUDA, Vulkan and embedded
-tokenizers enabled and FFmpeg disabled. Linux retains Ubuntu 22.04 compatibility
-(glibc requirements at most 2.35). The Linux C library is byte-identical to
-the previous build. The worker protocol stays at 37.
+`dcf80a3ed80abe721f091fb0330b8ce2cfcb5b53`, six commits after v0.3.1,
+with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
+The C API and worker protocol (37) are unchanged. Linux retains Ubuntu 22.04
+compatibility (glibc requirements at most 2.35).
 
 SlopFab's unit, C API and embedded tokenizer suites passed on both platforms.
-The Slopus workspace passed 269 desktop and 212 core tests on Windows.
-Linux passed 210 core tests.
+All four Windows DirectStorage suites passed. Slopus passed 270 desktop and
+219 core tests on Windows and 218 core tests on Linux.
 
 ## DirectStorage on Windows
 
 On Windows x64, SlopFab automatically tries DirectStorage for eligible
-file-backed safetensors checkpoints larger than 64 MiB. H3 supports this on
-CUDA and Vulkan. MOSS and Fibo support it on Vulkan. Converted tensors,
-merged adapters and offloaded blocks still use staged uploads. If the driver
-or runtime lacks support or a read fails, SlopFab falls back to staged uploads.
+file-backed safetensors checkpoints larger than 64 MiB. Slopus and LAN
+workers use the same loading paths.
 
-SlopFab 0.3.1 embeds Microsoft DirectStorage 1.4.0 in `slopfab.dll`. On the
+- H3 diffusion weights use DirectStorage on CUDA and Vulkan. MOSS and Fibo
+  diffusion weights use it on Vulkan.
+- H3 Qwen3-VL text encoding supports INT8 ConvRot and NVFP4 decoder layers.
+  CUDA can load all layers into VRAM or stream them through two alternating
+  buffers. Vulkan loads eligible projections and large NVFP4 block scales.
+- Qwen text encoders for MOSS, Fibo, Krea, Ideogram and ClipProj can load
+  unmodified projection weights through DirectStorage on CUDA and Vulkan.
+
+SlopFab reuses a verified file handle for reads from the same mapping.
+Converted tensors, merged adapters and offloaded diffusion blocks still use
+staged uploads. If the driver or runtime lacks support or a read fails,
+SlopFab falls back to staged uploads.
+
+SlopFab embeds Microsoft DirectStorage 1.4.0 in `slopfab.dll`. On the
 first eligible upload it extracts `dstorage.dll` and `dstoragecore.dll` to
 `%LOCALAPPDATA%\slopfab\directstorage\<hash>\`. Each process verifies the
 cached DLLs against the embedded bytes and repairs missing or damaged files.
@@ -35,9 +46,13 @@ Set `SLOPFAB_PROFILE=1` before starting the process that runs generation
 to log transfer counts and fallback reasons. Set `SLOPFAB_DIRECTSTORAGE=0`
 to use staged uploads for comparison. No checkpoint conversion is required.
 
-On an RTX 5090, a Vulkan MOSS generation with only the 0.3.1 `slopfab.dll`
-and an empty cache used DirectStorage for 1,044 weight ranges and passed
-pixel and cancellation checks. The extracted DLLs matched the packaged pair.
+On an RTX 5090, SlopFab's `tests/test_direct_storage_text.py` produced
+byte-identical H3 Qwen3-VL 32B NVFP4 embeddings with staged uploads,
+DirectStorage and forced fallback within each mode tested (CUDA streaming,
+CUDA resident and Vulkan). MOSS generation passed pixel and cancellation
+checks with the Windows worker DLL on CUDA and the desktop DLL on Vulkan.
+DirectStorage loaded 200 CUDA text weight ranges and 1,044 Vulkan weight
+ranges. The extracted DLLs matched the packaged pair.
 
 ## Ace Music Flash
 
