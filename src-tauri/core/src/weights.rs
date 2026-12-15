@@ -13,6 +13,7 @@ use std::{
 pub struct CompletedFile { pub url: String, pub bytes: u64 }
 
 pub mod lora;
+pub mod discovery;
 mod download;
 pub use download::{has_partial_download, transfer};
 
