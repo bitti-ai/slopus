@@ -48,7 +48,6 @@ export interface MeasuredMedia {
   hasAudio: boolean | null;
 }
 
-const NOTHING_MEASURED: MeasuredMedia = { durationMs: null, width: null, height: null, hasAudio: null };
 const measuredSomething = (measured: MeasuredMedia) =>
   measured.durationMs !== null || measured.width !== null || measured.height !== null || measured.hasAudio !== null;
 
@@ -199,6 +198,56 @@ const wantsMeasuring = (asset: ProjectAsset) =>
     ? !asset.width || !asset.height
     : !asset.durationMs || (asset.kind === "video" && asset.hasAudio == null);
 
+interface ThumbnailRequest {
+  folderPath: string;
+  asset: ProjectAsset;
+  posterTimeSeconds: number;
+  jpegQuality: number;
+}
+
+const mediaKey = (folder: string, asset: ProjectAsset) => `${folder}::${asset.sourcePath ?? asset.relativePath}`;
+const thumbnailKey = (file: string, time: number, quality: number) => `${file}::${Math.max(0, time)}::${quality}`;
+
+async function readThumbnail({ folderPath, asset, posterTimeSeconds, jpegQuality }: ThumbnailRequest, key: string) {
+  const url = await readMediaFileUrl(folderPath, { relativePath: asset.relativePath, sourcePath: asset.sourcePath }, asset.mimeType);
+  if (!url) return null;
+  try {
+    if (asset.kind === "audio") return { poster: null, measured: await measureAudio(url) };
+    const result = asset.kind === "image" ? await imagePoster(url, jpegQuality) : await videoPoster(url, posterTimeSeconds, jpegQuality);
+    if (result.poster) cachePoster(key, result.poster);
+    return result;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+const pendingCovers = new Map<string, ReturnType<typeof readThumbnail>>();
+
+/** Each read holds the entire source clip. Limit startup to two at a time,
+ * and let the cards pick up any pending reads if a decoder is slow. */
+export async function preloadMediaPosters(requests: ThumbnailRequest[]) {
+  const queue = requests.filter(({ asset }) => !asset.motion && asset.kind !== "audio");
+  async function loadNext() {
+    while (queue.length) {
+      const request = queue.shift()!;
+      const key = thumbnailKey(mediaKey(request.folderPath, request.asset), request.posterTimeSeconds, request.jpegQuality);
+      if (POSTER_CACHE.has(key) || pendingCovers.has(key)) continue;
+      const pending = readThumbnail(request, key);
+      pendingCovers.set(key, pending);
+      try {
+        await pending;
+      } catch {
+        // A missing cover cannot prevent the project from opening.
+      } finally {
+        pendingCovers.delete(key);
+      }
+    }
+  }
+  await orGiveUp(Promise.all([loadNext(), loadNext()]).then(() => {}), SEEK_LIMIT_MS);
+  // The mounted cards take over any reads that have not yet started.
+  queue.length = 0;
+}
+
 function FileMediaThumbnail({ folderPath, asset, onMeasured, posterTimeSeconds = POSTER_TIME_SECONDS, jpegQuality = DEFAULT_JPEG_QUALITY }: {
   folderPath: string;
   asset: ProjectAsset;
@@ -212,8 +261,8 @@ function FileMediaThumbnail({ folderPath, asset, onMeasured, posterTimeSeconds =
   /** Project covers use a less compressed JPEG than compact media cards. */
   jpegQuality?: number;
 }) {
-  const fileKey = `${folderPath}::${asset.sourcePath ?? asset.relativePath}`;
-  const posterKey = `${fileKey}::${Math.max(0, posterTimeSeconds)}::${jpegQuality}`;
+  const fileKey = mediaKey(folderPath, asset);
+  const posterKey = thumbnailKey(fileKey, posterTimeSeconds, jpegQuality);
   const [poster, setPoster] = useState<string | null>(() => POSTER_CACHE.get(posterKey) ?? null);
   const [failed, setFailed] = useState(false);
   /* Held in a ref because the parent passes a fresh closure on every render,
@@ -233,28 +282,18 @@ function FileMediaThumbnail({ folderPath, asset, onMeasured, posterTimeSeconds =
     // Nothing to draw and nothing left to learn: sound has no picture, a cached
     // poster is already the answer, and a measured asset stays measured.
     if (!needsPoster && !needsMeasuring) return;
-    if (readOnce.current === posterKey) return;
+    if (readOnce.current === posterKey && !pendingCovers.has(posterKey)) return;
     readOnce.current = posterKey;
     let live = true;
     setFailed(false);
     void (async () => {
-      let url: string | null = null;
       try {
-        url = await readMediaFileUrl(folderPath, { relativePath: asset.relativePath, sourcePath: asset.sourcePath }, asset.mimeType);
-        // Browser preview: there is no project folder, so there is nothing to
-        // show and nothing has gone wrong. The kind icon stands in.
-        if (!url) return;
-        let measured = NOTHING_MEASURED;
-        if (asset.kind === "audio") {
-          measured = await measureAudio(url);
-        } else {
-          const value = asset.kind === "image" ? await imagePoster(url, jpegQuality) : await videoPoster(url, posterTimeSeconds, jpegQuality);
-          measured = value.measured;
-          // A file that opened but would not draw is still a file that could
-          // not be previewed, and the panel says so — after taking what it did
-          // learn from it.
-          if (value.poster) cachePoster(posterKey, value.poster);
-          if (live) { if (value.poster) setPoster(value.poster); else setFailed(true); }
+        const value = await (pendingCovers.get(posterKey) ?? readThumbnail({ folderPath, asset, posterTimeSeconds, jpegQuality }, posterKey));
+        if (!value) return;
+        const { poster, measured } = value;
+        if (asset.kind !== "audio" && live) {
+          if (poster) setPoster(poster);
+          else setFailed(true);
         }
         // Only ever hand up numbers something read off the file. When the file
         // gave none, remember that rather than reading it again next mount.
@@ -263,8 +302,6 @@ function FileMediaThumbnail({ folderPath, asset, onMeasured, posterTimeSeconds =
       } catch {
         UNMEASURABLE.add(fileKey);
         if (live) setFailed(true);
-      } finally {
-        if (url) URL.revokeObjectURL(url);
       }
     })();
     return () => { live = false; };

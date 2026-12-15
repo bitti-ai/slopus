@@ -3,7 +3,7 @@ import { forwardRef, type KeyboardEvent, type MouseEvent, type Ref } from "react
 import { resolutionLabel, visibleClipAt } from "../lib/export";
 import type { ProjectRecord } from "../lib/project";
 import { fileManagerName } from "../lib/platform";
-import { MediaThumbnail } from "./workspace/MediaThumbnail";
+import { MediaThumbnail, preloadMediaPosters } from "./workspace/MediaThumbnail";
 import { useContextMenu, type MenuEntry } from "./ui";
 
 interface ProjectCardProps {
@@ -46,6 +46,27 @@ function durationLabel(seconds: number) {
   return rest ? `${minutes} min ${rest} sec` : `${minutes} min`;
 }
 
+function projectCover({ config, folderPath }: ProjectRecord) {
+  const assetsById = new Map(config.assets.map((asset) => [asset.id, asset]));
+  const firstVisualMs = config.timeline.tracks
+    .filter((track) => track.kind === "video")
+    .flatMap((track) => track.clips)
+    .filter((clip) => {
+      const asset = assetsById.get(clip.assetId);
+      return asset?.kind !== "audio" && asset?.kind !== "caption";
+    })
+    .reduce<number | null>((first, clip) => first === null ? clip.startMs : Math.min(first, clip.startMs), null);
+  const firstClip = firstVisualMs === null ? null : visibleClipAt(config.timeline.tracks, firstVisualMs, assetsById);
+  const asset = assetsById.get(firstClip?.assetId ?? config.imageScene?.outputAssetId ?? "");
+  const image = !firstClip && Boolean(config.imageScene);
+  const poster = asset && { folderPath, asset, posterTimeSeconds: (firstClip?.sourceStartMs ?? 0) / 1000, jpegQuality: 0.9 };
+  return { image, poster };
+}
+
+export function preloadProjectCovers(projects: ProjectRecord[]) {
+  return preloadMediaPosters(projects.flatMap((project) => projectCover(project).poster ?? []));
+}
+
 /* A project in the library, as a GridView item: a plain tile with the real
    first frame (or a neutral glyph on --panel-3), the name and one caption
    line. Hover and selection are the shared .ui-selectable--card rule. A click
@@ -61,19 +82,7 @@ export const ProjectCard = forwardRef(function ProjectCard(
   const menu = useContextMenu();
   const { config } = project;
   const style = config.thumbnail ? { backgroundImage: `url(${JSON.stringify(config.thumbnail).slice(1, -1)})` } : undefined;
-  const assetsById = new Map(config.assets.map((asset) => [asset.id, asset]));
-  const firstVisualMs = config.timeline.tracks
-    .filter((track) => track.kind === "video")
-    .flatMap((track) => track.clips)
-    .filter((clip) => {
-      const asset = assetsById.get(clip.assetId);
-      return asset?.kind !== "audio" && asset?.kind !== "caption";
-    })
-    .reduce<number | null>((first, clip) => first === null ? clip.startMs : Math.min(first, clip.startMs), null);
-  const firstClip = firstVisualMs === null ? null : visibleClipAt(config.timeline.tracks, firstVisualMs, assetsById);
-  const firstAsset = firstClip ? config.assets.find((asset) => asset.id === firstClip.assetId) : config.assets.find((asset) => asset.id === config.imageScene?.outputAssetId);
-  const posterTimeMs = firstClip?.sourceStartMs ?? 0;
-  const image = !firstClip && Boolean(config.imageScene);
+  const { image, poster } = projectCover(project);
   const Glyph = image ? Image32 : Film32;
   const meta = `Edited ${relativeDate(config.updatedAt)} · ${image ? "Image" : durationLabel(config.brief.targetDurationSeconds)}`;
   const prompt = config.brief.prompt.trim();
@@ -108,15 +117,9 @@ export const ProjectCard = forwardRef(function ProjectCard(
       }}
       onContextMenu={openMenu}
     >
-      <div className={`project-card__thumb${firstAsset ? " project-card__thumb--media" : ""}`} style={style}>
+      <div className={`project-card__thumb${poster ? " project-card__thumb--media" : ""}`} style={style}>
         <Glyph className="project-card__glyph" aria-hidden="true" />
-        {firstAsset && <MediaThumbnail
-          key={`${firstAsset.id}-${posterTimeMs}`}
-          folderPath={project.folderPath}
-          asset={firstAsset}
-          posterTimeSeconds={posterTimeMs / 1000}
-          jpegQuality={0.9}
-        />}
+        {poster && <MediaThumbnail key={`${poster.asset.id}-${poster.posterTimeSeconds}`} {...poster} />}
         <span className="project-card__chip" data-tooltip={resolutionLabel(config.settings.resolution, config.settings.aspectRatio)}>{config.settings.aspectRatio}</span>
       </div>
       <div className="project-card__text">

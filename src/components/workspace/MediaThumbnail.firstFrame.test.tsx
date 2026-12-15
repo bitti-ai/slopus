@@ -3,13 +3,32 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { readMediaFileUrl } from "../../lib/persistence";
-import { MediaThumbnail } from "./MediaThumbnail";
+import { MediaThumbnail, preloadMediaPosters } from "./MediaThumbnail";
 
 vi.mock("../../lib/persistence", () => ({ readMediaFileUrl: vi.fn() }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it("renders a preloaded project cover on the first render without reading the clip twice", async () => {
+  const asset = { id: "cover", kind: "image" as const, name: "Library cover", relativePath: "media/photo.jpg",
+    mimeType: "image/jpeg", createdAt: "2026-09-13T00:00:00.000Z" };
+  const request = { folderPath: "D:/library-project", asset, posterTimeSeconds: 0, jpegQuality: 0.9 };
+  vi.mocked(readMediaFileUrl).mockReset().mockResolvedValue("blob:photo");
+  const revoke = vi.fn();
+  vi.stubGlobal("URL", { revokeObjectURL: revoke });
+  vi.stubGlobal("Image", class { naturalWidth = 640; naturalHeight = 320; decode = async () => {}; });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as unknown as ReturnType<HTMLCanvasElement["getContext"]>);
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,photo");
+  try {
+    await preloadMediaPosters([request]);
+    expect(revoke).toHaveBeenCalledWith("blob:photo");
+    render(<MediaThumbnail {...request} />);
+    expect(screen.getByAltText("Frame from Library cover")).toHaveAttribute("src", "data:image/jpeg;base64,photo");
+    expect(readMediaFileUrl).toHaveBeenCalledOnce();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it("draws and caches the first source frame and releases the video blob", async () => {
-  vi.mocked(readMediaFileUrl).mockResolvedValue("blob:first-reference-frame");
+  vi.mocked(readMediaFileUrl).mockReset().mockResolvedValue("blob:first-reference-frame");
   const revoke = vi.fn();
   vi.stubGlobal("URL", { revokeObjectURL: revoke });
   const drawImage = vi.fn();

@@ -98,7 +98,7 @@ pub(crate) fn choose_reference_images(
 /// checked to still sit under the canonical root. So a crafted `..` in a
 /// hand-edited slopus.json cannot read the rest of the disk, and a caller
 /// that names some other folder entirely does not get a reader for it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn read_project_file(
     folder_path: String,
     relative_path: String,
@@ -157,7 +157,7 @@ pub(crate) fn read_project_file(
 ///
 /// What it deliberately does NOT do is trust the caller's string: an argument
 /// the project does not name is refused whatever it points at.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn read_external_media_file(
     access: tauri::State<'_, MediaAccess>,
     folder_path: String,
