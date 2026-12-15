@@ -3,16 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <title>Slopus</title>
+    <link rel="icon" href="/src-tauri/icons/32x32.png" />
     <!-- Parser-blocking on purpose: it paints the saved theme's ground before
          anything reaches the screen, so a light-theme user never sees the dark
          window flash through. Must stay a classic same-origin script — the
          app's CSP forbids inline script, and a module would be deferred past
          the first paint. See public/theme-boot.js. -->
     <script src="/theme-boot.js"></script>
+    <link rel="stylesheet" href="/src/styles/index.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">
+      <div class="splash" data-tauri-drag-region>
+        <div class="splash__poster">
+          <img class="splash__art" src="/src/assets/splash.webp" alt="" fetchpriority="high" />
+          <div class="splash__identity">
+            <img class="splash__logo" src="/src-tauri/icons/128x128@2x.png" alt="" />
+            <h1>Slopus</h1>
+            <div class="splash__status">
+              <span role="status">Loading…</span>
+              <span class="splash__version"></span>
+            </div>
+            <div class="splash__track" role="progressbar" aria-label="Starting Slopus">
+              <div class="splash__fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/startup.ts"></script>
   </body>
 </html>
 

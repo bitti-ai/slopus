@@ -5,7 +5,6 @@ import { FluentRuntime } from "./components/ui";
 import { installGlobalDiagnostics } from "./lib/diagnostics";
 import { followSystemAccent, installBrowserGuards } from "./lib/nativeShell";
 import { applyTheme, loadTheme, watchSystemTheme } from "./lib/theme";
-import "./styles/index.css";
 
 /* public/theme-boot.js already did this before the first paint; running it
    again is idempotent and covers the paths where that file never ran (a test

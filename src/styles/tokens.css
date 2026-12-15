@@ -312,6 +312,11 @@
   --stage-alert-bg: rgba(12, 8, 10, 0.9);
   --stage-alert-ink: #f19aa1;          /* 9.3:1 on --stage-alert-bg over the stage */
 
+  /* The launch poster uses the same inks as its illustration in both themes. */
+  --splash-sky: #020d2c;
+  --splash-paper: #fff4d9;
+  --splash-coral: #ff6547;
+
   /* --- Accent button (Fluent AccentButtonStyle) ----------------------------
      One flat fill with the faint Fluent elevation edge. No gradient, no
      coloured shadow. */

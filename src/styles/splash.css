@@ -1,0 +1,96 @@
+/* Ideogram 4.6 artwork, 1600 × 960. Keep the whole poster in view and
+   scale the wordmark and loading bar with its open left side. */
+.splash {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--stage-bg);
+  color: var(--splash-paper);
+}
+
+.splash__poster {
+  position: relative;
+  width: min(90vw, 140vh, 960px);
+  aspect-ratio: 5 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--splash-sky);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.splash__art:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.splash__identity {
+  position: absolute;
+  top: 46%;
+  left: 8%;
+  transform: translateY(-50%);
+  width: 28%;
+  font-size: min(8.1vw, 12.6vh, 86.4px);
+}
+
+.splash__logo {
+  display: block;
+  width: 0.76em;
+  filter: brightness(0) invert(1);
+}
+
+.splash h1 {
+  margin: 0.12em 0 0.62em -0.035em;
+  color: inherit;
+  font: 700 1em/1.1 "Segoe UI Variable Display", var(--font-sans);
+  letter-spacing: -0.055em;
+}
+
+.splash__status {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: max(12px, 0.18em);
+  font-weight: 500;
+}
+
+.splash__version {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: var(--on-stage);
+}
+
+.splash__track {
+  height: max(3px, 0.055em);
+  margin-top: 0.14em;
+  background: var(--on-accent-dim);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.splash__fill {
+  height: 100%;
+  background: var(--splash-coral);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.splash--starting .splash__fill {
+  animation: splash-wait 900ms ease-in-out infinite alternate;
+}
+
+@keyframes splash-wait {
+  to { opacity: 0.48; }
+}
+
+.splash button {
+  display: block;
+  margin-top: var(--space-3);
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash__fill { transform: none !important; }
+}

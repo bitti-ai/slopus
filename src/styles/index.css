@@ -1,7 +1,7 @@
 /* ============================================================================
    Slopus — stylesheet entry point.
 
-   This is the ONLY file imported by the app (src/main.tsx). Everything else is
+   This is the only stylesheet linked by index.html. Everything else is
    pulled in from here, in cascade order. No web fonts are loaded: the app
    uses the Windows system faces (Segoe UI Variable, Cascadia Mono), named in
    tokens.css, so there is nothing to self-host and nothing to fall back from
@@ -11,6 +11,7 @@
 /* Foundation */
 @import "./tokens.css";
 @import "./base.css";
+@import "./splash.css";
 @import "./window.css";
 @import "./controls.css";
 @import "./ui.css";

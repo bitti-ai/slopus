@@ -257,7 +257,7 @@ describe("tokens.css", () => {
 
 describe("every stylesheet resolves through the palette", () => {
   const sheets = [
-    "base", "controls", "shell", "library", "workspace",
+    "base", "splash", "controls", "shell", "library", "workspace",
     "generator", "timeline", "references", "export",
   ];
   const known = new Set(declarations(block(readCss("src/styles/tokens.css"), "\n:root {")).keys());
