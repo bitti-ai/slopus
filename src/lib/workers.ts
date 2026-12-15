@@ -31,6 +31,7 @@ export interface GenerationWorker {
   manual: boolean;
   selected: boolean;
   version: string | null;
+  update?: { version: string; platform: string | null; available: boolean } | null;
   requiresToken: boolean;
   hasToken: boolean;
   gpus: WorkerGpu[];
@@ -103,6 +104,12 @@ export function refreshWorkers(): Promise<WorkerList> {
 }
 
 export const selectWorker = async (id: string | null) => publish(await invoke<WorkerList>("select_worker", { id }));
+export const updateWorker = async (id: string) => {
+  const updated = await invoke<WorkerList>("update_worker", { id });
+  // A discovery refresh started during restart may still report the old version.
+  await pending?.catch(() => undefined);
+  return publish(updated);
+};
 export const addWorker = async (address: string) => publish(await invoke<WorkerList>("add_worker", { address }));
 export const removeWorker = async (key: string) => publish(await invoke<WorkerList>("remove_worker", { key }));
 export const setWorkerToken = async (id: string, token: string) => publish(await invoke<WorkerList>("set_worker_token", { id, token }));

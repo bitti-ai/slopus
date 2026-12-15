@@ -248,6 +248,7 @@ pub fn run() {
             commands::workers::add_worker,
             commands::workers::remove_worker,
             commands::workers::set_worker_token,
+            commands::workers::update_worker,
             window::set_generation_active,
             window::answer_app_close,
             native_shell::system_accent_colors,

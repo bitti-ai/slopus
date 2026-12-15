@@ -42,6 +42,14 @@ pub(crate) async fn remove_worker(
 }
 
 #[tauri::command]
+pub(crate) async fn update_worker(
+    workers: tauri::State<'_, Workers>,
+    id: String,
+) -> Result<WorkerList, String> {
+    run(&workers, move |workers| workers.push_update(&id)).await
+}
+
+#[tauri::command]
 pub(crate) async fn set_worker_token(
     workers: tauri::State<'_, Workers>,
     id: String,

@@ -25,7 +25,9 @@ use std::{
     },
     time::{Duration, Instant, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
+
+mod updates;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +62,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 #[derive(Default)]
 struct Inner {
     file: OnceLock<PathBuf>,
+    bundles: OnceLock<PathBuf>,
     saved: Mutex<Saved>,
     announced: Mutex<Vec<Announced>>,
     probes: Mutex<HashMap<String, Probe>>,
@@ -85,6 +88,7 @@ pub struct WorkerView {
     manual: bool,
     selected: bool,
     version: Option<String>,
+    update: Option<updates::Offer>,
     requires_token: bool,
     has_token: bool,
     gpus: Vec<GpuDevice>,
@@ -301,6 +305,9 @@ impl Workers {
     /// Loads the saved selection and starts listening for workers.
     pub fn start(&self, app: &AppHandle, data_directory: &Path) {
         let _ = APP.set(app.clone());
+        if let Ok(resources) = app.path().resource_dir() {
+            let _ = self.0.bundles.set(resources.join("workers"));
+        }
         let file = data_directory.join("workers.json");
         if let Some(saved) = fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok()) {
             if let Ok(mut current) = self.0.saved.lock() {
@@ -458,6 +465,7 @@ impl Workers {
                     key: info.id.clone(), id: Some(info.id.clone()), name: info.name.clone(), address: Some(address),
                     online: true, compatible: info.protocol == PROTOCOL_VERSION, discovered, manual,
                     selected: saved.selected.as_deref() == Some(info.id.as_str()), version: Some(info.version.clone()),
+                    update: self.offer(&info),
                     requires_token: info.requires_token, has_token: saved.tokens.contains_key(&info.id),
                     gpus: info.gpus.clone(), runtime: Some(info.runtime.clone()), error: None,
                 }),
@@ -465,7 +473,7 @@ impl Workers {
                     key: id.clone().unwrap_or_else(|| addresses.first().cloned().unwrap_or_default()),
                     selected: id.is_some() && saved.selected == id, has_token: id.as_ref().is_some_and(|id| saved.tokens.contains_key(id)),
                     id, name, address: addresses.first().cloned(), online: false, compatible: false, discovered, manual,
-                    version: None, requires_token: false, gpus: Vec::new(), runtime: None, error: Some(error),
+                    version: None, update: None, requires_token: false, gpus: Vec::new(), runtime: None, error: Some(error),
                 }),
             };
             match views.iter_mut().find(|view| id.is_some() && view.id == id) {
@@ -1048,7 +1056,7 @@ mod tests {
                 if remove { break; }
             }
         });
-        let info = WorkerInfo { id: "00112233aabbccdd".into(), name: "Stub".into(), version: "0".into(), protocol: PROTOCOL_VERSION,
+        let info = WorkerInfo { id: "00112233aabbccdd".into(), name: "Stub".into(), version: "0".into(), protocol: PROTOCOL_VERSION, update_target: None,
             requires_token: true, gpus: Vec::new(), runtime: WorkerRuntime { state: "ready".into(), version: None,
                 platform: None, cuda_available: true, cuda_device_names: Vec::new(), detail: String::new() } };
         let connection = Connection { base: format!("http://{address}"), token: Some("test-token".into()), name: "Stub".into(), address, info, http: http_client(Some(Duration::from_secs(5))) };
@@ -1207,7 +1215,7 @@ mod tests {
             }
         });
         let info = WorkerInfo {
-            id: "00112233aabbccdd".into(), name: "Stub".into(), version: "0".into(), protocol: PROTOCOL_VERSION,
+            id: "00112233aabbccdd".into(), name: "Stub".into(), version: "0".into(), protocol: PROTOCOL_VERSION, update_target: None,
             requires_token: false, gpus: Vec::new(),
             runtime: WorkerRuntime { state: "ready".into(), version: None, platform: None, cuda_available: false, cuda_device_names: Vec::new(), detail: String::new() },
         };
@@ -1250,7 +1258,7 @@ mod tests {
             }
         });
         let info = WorkerInfo {
-            id: "00112233aabbccdd".into(), name: "Stub".into(), version: "0".into(), protocol: PROTOCOL_VERSION,
+            id: "00112233aabbccdd".into(), name: "Stub".into(), version: "0".into(), protocol: PROTOCOL_VERSION, update_target: None,
             requires_token: false, gpus: Vec::new(),
             runtime: WorkerRuntime { state: "ready".into(), version: None, platform: None, cuda_available: false, cuda_device_names: Vec::new(), detail: String::new() },
         };

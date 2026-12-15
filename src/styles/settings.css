@@ -368,6 +368,15 @@ input.settings-field--number,
 }
 
 /* Settings → Workers */
+.settings-worker .ui-settings-card__control {
+  max-width: 332px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.settings-worker-token .settings-field { width: 184px; }
+
 .settings-worker-selected {
   display: inline-flex;
   align-items: center;
