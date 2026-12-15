@@ -19,11 +19,12 @@ async function launch() {
     splash.hidden = true;
     void import("./lib/weightDiscovery").then(({ startWeightDiscovery }) => startWeightDiscovery())
       .catch((error) => console.error("Could not start local weight search", error));
-    await invoke("wait_for_splash");
-  } else {
-    await showSplash(splash);
   }
-  await import("./main");
+  const [mount] = await Promise.all([
+    import("./main").then(({ prepareApp }) => prepareApp()),
+    desktop ? invoke("wait_for_splash") : showSplash(splash),
+  ]);
+  mount();
   if (desktop) await invoke("show_main_window");
 }
 

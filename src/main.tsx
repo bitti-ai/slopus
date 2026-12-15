@@ -1,7 +1,8 @@
 import React from "react";
 import { flushSync } from "react-dom";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+import App, { loadProjectLibrary } from "./App";
+import { preloadProjectCovers } from "./components/ProjectCard";
 import { FluentRuntime } from "./components/ui";
 import { installGlobalDiagnostics } from "./lib/diagnostics";
 import { followSystemAccent, installBrowserGuards } from "./lib/nativeShell";
@@ -33,13 +34,19 @@ followSystemAccent();
    no longer navigates the window away. See installBrowserGuards. */
 installBrowserGuards();
 
-// Commit before startup.ts reveals the restored window. A hidden webview
-// may not receive animation frames until after it has been shown.
-const root = ReactDOM.createRoot(document.getElementById("root")!);
-flushSync(() => root.render(
-  <React.StrictMode>
-    <App />
-    {/* Delegated [data-tooltip] tooltips and the filled track on every slider. */}
-    <FluentRuntime />
-  </React.StrictMode>,
-));
+export async function prepareApp() {
+  const library = await loadProjectLibrary();
+  await preloadProjectCovers(library.projects);
+  // Commit before startup.ts reveals the restored window. A hidden webview
+  // may not receive animation frames until after it has been shown.
+  return () => {
+    const root = ReactDOM.createRoot(document.getElementById("root")!);
+    flushSync(() => root.render(
+      <React.StrictMode>
+        <App initialLibrary={library} />
+        {/* Delegated [data-tooltip] tooltips and the filled track on every slider. */}
+        <FluentRuntime />
+      </React.StrictMode>,
+    ));
+  };
+}

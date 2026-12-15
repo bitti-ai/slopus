@@ -24,7 +24,9 @@ pub(crate) async fn choose_new_project_folder(app: AppHandle) -> Result<Option<N
         Ok(Some(inspect_new_project_folder(crate::project::paths::display_path(&path))))
     }).await.map_err(|error| error.to_string())?
 }
-#[tauri::command]
+// Reading recent projects and running migrations must leave the splash
+// window's event loop free to paint and respond to input.
+#[tauri::command(async)]
 pub(crate) fn open_project(folder_path: String) -> Result<ProjectRecord, String> {
     open_project_with_migrations(Path::new(&folder_path))
 }

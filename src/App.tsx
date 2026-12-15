@@ -48,8 +48,28 @@ const logFailure = (event: string, reason: unknown, context: Record<string, unkn
    is waiting) and the Work queue (with an InfoBadge counting what is
    running). Nothing floats in a corner of the window any more (i-frame-5). */
 
-function App() {
-  const [projects, setProjects] = useState<ProjectRecord[]>([]);
+export interface ProjectLibrary {
+  projects: ProjectRecord[];
+  error: LibraryError | null;
+}
+
+export async function loadProjectLibrary(): Promise<ProjectLibrary> {
+  try {
+    const { projects, unreadable } = await listRecentProjects();
+    if (!unreadable.length) return { projects, error: null };
+    writeDiagnostic("warn", "app", "projects.partially_loaded", "Some recent project files could not be read.", { unreadableCount: unreadable.length, loadedCount: projects.length });
+    return { projects, error: {
+      title: unreadable.length === 1 ? "This project file couldn’t be read" : `${unreadable.length} project files couldn’t be read`,
+      detail: unreadable.map((item) => `${item.folderPath} — ${item.detail}`).join(" · "),
+    } };
+  } catch (reason) {
+    logFailure("projects.load_failed", reason);
+    return { projects: [], error: { title: "Couldn’t load your projects", detail: describe(reason) } };
+  }
+}
+
+function App({ initialLibrary }: { initialLibrary?: ProjectLibrary }) {
+  const [projects, setProjects] = useState<ProjectRecord[]>(initialLibrary?.projects ?? []);
   const [workQueue] = useState(() => new WorkQueue(async (record) => {
     const saved = await saveProject(record);
     setProjects((current) => [saved, ...current.filter((item) => projectQueueKey(item) !== projectQueueKey(saved))]);
@@ -67,12 +87,12 @@ function App() {
   const [activeProjectInitialView, setActiveProjectInitialView] = useState<ProjectView>("timeline");
   const [workspaceNavigation, setWorkspaceNavigation] = useState<WorkspaceNavigation>();
   const [settingsNavigation, setSettingsNavigation] = useState<SettingsNavigation>();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialLibrary);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [projectLayout, setProjectLayout] = useState<"grid" | "list">("grid");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [error, setError] = useState<LibraryError | null>(null);
+  const [error, setError] = useState<LibraryError | null>(initialLibrary?.error ?? null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [newProjectFolder, setNewProjectFolder] = useState<NewProjectFolder | null>(null);
   const [newProjectError, setNewProjectError] = useState<string | null>(null);
@@ -164,25 +184,16 @@ function App() {
     || workItems.some((item) => isWorkActive(item) && item.status !== "queued");
 
   useEffect(() => {
-    void listRecentProjects()
-      .then(({ projects: loaded, unreadable }) => {
-        // Keep everything that loaded: one unreadable project must not hide the
-        // rest. But it must not disappear in silence either — it used to be
-        // dropped from this list with no message at all.
-        setProjects(loaded);
-        if (unreadable.length === 0) return;
-        writeDiagnostic("warn", "app", "projects.partially_loaded", "Some recent project files could not be read.", { unreadableCount: unreadable.length, loadedCount: loaded.length });
-        setError({
-          title: unreadable.length === 1 ? "This project file couldn’t be read" : `${unreadable.length} project files couldn’t be read`,
-          detail: unreadable.map((item) => `${item.folderPath} — ${item.detail}`).join(" · "),
-        });
-      })
-      .catch((reason: unknown) => {
-        logFailure("projects.load_failed", reason);
-        setError({ title: "Couldn’t load your projects", detail: describe(reason) });
-      })
-      .finally(() => setLoading(false));
-  }, []);
+    if (initialLibrary) return;
+    let live = true;
+    void loadProjectLibrary().then((library) => {
+      if (!live) return;
+      setProjects(library.projects);
+      if (library.error) setError(library.error);
+      setLoading(false);
+    });
+    return () => { live = false; };
+  }, [initialLibrary]);
 
   useEffect(() => {
     // Re-probed when the settings page closes, because that is where the

@@ -3,7 +3,9 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "./App";
+import App, { loadProjectLibrary } from "./App";
+import * as persistence from "./lib/persistence";
+import { StrictMode } from "react";
 import { markReleaseNotesSeen } from "./lib/releaseNotes";
 import { ProjectCard, relativeDate } from "./components/ProjectCard";
 import { chooseOption, comboValue, optionNames } from "./components/workspace/comboTestUtils";
@@ -65,6 +67,22 @@ describe("how long ago a project was edited", () => {
 describe("project library controls", () => {
   beforeEach(() => { localStorage.clear(); markReleaseNotesSeen(); });
   afterEach(cleanup);
+
+  it("shows ready projects and unreadable folders on the first render without a second library read", async () => {
+    const config = createProjectConfig({ name: "Preloaded", prompt: "Sunrise", aspectRatio: "16:9", resolution: "1080p", targetDurationSeconds: 30 });
+    const list = vi.spyOn(persistence, "listRecentProjects").mockResolvedValue({
+      projects: [{ folderPath: "D:/Ready", config }],
+      unreadable: [{ folderPath: "D:/Offline", detail: "Drive unavailable" }],
+    });
+    try {
+      const library = await loadProjectLibrary();
+      const { container } = render(<StrictMode><App initialLibrary={library} /></StrictMode>);
+      expect(screen.getByRole("option", { name: "Preloaded" })).toBeVisible();
+      expect(screen.getByText(/D:\/Offline.*Drive unavailable/)).toBeVisible();
+      expect(container.querySelector(".project-skeleton")).toBeNull();
+      expect(list).toHaveBeenCalledOnce();
+    } finally { list.mockRestore(); }
+  });
 
   it("loads a saved image project with a generated cover and no timeline clips", async () => {
     const config = createProjectConfig({ name: "Saved illustration", prompt: "A ceramic lamp", generationType: "image", aspectRatio: "16:9", resolution: "1080p", targetDurationSeconds: 30 });
