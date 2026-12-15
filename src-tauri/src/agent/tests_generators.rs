@@ -322,6 +322,9 @@ fn inspect_weights_and_edit_generators(scope: AgentScope) {
                     Err(e) => panic!("{e}"),
                 }
             };
+            // Windows can inherit the listener's nonblocking mode. The request
+            // reader needs blocking reads with the timeout below.
+            socket.set_nonblocking(false).unwrap();
             socket
                 .set_read_timeout(Some(Duration::from_secs(5)))
                 .unwrap();
