@@ -49,14 +49,16 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicat
 ```
 
 An isolated build is also available through Docker in Linux/WSL. Build the
-frontend first with `npm ci && npm run build`, then, after replacing slopfab:
+frontend first with `npm ci && npm run build`. Place the matching Windows worker
+ZIP from the Windows build in `artifacts/` before staging the two workers.
 
 ```sh
 docker build -t slopus-linux-glibc235 -f scripts/linux/build.Dockerfile scripts/linux
 docker run --rm -v "$PWD:/src" -v slopus-linux-glibc235:/root/.cache \
-  slopus-linux-glibc235 bash scripts/package-linux-app.sh 0.4.0 artifacts
-docker run --rm -v "$PWD:/src" -v slopus-linux-glibc235:/root/.cache \
   slopus-linux-glibc235 bash scripts/package-linux-worker.sh 0.4.0 artifacts/Slopus-0.4.0-linux-x64-worker.tar.gz
+node scripts/stage-workers.mjs
+docker run --rm -v "$PWD:/src" -v slopus-linux-glibc235:/root/.cache \
+  slopus-linux-glibc235 bash scripts/package-linux-app.sh 0.4.0 artifacts
 ```
 
 Use the checkout's version in both commands. For signed builds pass

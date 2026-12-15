@@ -51,7 +51,7 @@ On Linux, install the `.deb` or `.rpm`, or make the AppImage executable and run 
 
 ### LAN workers
 
-Unpack a matching worker release on a GPU-equipped computer:
+Each desktop package includes both Windows and Linux x64 worker archives in its `workers` resource folder. Copy the archive for the GPU computer to a writable folder there and unpack it. You can also download the same archives from the release page.
 
 | Platform | Package | Start |
 | --- | --- | --- |
@@ -61,6 +61,10 @@ Unpack a matching worker release on a GPU-equipped computer:
 Allow TCP 47321 and UDP 5353 through the firewall. In **Settings → Workers**, click **Use** beside a discovered worker or add its address. Missing weights download when links are available. Select **This computer** to return to local generation.
 
 Linux workers need the runtime libraries listed above. Run `slopus-worker --help` for backend, access-token and port options.
+
+**Updating workers.** From a newer signed Slopus release, open **Settings → Workers** and click **Update to …** beside an idle worker. Slopus sends the package for that worker’s OS over the LAN and checks that it restarts with the new version. You can update a worker even when its generation protocol is incompatible. Workers older than 0.4.4 need one manual upgrade first.
+
+Use workers on a trusted network. Set `--token` on the worker and save it in Settings to restrict generation and updates. Without a token, anyone who can reach the worker can initiate installation of a newer signed release. See [worker updates](docs/updater.md#lan-worker-updates) for package locations and recovery.
 
 ## Built with
 

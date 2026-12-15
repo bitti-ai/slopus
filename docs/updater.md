@@ -22,6 +22,14 @@ extract all files into the existing folder, including the DirectStorage DLLs. Se
 projects and downloaded models are preserved. A portable copy remains portable
 even if another copy of Slopus is installed elsewhere on the same computer.
 
+## LAN worker updates
+
+Every desktop package includes `workers/windows-x64.zip` and `workers/linux-x64.tar.gz`, including the corresponding SlopFab runtime. The folder is beside Slopus.exe on Windows, under `/usr/lib/Slopus` for Linux system packages, and inside `usr/lib/Slopus` in the AppImage. The same archives are available as standalone downloads.
+
+For workers older than 0.4.4, stop the worker, unpack the matching archive into its installation folder and restart it with the original options. For subsequent releases, click **Update to …** in **Settings → Workers**. Use a writable installation folder and keep the original worker executable name. Finish jobs, exports and file transfers first. The update preserves the worker ID, data, weights, working directory and command-line options.
+
+The desktop app and worker verify the updater signature and SHA-256 digest for the worker’s platform. The worker accepts only newer versions. The existing access token applies when configured. LAN traffic uses HTTP, so use a trusted network. A helper replaces the executable and bundled runtime after shutdown and restores the previous files if replacement or startup fails. If the worker does not return, check its console and restart it manually. For service-managed workers, use the service manager to stop, replace and start the worker so the supervisor does not race the restart.
+
 ## Pre-release tests
 
 `release.cmd` runs `npm run test:release` after installing dependencies and before
@@ -135,8 +143,12 @@ are not updater targets: those installs open the releases page instead, like
 portable Windows copies. When publishing more architectures or operating
 systems, merge their platform entries into one `latest.json` before uploading it.
 
-`package.cmd` still builds portable binaries without bundling, so it does not
-need the signing key. Direct installer builds (`npm run tauri -- build`) require
+`release.cmd` builds both workers first and signs their shared manifest with the
+desktop updater key. `package.cmd` also requires the Linux build environment and
+includes both archives. It signs the worker manifest if `TAURI_SIGNING_PRIVATE_KEY`
+is set. Unsigned builds retain both archives for manual installation.
+For direct desktop builds, put both versioned worker archives in `artifacts/`
+and run `node scripts/stage-workers.mjs` first. Signed installer builds require
 `TAURI_SIGNING_PRIVATE_KEY` in the environment.
 
 Before public distribution, test with two installed versions: publish the newer
