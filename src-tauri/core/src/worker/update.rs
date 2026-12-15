@@ -307,6 +307,45 @@ pub(super) fn ready() -> Result<(), String> {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_worker_updates_keep_directstorage_beside_slopfab() {
+        use libloading::os::windows::{
+            Library, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32,
+        };
+        use std::io::Write;
+
+        // The app and standalone worker share this staged runtime. Exercise
+        // the update extractor too, since its file allowlist is separate.
+        let runtime = crate::slopfab::default_dll_path();
+        let dir = runtime.parent().unwrap();
+        let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for &name in FILES {
+            zip.start_file(name, options).unwrap();
+            if name.ends_with(".dll") {
+                io::copy(&mut fs::File::open(dir.join(name)).unwrap(), &mut zip).unwrap();
+            } else {
+                zip.write_all(b"fixture").unwrap();
+            }
+        }
+        let package = zip.finish().unwrap().into_inner();
+        let worker = tempfile::tempdir().unwrap();
+        extract(&package, worker.path(), env!("CARGO_PKG_VERSION")).unwrap();
+        assert!(worker.path().join("slopfab.dll").is_file());
+
+        // Mirror SlopFab's DLL search flags without requiring a GPU or weights.
+        let flags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
+        unsafe {
+            let storage =
+                Library::load_with_flags(worker.path().join("dstorage.dll"), flags).unwrap();
+            let _core =
+                Library::load_with_flags(worker.path().join("dstoragecore.dll"), flags).unwrap();
+            storage.get::<*const ()>(b"DStorageGetFactory\0").unwrap();
+        }
+    }
+
     #[test]
     fn only_a_newer_release_can_update_a_worker() {
         assert!(newer("0.4.10", "0.4.9"));
