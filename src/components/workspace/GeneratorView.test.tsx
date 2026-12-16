@@ -1083,7 +1083,7 @@ describe("Generator scene controls", () => {
           id: "draft",
           name: "Fast draft",
           defaultSteps: 8,
-          motionCache: true,
+          motionCache: true, referenceCache: false,
           paths: { transformer: "draft.safetensors", textEncoder: "text", tokenizer: "", videoVae: "video", audioVae: "audio" },
         },
       ],
@@ -1106,7 +1106,7 @@ describe("Generator scene controls", () => {
     fireEvent.click(screen.getByRole("option", { name: "Fast draft" }));
 
     await waitFor(() => expect(document.querySelector(".generator-runtime--modelsMissing > i")).not.toBeNull());
-    expect(getEngineStatus).toHaveBeenCalledWith(expect.objectContaining({ transformer: "draft.safetensors" }), "sage2", [], "prompt", [], true, expect.anything(), "minimax-h3");
+    expect(getEngineStatus).toHaveBeenCalledWith(expect.objectContaining({ transformer: "draft.safetensors" }), expect.objectContaining({ attention: "sage2", motionCache: true, referenceCache: false, modelType: "minimax-h3" }));
     expect(loadActiveGeneratorId("video")).toBe("draft");
     expect(JSON.parse(localStorage.getItem("slopus.generator-templates.v1")!).defaultTemplateId).toBe("quality");
     expect(within(screen.getByRole("region", { name: "Generator status" })).getByText("Video model files missing")).toBeInTheDocument();

@@ -107,6 +107,21 @@ fn ace_music_bundle_is_a_single_transformer_with_embedded_text_encoders() {
 }
 
 #[test]
+fn h3_reference_cache_preference_is_scoped_to_the_generator_family() {
+    let add = command(json!({"op":"generator.add","id":"h3","settings":{
+        "name":"H3", "modelType":"minimax-h3"
+    }}));
+    let context = prepare(&GeneratorContext::default(), &[add]).unwrap();
+    let disable = command(json!({"op":"generator.set","id":"h3","settings":{"referenceCache":false}}));
+    let edited = prepare(&context, &[disable.clone()]).unwrap();
+    assert_eq!(edited.settings["templates"][0]["referenceCache"], false);
+    let switch = command(json!({"op":"generator.set","id":"h3","settings":{"modelType":"moss"}}));
+    let switched = prepare(&edited, &[switch]).unwrap();
+    assert!(switched.settings["templates"][0].get("referenceCache").is_none());
+    assert!(prepare(&switched, &[disable]).is_err());
+}
+
+#[test]
 fn ideogram_generator_defaults_and_explicit_steps_survive_agent_updates() {
     let add = command(json!({"op":"generator.add","id":"ideogram","settings":{
         "name":"Ideogram local", "modelType":"ideogram4.6"

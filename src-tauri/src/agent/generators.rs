@@ -52,6 +52,7 @@ pub struct GeneratorPatch {
     pub attention: Option<String>,
     pub mode: Option<String>,
     pub motion_cache: Option<bool>,
+    pub reference_cache: Option<bool>,
     pub paths: Option<BTreeMap<String, String>>,
     pub loras: Option<Vec<LoraSelection>>,
 }
@@ -279,6 +280,7 @@ pub(crate) fn prepare(
                 template["attention"] = json!("flash2");
                 template["mode"] = json!("prompt");
                 template["motionCache"] = json!(false);
+                template.as_object_mut().unwrap().remove("referenceCache");
                 template["loras"] = json!([]);
             }
             if add || template["modelType"] != model.as_str() {
@@ -326,6 +328,12 @@ pub(crate) fn prepare(
         }
         if let Some(cache) = patch.motion_cache {
             template["motionCache"] = json!(cache);
+        }
+        if let Some(cache) = patch.reference_cache {
+            if template["modelType"] != "minimax-h3" {
+                return Err("Reference caching is only available for MiniMax H3.".into());
+            }
+            template["referenceCache"] = json!(cache);
         }
         if let Some(paths) = &patch.paths {
             for (role, path) in paths {

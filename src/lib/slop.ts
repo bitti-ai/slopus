@@ -30,6 +30,7 @@ const portableLoraSchema = z.object({
 export const portableGeneratorSchema = z.object({
   name, modelType: name, sampler: z.enum(SAMPLERS).optional(), scheduler: z.enum(SCHEDULERS).optional(), editingModel: z.boolean().optional(), kreaVariant: z.enum(["turbo", "raw"]).optional(), defaultSteps: steps, attention: z.enum(["exact", "flash2", "sage2", "sol"]),
   mode: z.enum(["prompt", "animate", "remake-swap", "remake-edit", "pi-h3", "h3-hybrid"]).default("prompt"), motionCache: z.boolean().default(false),
+  referenceCache: z.boolean().optional(),
   sources: sourcesSchema,
   loras: z.array(portableLoraSchema).max(128).default([]),
   additionalSafetensors: z.array(z.object({ name, url, role: z.literal("promptEmbedding").optional() }).strict()).max(128).default([]),
@@ -84,6 +85,7 @@ export function portableGenerator(template: GeneratorTemplate, library = loadLor
   return validatedGenerator({
     name: template.name, sampler: template.sampler, scheduler: template.scheduler, modelType: template.modelType, editingModel: template.editingModel, kreaVariant: template.kreaVariant, defaultSteps: template.defaultSteps, attention: template.attention,
     mode: template.mode ?? "prompt", motionCache: template.motionCache ?? false, sources, loras,
+    ...(template.modelType === "minimax-h3" && template.referenceCache === false ? { referenceCache: false } : {}),
     additionalSafetensors: (template.additionalSafetensors ?? []).map((file) => ({ name: file.name, url: file.url, ...(file.role ? { role: file.role } : {}) })),
   }, template.name);
 }
@@ -124,6 +126,7 @@ export function mergeGeneratorSlop(document: GeneratorSlop, current: GeneratorTe
     const usedLoraIds = new Set<string>();
     for (const field of ENGINE_PATH_FIELDS) paths[field.id] = data.sources[field.id]?.[0]?.url ?? "";
     return { ...template, sampler: data.sampler, scheduler: data.scheduler, editingModel: data.editingModel, kreaVariant: data.kreaVariant, defaultSteps: data.defaultSteps, attention: data.attention, mode: data.mode, motionCache: data.motionCache,
+      referenceCache: data.referenceCache,
       paths, sources: structuredClone(data.sources),
       additionalSafetensors: data.additionalSafetensors.map((file) => ({ ...file, id: `additional-${crypto.randomUUID()}` })),
       loras: data.loras.map((entry) => {

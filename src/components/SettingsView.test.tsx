@@ -239,6 +239,30 @@ describe("the settings screen", () => {
     expect(combo("Generator sampler").getAttribute("data-value")).toBe("default");
     expect(combo("Generator scheduler").getAttribute("data-value")).toBe("default");
   });
+  it("defaults reference caching on per MiniMax H3 generator and preserves the choice across attention changes", () => {
+    const view = open();
+    editDefaultGenerator();
+    const cache = () => toggle("Enable reference caching");
+    expect(cache().getAttribute("aria-checked")).toBe("true");
+    pick("Generator attention", "Exact attention");
+    expect((cache() as HTMLButtonElement).disabled).toBe(true);
+    expect(cache().getAttribute("aria-checked")).toBe("false");
+    pick("Generator attention", "Sage attention");
+    expect(cache().getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(cache());
+    expect(loadGeneratorTemplateSettings().templates.find(({ id }) => id === "default")?.referenceCache).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "MiniMax H3" }));
+    fireEvent.click(screen.getByRole("button", { name: "New generator" }));
+    expect(cache().getAttribute("aria-checked")).toBe("true");
+    view.unmount();
+    open();
+    editDefaultGenerator();
+    expect(cache().getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(combo("Generator model"));
+    fireEvent.click(screen.getByRole("option", { name: /^MOSS Image/ }));
+    expect(screen.queryByRole("switch", { name: "Enable reference caching" })).toBeNull();
+  });
+
   it("remembers MotionCache per generator and disables it in Animate mode", () => {
     const view = open();
     editDefaultGenerator();

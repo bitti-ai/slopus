@@ -104,6 +104,8 @@ export interface GeneratorTemplate extends SigmaShifts, SamplingChoices {
   defaultSteps: number;
   attention: AttentionMode;
   motionCache?: boolean;
+  /** MiniMax H3 reuses reference activations on CUDA unless explicitly disabled. */
+  referenceCache?: boolean;
   mode?: typeof GENERATOR_MODES[number];
   paths: EngineSettings;
   videoVaeId?: string;
@@ -607,6 +609,7 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
       ...(isSigmaShift(candidate.videoSigmaShift) ? { videoSigmaShift: candidate.videoSigmaShift } : {}),
       ...(isSigmaShift(candidate.audioSigmaShift) ? { audioSigmaShift: candidate.audioSigmaShift } : {}),
       ...(typeof candidate.motionCache === "boolean" ? { motionCache: candidate.motionCache } : {}),
+      ...(modelType === MINIMAX_H3_MODEL_TYPE && typeof candidate.referenceCache === "boolean" ? { referenceCache: candidate.referenceCache } : {}),
       ...(candidate.additionalSafetensors !== undefined ? { additionalSafetensors } : {}),
       ...(GENERATOR_MODES.includes(candidate.mode as typeof GENERATOR_MODES[number]) ? { mode: candidate.mode as typeof GENERATOR_MODES[number] } : {}),
       ...(candidate.loras !== undefined ? { loras: normalizeTemplateLoras(candidate.loras) } : {}) }];
@@ -1064,7 +1067,7 @@ export function saveEngineSettings(settings: EngineSettings): void {
 /** The `slopfab` provider setting these paths describe, with blanks dropped so
  *  an unset field falls through to whatever the project (or the Rust default)
  *  already had rather than overwriting it with "". */
-export function engineProviderSetting(settings: EngineSettings, base?: ProviderSetting, attention = defaultGeneratorTemplate().attention, selection = defaultGeneratorTemplate().loras, mode = defaultGeneratorTemplate().mode, additionalSafetensors = defaultGeneratorTemplate().additionalSafetensors, motionCache = defaultGeneratorTemplate().motionCache ?? false, sources = defaultGeneratorTemplate().sources, shifts: SigmaShifts & SamplingChoices & { modelType?: string; editingModel?: boolean; kreaVariant?: "raw" | "turbo" } = defaultGeneratorTemplate(), sceneLoras: TemplateLora[] = []): ProviderSetting {
+export function engineProviderSetting(settings: EngineSettings, base?: ProviderSetting, attention = defaultGeneratorTemplate().attention, selection = defaultGeneratorTemplate().loras, mode = defaultGeneratorTemplate().mode, additionalSafetensors = defaultGeneratorTemplate().additionalSafetensors, motionCache = defaultGeneratorTemplate().motionCache ?? false, sources = defaultGeneratorTemplate().sources, shifts: SigmaShifts & SamplingChoices & { modelType?: string; editingModel?: boolean; kreaVariant?: "raw" | "turbo"; referenceCache?: boolean } = defaultGeneratorTemplate(), sceneLoras: TemplateLora[] = []): ProviderSetting {
   // Resolve again at submission: a queued generator may predate a default encoder change.
   if (isSharedH3Field(shifts.modelType, "textEncoder")) {
     const library = loadGeneratorTemplateSettings().h3Components!;
@@ -1101,6 +1104,9 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
   delete options.generationMode;
   delete options.promptEmbedding;
   delete options.motionCache;
+  // The actual backend is chosen on the machine running the job.
+  if (options.modelType === MINIMAX_H3_MODEL_TYPE) options.referenceCache = shifts.referenceCache !== false;
+  else delete options.referenceCache;
   delete options.workerWeightSources;
   delete options.latentUpscaler;
   delete options.previewVae;
@@ -1135,7 +1141,7 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
   if (presets.size > 1) throw new Error("Active LoRAs require different sampling recipes. Choose either DMAD or Pika H3 Flex.");
   if (presets.size) {
     options.samplingPreset = [...presets][0];
-    // Fixed re-noising schedules forbid approximate caches.
+    // Fixed re-noising schedules forbid skipping evaluations with MotionCache.
     delete options.motionCache;
   }
   const sampling = effectiveTemplateSampling({ ...shifts, paths: settings, sources, mode, loras: selection }, sceneLoras);

@@ -35,12 +35,14 @@ describe("portable generator bundles", () => {
   it("round trips prompt, accelerated and Animate templates including LoRA recipes and conditioning", () => {
     const templates = [minimaxOriginalTemplate(), minimaxSingularityTemplate(), viggleAnimateTemplate()];
     templates[0].motionCache = true;
+    templates[0].referenceCache = false;
     templates[0].attention = "sol";
     const bundle = parseGeneratorSlop(serializeGeneratorSlop(templates));
     const current = { templates: [createGeneratorTemplate("Existing")], defaultTemplateId: "existing", catalogVersion: 9 };
     const merged = mergeGeneratorSlop(bundle, current, loadLoras());
     expect(merged.settings.defaultTemplateId).toBe("existing");
     expect(merged.settings.templates[0]).toBe(current.templates[0]);
+    expect(merged.imported[0].referenceCache).toBe(false);
     expect(merged.imported.map((item) => portableGenerator(item, merged.loras))).toEqual(bundle.items.map(({ data }) => data));
     expect(merged.imported[2].additionalSafetensors![0].role).toBe("promptEmbedding");
     expect(merged.imported[1].loras![0].loraId).toBe(TURBO_LORA.id);

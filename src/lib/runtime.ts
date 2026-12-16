@@ -9,7 +9,6 @@ import { createImageScene, imageScenePromptText } from "./imageScene";
 import { applyImageCommand, type ImageCommand } from "./imageCommands";
 import { applyImageEditCommand, type ImageEditCommand } from "./imageEditCommands";
 import { isTauri } from "./persistence";
-import type { TemplateLora } from "./loras";
 import { refreshDownloadedLoras, refreshDownloadedWeights } from "./weightDownloads";
 import { sceneArchiveSegments, sceneMediaDurationMs } from "./continuationMedia";
 import { bridgeGapFrames } from "./longShot";
@@ -21,7 +20,7 @@ import {
 import {
   agentEndpointProviderSettings, endpointProviderSetting, engineProviderSetting, defaultGeneratorTemplate,
   generationStepsWithLoras, loadDefaultGenerationSteps, loadEngineSettings, withAgentEndpointSettings,
-  type AttentionMode, type EndpointProviderId, type EndpointProviderSettings, type EnginePathField, type GeneratorTemplate,
+  type EndpointProviderId, type EndpointProviderSettings, type EnginePathField, type GeneratorTemplate,
 } from "./settings";
 
 export type ProviderId = "claude" | "codex" | EndpointProviderId;
@@ -198,16 +197,17 @@ export const CHECKING_PROVIDERS: ProviderStatus[] = [
 
 /** Probes the engine paths on their own, with no project in hand — what the
  *  settings screen shows. */
-export async function getEngineStatus(settings = loadEngineSettings(), attention?: AttentionMode, loras?: TemplateLora[], mode?: GeneratorTemplate["mode"], additionalSafetensors?: GeneratorTemplate["additionalSafetensors"], motionCache?: boolean, sources?: GeneratorTemplate["sources"], modelType = defaultGeneratorTemplate().modelType): Promise<SlopfabStatus> {
+export async function getEngineStatus(settings = loadEngineSettings(), template: GeneratorTemplate = defaultGeneratorTemplate()): Promise<SlopfabStatus> {
   if (!isTauri()) return DEMO_STATUS.slopfab;
+  const { attention, loras = [], mode = "prompt", additionalSafetensors = [], motionCache = false, sources } = template;
   let slopfab;
   let adapterError: string | undefined;
   try {
-    slopfab = engineProviderSetting(settings, undefined, attention, loras, mode, additionalSafetensors, motionCache, sources, { modelType });
+    slopfab = engineProviderSetting(settings, undefined, attention, loras, mode, additionalSafetensors, motionCache, sources, template);
   } catch (reason) {
     // A missing adapter must not prevent checking the individual model files.
     adapterError = reason instanceof Error ? reason.message : String(reason);
-    slopfab = engineProviderSetting(settings, undefined, attention, [], mode, additionalSafetensors, motionCache, sources, { modelType });
+    slopfab = engineProviderSetting(settings, undefined, attention, [], mode, additionalSafetensors, motionCache, sources, template);
   }
   const status = await invoke<SlopfabStatus>("slopfab_status", { settings: { slopfab } });
   return adapterError ? { ...status, state: status.state === "ready" ? "modelsMissing" : status.state,

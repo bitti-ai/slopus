@@ -84,6 +84,16 @@ describe("LAN generation workers", () => {
     expect(options).toMatchObject({ samplingPreset: "dmad-4step", stepOverride: 4 });
     expect(options).not.toHaveProperty("motionCache");
   });
+  it("sends the generator's reference caching preference to the worker even when the project disagrees", async () => {
+    await choose({ selectedId: "aaaaaaaaaaaaaaaa", workers: [worker()] });
+    const template = downloadable();
+    const on = engineProviderSetting(template.paths, undefined, "sage2", [], "prompt", [], false, template.sources, template);
+    expect(on.options.referenceCache).toBe(true);
+    const off = engineProviderSetting(template.paths, on, "sage2", [], "prompt", [], false, template.sources, { ...template, referenceCache: false });
+    expect(off.options.referenceCache).toBe(false);
+    const other = engineProviderSetting(template.paths, off, "flash2", [], "prompt", [], false, template.sources, { modelType: "moss" });
+    expect(other.options).not.toHaveProperty("referenceCache");
+  });
   it("sends sampler and scheduler choices to the selected worker", async () => {
     await choose({ selectedId: "aaaaaaaaaaaaaaaa", workers: [worker()] });
     const template = { ...downloadable(), loras: [], sampler: "er_sde" as const, scheduler: "beta" as const };
