@@ -1,16 +1,30 @@
 # Slopfab compatibility
 
-## Bundled SlopFab dcf80a3 (API 1.54.0)
+## Bundled SlopFab 1523b44 (API 1.55.0)
 
 Windows and Linux use SlopFab commit
-`dcf80a3ed80abe721f091fb0330b8ce2cfcb5b53`, six commits after v0.3.1,
+`1523b44d522826dacebd4254dc3d73e017306eff`, 21 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
-The C API and worker protocol (37) are unchanged. Linux retains Ubuntu 22.04
+Worker protocol 37 is unchanged. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
 
 SlopFab's unit, C API and embedded tokenizer suites passed on both platforms.
-All four Windows DirectStorage suites passed. Slopus passed 270 desktop and
-219 core tests on Windows and 218 core tests on Linux.
+All four Windows DirectStorage suites passed.
+
+## MiniMax H3 reference caching
+
+Slopus enables `referenceCache` by default for new and existing MiniMax H3
+generators. Under **Performance**, turn off **Enable reference caching** to
+disable it for a generator. The preference travels with each worker request.
+Workers need the updated Slopus build and SlopFab API 1.55 to use it.
+
+On CUDA, SlopFab can reuse reference calculations between denoising steps
+within a single job. Large video references benefit most. Reuse is approximate
+and can change image and audio details. The cache uses host RAM and can spill
+to disk. Jobs with fewer than three evaluations or fewer than 448 packed
+conditioning rows bypass caching. Vulkan, exact or compressed attention,
+block residual caching and runtimes without `slopfab_request_set_reference_cache`
+use the regular sampling path.
 
 ## DirectStorage on Windows
 
