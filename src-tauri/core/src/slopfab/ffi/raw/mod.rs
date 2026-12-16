@@ -149,6 +149,7 @@ pub struct Api {
     add_reference_audio: Option<AddReferenceAudio>,
     set_attention: unsafe extern "C" fn(*mut Request, *const c_char) -> i32,
     set_motion_cache: Option<SetMotionCache>,
+    set_reference_cache: Option<unsafe extern "C" fn(*mut Request, i32) -> i32>,
     set_inference_backend: unsafe extern "C" fn(*mut Request, i32) -> i32,
     set_verbose: unsafe extern "C" fn(*mut Request, i32) -> i32,
     set_reuse_models: unsafe extern "C" fn(*mut Request, i32) -> i32,
@@ -342,6 +343,10 @@ impl Api {
                 ),
                 set_motion_cache: library
                     .get::<SetMotionCache>(b"slopfab_request_set_motion_cache\0")
+                    .ok()
+                    .map(|symbol| *symbol),
+                set_reference_cache: library
+                    .get::<unsafe extern "C" fn(*mut Request, i32) -> i32>(b"slopfab_request_set_reference_cache\0")
                     .ok()
                     .map(|symbol| *symbol),
                 set_inference_backend: symbol!(
@@ -668,6 +673,11 @@ impl Api {
     pub fn set_attention(&self, r: *mut Request, v: &str) -> Result<(), String> {
         let v = CString::new(v).map_err(|_| "Attention mode contains a null byte.".to_string())?;
         self.error(unsafe { (self.set_attention)(r, v.as_ptr()) })
+    }
+    pub fn set_reference_cache(&self, r: *mut Request, enabled: bool) -> Result<(), String> {
+        // API 1.54 and earlier can still generate without this optimization.
+        let Some(set) = self.set_reference_cache else { return Ok(()) };
+        self.error(unsafe { set(r, enabled as i32) })
     }
     pub fn set_motion_cache(&self, r: *mut Request, enabled: bool) -> Result<(), String> {
         let Some(set) = self.set_motion_cache else {

@@ -3,6 +3,36 @@ use crate::slopfab::{config::Configuration, events::NativeEvent, references::Ref
 use std::sync::{Arc, Mutex, atomic::AtomicBool};
 
 #[test]
+#[ignore = "requires H3 Ref2VA weights and CUDA; set SLOPUS_H3_WEIGHTS and SLOPFAB_PROFILE=1 to inspect replay"]
+fn h3_reference_cache_gpu_smoke() {
+    let root = std::path::PathBuf::from(std::env::var("SLOPUS_H3_WEIGHTS").unwrap());
+    let mut configuration = Configuration::from_settings(&Default::default());
+    configuration.models[0].2 = Some(root.join("transformer/minimax_h3_ref2va_pruned_int8_convrot.safetensors"));
+    configuration.models[1].2 = Some(root.join("text_encoder/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"));
+    configuration.models[3].2 = Some(root.join("vae/minimax_h3_video_vae_fp16.safetensors"));
+    configuration.models[4].2 = Some(root.join("vae/minimax_h3_audio_vae_fp32.safetensors"));
+    let references = ReferenceVideos::default();
+    let id = references.create_reference_video(2.0, &Default::default()).unwrap();
+    for frame in 0..48_u8 {
+        references.append_reference_video(&id, &vec![frame * 5; 480 * 320 * 4], 480, 320, f64::from(frame) / 24.0).unwrap();
+    }
+    let request = GenerationRequest {
+        job_id: "h3-reference-cache".into(), prompt: "Follow the lighting of <Video 1>.".into(),
+        frames: 22, steps: 8, seed: 42, canvas_width: 256, canvas_height: 256,
+        reference_video_ids: vec![id], ..Default::default()
+    };
+    let mut item = QueueItem { request, configuration, references, events: Arc::new(|_| {}), cancel: Arc::new(AtomicBool::new(false)) };
+    for enabled in [false, true] {
+        item.configuration.reference_cache = enabled;
+        let (output, rendered) = run_generation(&item).unwrap();
+        assert_eq!((output.frames, output.steps_computed), (22, 7));
+        assert_eq!(rendered.frame(0).unwrap().unwrap().len(), 256 * 256 * 4);
+        assert!(!rendered.audio_bytes().is_empty());
+        eprintln!("referenceCache={enabled} denoise {} s", output.seconds_denoise);
+    }
+}
+
+#[test]
 #[ignore = "requires local H3 VAE/upscaler weights and a GPU; set SLOPUS_UPSCALE_WEIGHTS"]
 fn saved_latent_upscale_gpu_smoke() {
     use std::io::Write;

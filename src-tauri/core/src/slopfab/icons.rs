@@ -121,6 +121,7 @@ pub fn generate_reference_icon_batch(
         vulkan: backend == ComputePlatform::Vulkan,
         attention: "sage2",
         motion_cache: false,
+        reference_cache: false,
         animate: false,
         mode: "prompt".into(),
         prompt_embedding: None,

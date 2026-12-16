@@ -1544,6 +1544,48 @@ fn refmod_export_encodes_an_image_a_clip_and_a_sound_into_a_loadable_bundle() {
 }
 
 #[test]
+fn h3_reference_cache_defaults_on_and_respects_the_execution_backend() {
+    let default = Configuration::from_settings(&BTreeMap::new());
+    let off = Configuration::from_settings(&BTreeMap::from([("slopfab".into(), ProviderSetting {
+        enabled: true, model: None,
+        options: BTreeMap::from([("referenceCache".into(), ProviderOption::Boolean(false))]),
+    })]));
+    let cuda = ComputePlatform::Cuda13;
+    assert!(default.use_reference_cache(ComputePlatform::Cuda12));
+    assert_ne!(default.timing_profile("test", cuda), off.timing_profile("test", cuda));
+    let api = ffi::Api::load(&default.dll_path).unwrap();
+    let request = GenerationRequest {
+        prompt: "A quiet harbour.".into(), frames: 120, steps: 20,
+        canvas_width: 736, canvas_height: 416, reference_paths: vec!["boat.png".into()],
+        ..Default::default()
+    };
+    let exact = Configuration { attention: "exact", ..default.clone() };
+    let other = Configuration { model_type: "fibo2".into(), ..default.clone() };
+    assert!(!other.use_reference_cache(cuda));
+    for purpose in [RequestPurpose::Plan, RequestPurpose::Generate] {
+        for (config, backend, enabled) in [
+            (&default, cuda, true), (&off, cuda, false),
+            (&default, ComputePlatform::Vulkan, false), (&exact, cuda, false),
+        ] {
+            let handle = RequestHandle::new(&api).unwrap();
+            configure_request(&api, &handle, &request, config, backend, purpose, &ReferenceVideos::default()).unwrap();
+            api.resolve(&handle).unwrap();
+            // SlopFab validates cache compatibility when resolving a plan.
+            // Switching attention after setup exposes the actual native flag.
+            api.set_attention(&handle, "exact").unwrap();
+            if enabled {
+                assert!(api.describe(&handle).unwrap_err().contains("reference cache"));
+            } else {
+                api.describe(&handle).unwrap();
+            }
+            // The same constraint applies to compressed-attention checkpoints.
+            api.resolve(&handle).unwrap();
+            api.describe(&handle).unwrap();
+        }
+    }
+}
+
+#[test]
 fn motion_cache_reaches_cuda_and_vulkan_requests_and_changes_timing_profile() {
     let mut configuration = Configuration::from_settings(&BTreeMap::from([(
         "slopfab".into(),

@@ -172,6 +172,12 @@ pub(super) fn configure_request(
     api.set_latent_upscaler(handle, upscaler)?;
     api.set_inference_backend(handle, platform.backend())?;
     api.set_attention(handle, configuration.attention)?;
+    // SlopFab decides whether the packed reference rows and schedule warrant replay.
+    if configuration.use_reference_cache(platform)
+        && (request.reference_count() > 0 || request.refmod_count() > 0 || request.image_edit.is_some())
+    {
+        api.set_reference_cache(handle, true)?;
+    }
     let lock_overlap = request.continuation_path.is_some() && (request.single_shot.is_some() || request.continuation_lock_overlap);
     let independent_audio = request.audio_steps.is_some_and(|steps| steps != video_steps);
     // Overlap locking and different audio/video step counts require full evaluations.

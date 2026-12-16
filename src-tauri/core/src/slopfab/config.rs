@@ -33,6 +33,7 @@ pub(super) struct Configuration {
     pub(super) vulkan: bool,
     pub(super) attention: &'static str,
     pub(super) motion_cache: bool,
+    pub(super) reference_cache: bool,
     pub(super) animate: bool,
     pub(super) mode: String,
     pub(super) prompt_embedding: Option<PathBuf>,
@@ -100,6 +101,10 @@ impl Configuration {
             motion_cache: matches!(
                 slopfab.and_then(|setting| setting.options.get("motionCache")),
                 Some(ProviderOption::Boolean(true))
+            ),
+            reference_cache: !matches!(
+                slopfab.and_then(|setting| setting.options.get("referenceCache")),
+                Some(ProviderOption::Boolean(false))
             ),
             prompt_embedding: option("promptEmbedding"),
             latent_upscaler: option("latentUpscaler"),
@@ -409,6 +414,11 @@ impl Configuration {
         }
     }
 
+    pub(super) fn use_reference_cache(&self, platform: ComputePlatform) -> bool {
+        self.reference_cache && self.model_type == "minimax-h3"
+            && platform != ComputePlatform::Vulkan && self.attention != "exact"
+    }
+
     pub(super) fn timing_profile(&self, version: &str, platform: ComputePlatform) -> String {
         let models = self
             .models
@@ -436,10 +446,11 @@ impl Configuration {
             })
             .unwrap_or_default();
         format!(
-            "slopfab={version}|platform={}|attention={}|motionCache={}|{models}|loras={adapters}|steps={:?}|sampling={:?}",
+            "slopfab={version}|platform={}|attention={}|motionCache={}|referenceCache={}|{models}|loras={adapters}|steps={:?}|sampling={:?}",
             platform.label(),
             self.attention,
             self.motion_cache,
+            self.use_reference_cache(platform),
             self.step_override,
             self.sampling_preset
         )

@@ -251,6 +251,10 @@ impl Api {
         self.check(r)?;
         self.inner.set_attention(r.pointer.as_ptr(), v)
     }
+    pub fn set_reference_cache(&self, r: &RequestHandle, enabled: bool) -> Result<(), String> {
+        self.check(r)?;
+        self.inner.set_reference_cache(r.pointer.as_ptr(), enabled)
+    }
     pub fn set_motion_cache(&self, r: &RequestHandle, enabled: bool) -> Result<(), String> {
         self.check(r)?;
         self.inner.set_motion_cache(r.pointer.as_ptr(), enabled)
@@ -322,7 +326,16 @@ impl Api {
     }
     pub fn resolve(&self, request: &RequestHandle) -> Result<Plan, String> {
         self.check(request)?;
-        self.inner.resolve(request.pointer.as_ptr())
+        // Only SlopFab knows a checkpoint's attention layout at plan time.
+        // Retry before sampling, leaving replay off on this request alone.
+        match self.inner.resolve(request.pointer.as_ptr()) {
+            Err(error) if error.contains("reference cache does not support exact or compressed attention")
+                || error.contains("reference cache cannot be combined with block caching") => {
+                self.set_reference_cache(request, false)?;
+                self.inner.resolve(request.pointer.as_ptr())
+            }
+            result => result,
+        }
     }
     pub fn describe(&self, request: &RequestHandle) -> Result<String, String> {
         self.check(request)?;
