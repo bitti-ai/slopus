@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { DMAD_LORA, TURBO_LORA } from "./loras";
+import { musicProviderSetting, musicTemplates } from "./settings";
 import { engineProviderSetting, saveGeneratorTemplateSettings, templateNeedsDownload, templateUsable, viggleAnimateTemplate, type GeneratorTemplate } from "./settings";
 import { refreshWorkers, remoteWorkerSelected, selectedWorker, selectWorker, WORKERS_EVENT, type WorkerList } from "./workers";
 
@@ -32,6 +33,21 @@ const downloadable = (): GeneratorTemplate => ({
 
 describe("LAN generation workers", () => {
   beforeEach(() => { localStorage.clear(); vi.mocked(invoke).mockReset(); });
+
+  it("chooses both music checkpoints for the worker and clears the renderer for regular jobs", async () => {
+    await choose({ selectedId: "aaaaaaaaaaaaaaaa", workers: [worker()] });
+    const templates = musicTemplates();
+    const [yue, minimax, ace] = templates;
+    saveGeneratorTemplateSettings({ templates, defaultTemplateId: ace.id });
+    const paired = musicProviderSetting(ace, undefined, yue.id);
+    expect(paired.options.transformer).toBe(ace.paths.transformer);
+    expect(paired.options.musicRendererTransformer).toContain("yue2_3b_bf16");
+    const variants = JSON.parse(String(paired.options.workerWeightSources));
+    expect(variants.musicRendererTransformer).toHaveLength(2);
+    expect(variants.transformer[0].url).toBe(ace.paths.transformer);
+    expect(musicProviderSetting(ace, paired).options).not.toHaveProperty("musicRendererTransformer");
+    expect(() => musicProviderSetting(ace, paired, minimax.id)).toThrow(/compatible/);
+  });
 
   it("mirrors the selection Rust reports and announces changes", async () => {
     const changed = vi.fn();

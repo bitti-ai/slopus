@@ -16,7 +16,7 @@ import { isWorkActive, projectQueueKey, type WorkQueue } from "./workQueue";
 
 export interface SceneGenerateCommand { op: "scene.generate"; scene: string; template: string }
 export interface ImageGenerateCommand { op: "image.generate"; image: string; template: string }
-export interface MusicGenerateCommand { op: "music.generate"; song: string; template: string }
+export interface MusicGenerateCommand { op: "music.generate"; song: string; template: string; renderer?: string }
 export interface AlbumCoverGenerateCommand { op: "music.cover.generate"; song: string }
 export type AgentGenerateCommand = SceneGenerateCommand | ImageGenerateCommand | MusicGenerateCommand | AlbumCoverGenerateCommand;
 export interface GenerationObservation {
@@ -79,7 +79,7 @@ export async function generateAgentMusic(queue: WorkQueue, session: ProjectSessi
     throw new Error(`Generator '${template.name}' needs its weights prepared before generation.`);
   if (queue.getSnapshot().some((item) => item.projectKey === projectQueueKey(session.record) && item.kind === "music" && item.sceneId === source.id && isWorkActive(item)))
     throw new Error(`Song '${source.title}' already has generation in progress.`);
-  const songId = queue.enqueueMusic(session, source.id, template);
+  const songId = queue.enqueueMusic(session, source.id, template, 1, command.renderer);
   const work = queue.getSnapshot().find((item) => item.projectKey === projectQueueKey(session.record) && item.kind === "music" && item.sceneId === songId && isWorkActive(item));
   if (!work) throw new Error("Music could not be queued.");
   const cancel = () => { void queue.cancel(work.id).catch(() => undefined); };

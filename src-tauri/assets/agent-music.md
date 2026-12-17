@@ -17,6 +17,8 @@ Ace Music Flash (ace_music_v1_flash) requires CUDA and one transformer bundle. S
 
 {"kind":"generation","summary":"Generate a song","prepare":[{"op":"music.add","id":"song-intro","title":"Intro","style":"Warm electronic instrumental, steady pulse","settings":{"duration":30,"lyrics":""}}],"command":{"op":"music.generate","song":"song-intro","template":"existing-music-template-id"}}
 
+In music.generate, template chooses the composer. The optional renderer field selects a second existing template by ID. ACE Music Flash can render with YuE2, and YuE2 can render with ACE Music Flash experimentally. Both combinations require CUDA. Use the composer's planning and guidance controls and the renderer's steps and flow sampler. Omit renderer to keep the song's current choice or pass the composer template ID to return to single-model generation. MiniMax Music3 always renders its own songs.
+
 Generation runs in the normal queue and resumes the agent with a completion/failure/cancellation receipt. A completed source produces a NEW song; use the receipt's song and assetId, not the source ID, for follow-up operations. Duplicate requests within the same turn reuse receipts. Never retry failed generation automatically. Results are audio assets usable by clip.add on a timeline track. Do not claim completion until the receipt confirms it; needsSave means persistence failed.
 
 Assign generated music to a Video

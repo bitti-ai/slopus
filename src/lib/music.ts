@@ -4,6 +4,11 @@ import type { ProjectAsset, ProjectConfig, ProjectReference } from "./project";
 export const YUE2_DEFAULT_STEPS = 6;
 export const ACE_MUSIC_MODEL_TYPE = "ace_music_v1_flash";
 
+export function canRenderMusic(composer: string, renderer: string): boolean {
+  return (composer === ACE_MUSIC_MODEL_TYPE && renderer === "yue2")
+    || (composer === "yue2" && renderer === ACE_MUSIC_MODEL_TYPE);
+}
+
 export function musicDefaultSteps(modelType: string): number {
   return modelType === ACE_MUSIC_MODEL_TYPE ? 16 : modelType === "minimax_music3" ? 30 : YUE2_DEFAULT_STEPS;
 }
@@ -28,13 +33,14 @@ export const musicSongSchema = z.object({
   folderId: z.string().min(1).nullish(),
   style: z.string().max(10000).default(""),
   generatorId: z.string().default("yue2"),
+  rendererId: z.string().min(1).optional(),
   settings: musicSettingsSchema.default({}),
   steps: z.number().int().min(2).max(100).default(YUE2_DEFAULT_STEPS),
   seed: z.number().int().min(-1).max(Number.MAX_SAFE_INTEGER).default(-1),
   status: z.enum(["draft", "queued", "generating", "completed", "failed", "cancelled"]).default("draft"),
   assetId: z.string().nullish(), error: z.string().nullish(),
   coverRelativePath: z.string().min(1).nullish(),
-  generation: z.object({ generatorId: z.string(), style: z.string(), settings: musicSettingsSchema,
+  generation: z.object({ generatorId: z.string(), rendererId: z.string().min(1).optional(), style: z.string(), settings: musicSettingsSchema,
     steps: z.number().int().min(2).max(100), seed: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).nullish(),
   createdAt: z.string(),
 });
@@ -106,14 +112,15 @@ export function musicFolderLabel(folders: readonly MusicFolder[], id: string): s
   return names.join(" / ");
 }
 
-export function musicSettingsForModel(settings: MusicSettings, modelType: string): MusicSettings {
+export function musicSettingsForModel(settings: MusicSettings, modelType: string, renderer = modelType): MusicSettings {
+  const flow_sampler = renderer === ACE_MUSIC_MODEL_TYPE || settings.flow_sampler === "midpoint" ? "midpoint" : "dpmpp_2m";
   if (modelType === ACE_MUSIC_MODEL_TYPE) {
     return { ...settings, planning: settings.planning === "melody" ? "full" : settings.planning,
-      semantic_guidance: 0, flow_guidance: 0, flow_sampler: "midpoint" };
+      semantic_guidance: 0, flow_guidance: 0, flow_sampler };
   }
   return modelType === "minimax_music3" ? { ...musicSettingsSchema.parse({}), lyrics: settings.lyrics, duration: settings.duration,
     top_k: settings.top_k, semantic_guidance: settings.semantic_guidance, flow_guidance: settings.flow_guidance }
-    : { ...settings, flow_guidance: 0, flow_sampler: settings.flow_sampler === "midpoint" ? "midpoint" : "dpmpp_2m" };
+    : { ...settings, flow_guidance: 0, flow_sampler };
 }
 
 export function songReference(song: MusicSong, asset: ProjectAsset): ProjectReference {

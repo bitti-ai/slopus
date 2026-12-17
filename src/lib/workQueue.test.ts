@@ -455,6 +455,32 @@ it.each(["failed", "cancelled"])("keeps the original Take usable when upscaling 
   expect(first.getSnapshot().config.generationJobs[0].generationHistory!.versions).toHaveLength(1);
 });
 
+it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue2", "dpmpp_2m"]])(
+  "queues %s composition and %s rendering as one job", async (composer, renderer, flow) => {
+    const { queue, first } = setup();
+    const templates = musicTemplates().map(template => ({ ...template, sources: {},
+      paths: { ...template.paths, transformer: `C:/weights/${template.modelType}.safetensors` } }));
+    saveGeneratorTemplateSettings({ templates, defaultTemplateId: composer });
+    const song = { ...newSong(composer), style: "Folk", rendererId: renderer, steps: 12, seed: 33 };
+    song.settings.flow_sampler = "default";
+    first.update(config => ({ ...config, musicSongs: [song] }));
+    vi.mocked(invoke).mockResolvedValue({ relativePath: "media/generated/song.wav", durationMs: 30000 });
+    queue.enqueueMusic(first, song.id, templates.find(item => item.id === composer)!);
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+    const [request, config] = vi.mocked(enqueueSlopfabGeneration).mock.calls[0];
+    expect(config.providerSettings.slopfab.options).toMatchObject({ modelType: composer, transformer: `C:/weights/${composer}.safetensors`,
+      musicRenderer: renderer, musicRendererTransformer: `C:/weights/${renderer}.safetensors` });
+    expect(request).toMatchObject({ music: { flow_sampler: flow }, steps: 12, seed: 33 });
+    emit("slopfab-progress", { jobId: request.jobId, stage: "musicCompose", step: 10, totalSteps: 10 });
+    expect(queue.getSnapshot()[0]).toMatchObject({ detail: "Composing music (1 of 2)", progress: 0.5 });
+    emit("slopfab-progress", { jobId: request.jobId, stage: "musicRender", step: 1, totalSteps: 12 });
+    expect(queue.getSnapshot()[0].detail).toBe("Rendering music (2 of 2)");
+    expect(queue.getSnapshot()[0].progress).toBeGreaterThan(0.5);
+    await finish(queue, queue.getSnapshot()[0].id);
+    expect(first.getSnapshot().config.musicSongs![0].generation).toMatchObject({ generatorId: composer, rendererId: renderer, steps: 12 });
+    expect(first.getSnapshot().config.providerSettings.slopfab?.options.musicRendererTransformer).toBeUndefined();
+  });
+
 it("queues an immutable music request and saves its audio into timeline media", async () => {
   const { queue, first, saved } = setup();
   const song = { ...newSong(), title: "Evening", style: "Soft jazz", seed: 42 };
@@ -564,15 +590,18 @@ it("returns the actual new song and asset to the agent when generating from comp
   const song = { ...newSong(), style: "Jazz", status: "completed" as const, assetId: "original" };
   first.update((config) => ({ ...config, musicSongs: [song] }));
   const template = musicTemplates()[0]; template.paths.transformer = "C:/weights/yue2.safetensors"; template.sources = {};
-  saveGeneratorTemplateSettings({ templates: [template], defaultTemplateId: template.id });
+  const renderer = musicTemplates()[2];
+  renderer.paths.transformer = "C:/weights/ace.safetensors"; renderer.sources = {};
+  saveGeneratorTemplateSettings({ templates: [template, renderer], defaultTemplateId: template.id });
   vi.mocked(invoke).mockResolvedValue({ relativePath: "media/generated/agent.wav", durationMs: 30000 });
-  const pending = generateAgentMusic(queue, first, { op: "music.generate", song: song.id, template: template.id }, new AbortController().signal, vi.fn());
+  const pending = generateAgentMusic(queue, first, { op: "music.generate", song: song.id, template: template.id, renderer: renderer.id }, new AbortController().signal, vi.fn());
   await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
   const work = queue.getSnapshot()[0];
   await finish(queue, work.id);
   await expect(pending).resolves.toMatchObject({ song: work.sceneId, sourceSong: song.id, status: "completed", assetId: work.id, outputRelativePath: "media/generated/agent.wav" });
   expect(work.sceneId).not.toBe(song.id);
   expect(first.getSnapshot().config.musicSongs![0]).toEqual(song);
+  expect(first.getSnapshot().config.musicSongs![1].generation?.rendererId).toBe(renderer.id);
 });
 
 it("rejects duplicate active agent music jobs and cancels only the submitted song", async () => {

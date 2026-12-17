@@ -7,13 +7,14 @@ fn music_settings_survive_project_validation_and_reopen() {
         { "id": "jazz", "name": "Jazz" }, { "id": "piano", "name": "Piano", "parentId": "jazz" }
     ])).unwrap();
     config.music_songs.push(serde_json::from_value(serde_json::json!({
-        "id": "song-1", "title": "Evening", "style": "Quiet jazz", "generatorId": "yue2",
+        "id": "song-1", "title": "Evening", "style": "Quiet jazz", "generatorId": "yue2", "rendererId": "studio-ace",
         "settings": { "lyrics": "[Verse]\nHome again", "duration": 30 }, "steps": 32, "seed": -1,
         "status": "draft", "folderId": "piano", "createdAt": "2026-10-25T00:00:00Z"
     })).unwrap());
     let saved = validate_and_normalize_config(config).unwrap();
     let reopened: ProjectConfig = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
     assert_eq!(reopened.music_songs, saved.music_songs);
+    assert_eq!(reopened.music_songs[0].renderer_id.as_deref(), Some("studio-ace"));
     assert_eq!(reopened.music_folders, saved.music_folders);
     assert_eq!(reopened.music_songs[0].settings.lyrics, "[Verse]\nHome again");
     let mut invalid = reopened;

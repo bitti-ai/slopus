@@ -3,7 +3,7 @@ import { completeSceneGeneration, sceneInput } from "./sceneHistory";
 import { generatedFilePaths } from "./generationCleanup";
 import { albumCoverPrompt, musicSongSchema, musicSettingsForModel, newSongVariation, updateSong, type MusicSong } from "./music";
 import { albumCoverGenerator } from "./referenceIconSettings";
-import { templateSupportsMusic } from "./settings";
+import { musicProviderSetting, templateSupportsMusic } from "./settings";
 import { imageCfgScale } from "./generatorModels";
 import { activeGenerationEffects } from "./generationEffects";
 import { imageSettings, imageGenerationDimensions, imageGenerationSizeError } from "./imageSettings";
@@ -322,7 +322,7 @@ export class WorkQueue {
     });
   }
 
-  enqueueMusic(session: ProjectSession, songId: string, template: GeneratorTemplate, count = 1) {
+  enqueueMusic(session: ProjectSession, songId: string, template: GeneratorTemplate, count = 1, rendererOverride?: string) {
     if (!Number.isInteger(count) || count < 1 || count > MAX_MUSIC_BATCH_COUNT) throw new Error(`Count must be a whole number from 1 to ${MAX_MUSIC_BATCH_COUNT}.`);
     if (!isTauri()) throw new Error("Music generation requires the desktop app and model weights.");
     if (!templateSupportsMusic(template)) throw new Error("Choose a music generator.");
@@ -331,6 +331,9 @@ export class WorkQueue {
     if (!source.style.trim()) throw new Error("Describe the song's style before generating.");
     const projectKey = projectQueueKey(session.record);
     if (this.items.some((item) => item.projectKey === projectKey && item.kind === "music" && item.sceneId === songId && isWorkActive(item))) return songId;
+    const rendererId = rendererOverride === template.id ? undefined : rendererOverride ?? source.rendererId;
+    const slopfab = musicProviderSetting(template, current.providerSettings.slopfab, rendererId);
+    const rendererType = rendererId ? String(slopfab.options.musicRenderer) : template.modelType;
     const songs = [...(current.musicSongs ?? [])];
     const entries: MusicSong[] = [];
     for (let index = 0; index < count; index++) {
@@ -343,9 +346,8 @@ export class WorkQueue {
     for (const song of entries) {
       const songId = song.id;
       const id = `music-${crypto.randomUUID()}`;
-      const captured = { ...structuredClone(song), generatorId: template.id, seed, settings: musicSettingsForModel(song.settings, template.modelType) };
-      const config = structuredClone({ ...current, providerSettings: { ...current.providerSettings,
-        slopfab: engineProviderSetting(template.paths, current.providerSettings.slopfab, "flash2", [], "prompt", [], false, template.sources, { modelType: template.modelType }) } });
+      const captured = { ...structuredClone(song), generatorId: template.id, rendererId, seed, settings: musicSettingsForModel(song.settings, template.modelType, rendererType) };
+      const config = structuredClone({ ...current, providerSettings: { ...current.providerSettings, slopfab } });
       const request: SlopfabGenerationRequest = { jobId: id, prompt: song.style, steps: song.steps, seed: captured.seed,
         music: captured.settings, frames: 0, canvasWidth: 0, canvasHeight: 0, referencePaths: [] };
       let finish!: () => void;
@@ -359,7 +361,7 @@ export class WorkQueue {
     }
     const queuedIds = new Set(entries.map((song) => song.id));
     session.update((value) => ({ ...value, musicSongs: [...(value.musicSongs ?? []), ...entries.filter((song) => song.id !== source.id)]
-      .map((song) => queuedIds.has(song.id) ? { ...song, status: "queued", error: null, generatorId: template.id } : song) }));
+      .map((song) => queuedIds.has(song.id) ? { ...song, status: "queued", error: null, generatorId: template.id, rendererId } : song) }));
     this.items = [...this.items, ...items];
     this.publish(); void this.pump();
     return entries[0].id;
@@ -867,6 +869,13 @@ export class WorkQueue {
         detail: item.cancelling ? "Cancelling generation" : `Character sheet ${sheet.index + 1}/${sheet.order.length} · ${CHARACTER_SHEET_VIEWS[sheet.order[sheet.index]].label}` });
       return;
     }
+    if (event.stage === "musicCompose" || event.stage === "musicRender") {
+      const composing = event.stage === "musicCompose";
+      const fraction = event.totalSteps > 0 ? Math.max(0, Math.min(1, event.step / event.totalSteps)) : 0;
+      this.patch(work.id, { status: "generating", progress: Math.max(item.progress, (composing ? 0.12 : 0.5) + fraction * 0.38),
+        completionAt: null, detail: item.cancelling ? "Cancelling generation" : composing ? "Composing music (1 of 2)" : "Rendering music (2 of 2)" });
+      return;
+    }
     const progress = Math.max(item.progress, event.totalSteps > 0 ? Math.min(0.88, 0.12 + Math.max(0, event.step) / event.totalSteps * 0.76) : event.stage === "delivering" ? 0.88 : 0.08);
     this.patch(work.id, { status: "generating", progress, completionAt: this.timing.update(event), detail: item.cancelling ? "Cancelling generation" : event.stage === "singleShotEnding" ? "Generating ending (1 of 2)" : event.stage === "singleShotFull" ? "Generating full shot (2 of 2)" : event.stage === "upscaling" ? "Upscaling video latents" : work.request.imageEdit ? `Applying image edits (${Math.min(work.request.imageEdit.edits.length, Math.floor(event.step / Math.max(1, event.totalSteps) * work.request.imageEdit.edits.length) + 1)} of ${work.request.imageEdit.edits.length})` : work.music ? "Generating music" : event.stage === "starting" || event.stage === "transformerLoad" ? "Loading MiniMax H3" : work.image ? "Generating image" : "Generating video" });
     this.updateScene(work, { status: "generating", stage: event.stage === "starting" || event.stage === "transformerLoad" ? "preparing" : "generating", progress }, false);
@@ -1016,7 +1025,7 @@ export class WorkQueue {
       const song = work.music!, id = work.id;
       const asset: ProjectAsset = { id, kind: "audio", name: song.title, ...saved, mimeType: "audio/wav", hasAudio: true, createdAt: new Date().toISOString() };
       work.session.update((current) => ({ ...updateSong(current, song.id, { status: "completed", assetId: id, error: null,
-        generation: { generatorId: song.generatorId, style: work.request.prompt, settings: work.request.music!, steps: work.request.steps, seed: work.request.seed } }), assets: [...current.assets.filter((item) => item.id !== id), asset] }));
+        generation: { generatorId: song.generatorId, rendererId: song.rendererId, style: work.request.prompt, settings: work.request.music!, steps: work.request.steps, seed: work.request.seed } }), assets: [...current.assets.filter((item) => item.id !== id), asset] }));
       try {
         await work.session.save();
         this.patch(id, { status: "completed", progress: 1, detail: "Music saved" });

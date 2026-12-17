@@ -10,6 +10,8 @@ pub(crate) struct MusicSong {
     pub folder_id: Option<String>,
     #[serde(default)] pub style: String,
     pub generator_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renderer_id: Option<String>,
     pub settings: MusicSettings,
     pub steps: i32,
     pub seed: i64,
@@ -27,6 +29,8 @@ pub(crate) struct MusicSong {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MusicGeneration {
     pub generator_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renderer_id: Option<String>,
     pub style: String,
     pub settings: MusicSettings,
     pub steps: i32,

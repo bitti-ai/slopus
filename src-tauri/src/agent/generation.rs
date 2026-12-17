@@ -10,7 +10,7 @@ pub enum GenerationCommand {
     #[serde(rename = "image.generate")]
     Image { image: String, template: String },
     #[serde(rename = "music.generate")]
-    Music { song: String, template: String },
+    Music { song: String, template: String, #[serde(default, skip_serializing_if = "Option::is_none")] renderer: Option<String> },
     #[serde(rename = "music.cover.generate")]
     AlbumCover { song: String },
 }
@@ -29,11 +29,19 @@ pub(super) fn validate(
                 Err(format!("Unknown song '{song}'. Use music.add first."))
             };
         }
-        GenerationCommand::Music { song, template } => {
+        GenerationCommand::Music { song, template, renderer } => {
             if !config.music_songs.iter().any(|item| &item.id == song) { return Err(format!("Unknown song '{song}'. Use music.add first.")); }
-            if !generators.settings["templates"].as_array().is_some_and(|items| items.iter().any(|item|
-                item["id"].as_str() == Some(template) && slopus_core::models::generator_features(item["modelType"].as_str().unwrap_or("")).music_generation)) {
+            let family = |id: &str| generators.settings["templates"].as_array()
+                .and_then(|items| items.iter().find(|item| item["id"].as_str() == Some(id)))
+                .and_then(|item| item["modelType"].as_str()).unwrap_or("");
+            let composer = family(template);
+            if !slopus_core::models::generator_features(composer).music_generation {
                 return Err("Choose an existing music generator template.".into());
+            }
+            if let Some(id) = renderer {
+                if id != template && !slopus_core::slopfab::music::compatible_renderer(composer, family(id)) {
+                    return Err("Choose an existing, compatible ACE Music Flash or YuE2 renderer template.".into());
+                }
             }
             template
         }
@@ -114,6 +122,12 @@ mod tests {
         assert!(validate(&command,&config,&generators).is_err());
         let prepared = crate::project::commands::execute_commands_at(&config,&prepare,&config.updated_at).unwrap();
         validate(&command,&prepared,&generators).unwrap();
+        let pair: GenerationCommand = serde_json::from_value(json!({
+            "op":"music.generate", "song":"song", "template":"music", "renderer":"ace"
+        })).unwrap();
+        assert!(validate(&pair, &prepared, &generators).is_err());
+        generators.settings["templates"].as_array_mut().unwrap().push(json!({"id":"ace","modelType":"ace_music_v1_flash"}));
+        validate(&pair, &prepared, &generators).unwrap();
         generators.settings["templates"][0]["modelType"] = json!("minimax-h3");
         assert!(validate(&command,&prepared,&generators).is_err());
         for model in ["minimax_music3", "ace_music_v1_flash"] {

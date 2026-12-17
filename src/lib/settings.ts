@@ -15,7 +15,7 @@
 import { isSigmaShift, isSampler, isScheduler, type SigmaShifts, type SamplingChoices, type Sampler, type Scheduler } from "./sampling";
 import { initialH3Components, isSharedH3Field, normalizeH3Library, resolveH3Components, type H3Components } from "./h3Components";
 import { generatorModel } from "./generatorModels";
-import { ACE_MUSIC_MODEL_TYPE, musicDefaultSteps, YUE2_DEFAULT_STEPS } from "./music";
+import { ACE_MUSIC_MODEL_TYPE, canRenderMusic, musicDefaultSteps, YUE2_DEFAULT_STEPS } from "./music";
 export { generatorModel, GENERATOR_MODELS } from "./generatorModels";
 import { latentUpscalerPath, otherWeightPaths, TAEH3_URL } from "./upscalers";
 import { loadGenerationPreviewsEnabled } from "./generationPreviewSettings";
@@ -1108,6 +1108,8 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
   if (options.modelType === MINIMAX_H3_MODEL_TYPE) options.referenceCache = shifts.referenceCache !== false;
   else delete options.referenceCache;
   delete options.workerWeightSources;
+  delete options.musicRenderer;
+  delete options.musicRendererTransformer;
   delete options.latentUpscaler;
   delete options.previewVae;
   const previewVae = otherWeightPaths()[TAEH3_URL];
@@ -1159,6 +1161,29 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
       || isSharedH3Field(shifts.modelType, field.id)) delete options[field.id];
   }
   return { enabled: base?.enabled ?? true, model: base?.model ?? null, options };
+}
+
+export function musicProviderSetting(composer: GeneratorTemplate, base?: ProviderSetting, rendererId?: string): ProviderSetting {
+  const provider = engineProviderSetting(composer.paths, base, "flash2", [], "prompt", [], false, composer.sources, { modelType: composer.modelType });
+  if (!rendererId) return provider;
+  const renderer = loadGeneratorTemplateSettings().templates.find(item => item.id === rendererId);
+  if (!renderer || !canRenderMusic(composer.modelType, renderer.modelType)) {
+    throw new Error("Choose a compatible music renderer or use the selected generator.");
+  }
+  const remote = remoteWorkerSelected();
+  const sources = renderer.sources?.transformer;
+  const path = renderer.paths.transformer.trim();
+  const transformer = remote ? workerWeight(path, sources) : path;
+  if (!transformer || !templateUsable(renderer)) throw new Error(`Prepare the weights for renderer '${renderer.name}' in Settings.`);
+  const { options } = provider;
+  options.musicRenderer = renderer.modelType;
+  options.musicRendererTransformer = transformer;
+  if (remote && sources?.length) {
+    const variants = JSON.parse(String(options.workerWeightSources ?? "{}"));
+    variants.musicRendererTransformer = sources.map(({ url, gpuModel, minVramGb }) => ({ url, gpuModel, minVramGb }));
+    options.workerWeightSources = JSON.stringify(variants);
+  }
+  return provider;
 }
 
 /** The effective count shown for the selected generator before submission. */

@@ -59,6 +59,7 @@ it("starts YuE2 at six steps and lets the song select the Midpoint baseline", ()
   render(<Harness />);
   fireEvent.click(within(screen.getByRole("toolbar", { name: "Music tools" })).getByRole("button", { name: "New song" }));
   expect(latest.musicSongs![0]).toMatchObject({ steps: 6, settings: { flow_sampler: "dpmpp_2m" } });
+  expect(screen.queryByLabelText("Music renderer")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
   expect(comboValue(screen.getByRole("combobox", { name: "Music flow sampler" }))).toBe("dpmpp_2m");
   choose("Music flow sampler", "Midpoint");
@@ -66,6 +67,41 @@ it("starts YuE2 at six steps and lets the song select the Midpoint baseline", ()
   const saved = latest;
   cleanup(); render(<Harness initial={saved} />);
   expect(latest.musicSongs![0].settings.flow_sampler).toBe("midpoint");
+});
+
+it("selects either ACE or YuE2 for rendering while keeping the composer's planning controls", () => {
+  const settings = loadGeneratorTemplateSettings();
+  saveGeneratorTemplateSettings({ ...settings, templates: settings.templates.map(template => template.id === "ace_music_v1_flash"
+    ? { ...template, id: "studio-ace", paths: { ...template.paths, transformer: "C:/weights/ace.safetensors" }, sources: {} } : template) });
+  const song = newSong();
+  song.settings.planning = "melody";
+  song.style = "Acoustic folk";
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  choose("Music renderer", /Ace Music Flash/);
+  expect(latest.musicSongs![0]).toMatchObject({ generatorId: "yue2", rendererId: "studio-ace", steps: 16,
+    settings: { planning: "melody", flow_sampler: "midpoint" } });
+  fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+  expect(screen.queryByLabelText("Music flow sampler")).toBeNull();
+  choose("Generator", /Ace Music Flash/);
+  expect(latest.musicSongs![0].rendererId).toBeUndefined();
+  choose("Music renderer", /YuE2/);
+  expect(latest.musicSongs![0]).toMatchObject({ generatorId: "studio-ace", rendererId: "yue2", steps: 6,
+    settings: { planning: "full", flow_sampler: "dpmpp_2m" } });
+  choose("Music flow sampler", "Midpoint");
+  const saved = latest;
+  cleanup(); render(<Harness initial={saved} />);
+  expect(comboValue(screen.getByLabelText("Music renderer"))).toBe("yue2");
+  choose("Music renderer", /Same as generator/);
+  expect(latest.musicSongs![0].rendererId).toBeUndefined();
+  expect(latest.musicSongs![0].steps).toBe(16);
+});
+
+it("requires a replacement when the selected renderer is unavailable", () => {
+  const song = { ...newSong(), style: "Folk", rendererId: "missing" };
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  expect(screen.getByRole("button", { name: "Generate" })).toBeDisabled();
+  choose("Music renderer", /Same as generator/);
+  expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
 });
 
 it("offers ACE score planning and keeps compatible song settings when switching generators", () => {

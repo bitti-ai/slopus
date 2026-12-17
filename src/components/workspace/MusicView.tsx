@@ -3,7 +3,7 @@ import { loadActiveGeneratorId, saveActiveGeneratorId, selectedGeneratorTemplate
 import type { ProjectAsset, ProjectConfig } from "../../lib/project";
 import { isTauri, readMediaFileUrl } from "../../lib/persistence";
 import { loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
-import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSong, newSongVariation, removeMusicFolder, songReference, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
+import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSong, newSongVariation, removeMusicFolder, songReference, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
 import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/workQueue";
 import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing, PropRow, PropSection, Splitter, useContextMenu, usePaneSize, type MenuEntry } from "../ui";
 import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, ListView16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
@@ -53,7 +53,9 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const selected = selectedId === null ? undefined : visibleSongs.find((song) => song.id === selectedId) ?? visibleSongs[0];
   const activeGeneratorId = useSyncExternalStore(subscribeActiveGenerators, () => loadActiveGeneratorId("music"));
   const chosenTemplate = selectedGeneratorTemplate("music", loadGeneratorTemplateSettings(), activeGeneratorId);
-  const template = templates.find((item) => item.id === chosenTemplate.id) ?? templates[0];
+  // Keep a saved composer/renderer pair together when the active generator changes.
+  const composerId = selected?.rendererId ? selected.generatorId : chosenTemplate.id;
+  const template = templates.find((item) => item.id === composerId) ?? templates.find(item => item.id === chosenTemplate.id) ?? templates[0];
   const isAce = template?.modelType === ACE_MUSIC_MODEL_TYPE;
   const supportsScore = isAce || template?.modelType === "yue2";
   const [view, setView] = useState<"grid" | "list">(() => localStorage.getItem("slopus.music.view") === "list" ? "list" : "grid");
@@ -73,10 +75,15 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const busy = Boolean(activeWork);
   useEffect(() => { setGenerationOptionsOpen(false); }, [active, selected?.id, busy]);
   const templateReady = (candidate: GeneratorTemplate) => templateUsable(candidate) && generatorPathFields(candidate).every((field) => !field.required || candidate.paths[field.id].trim() || candidate.sources?.[field.id]?.length);
-  const ready = template && templateReady(template);
+  const composerReady = template && templateReady(template);
+  const renderers = composerReady ? templates.filter(item => canRenderMusic(template.modelType, item.modelType) && templateReady(item)) : [];
+  const renderer = selected?.rendererId ? renderers.find(item => item.id === selected.rendererId && template.id === composerId) : template;
+  const missingRenderer = Boolean(selected?.rendererId && !renderer);
+  const ready = composerReady && !missingRenderer;
   const generateDisabled = !ready || !isTauri() || !selected?.style.trim();
   const generatorStatus = !isTauri()
     ? { state: "demo", label: "Music generator unavailable", detail: "Generate music in the desktop app." }
+    : missingRenderer ? { state: "modelsMissing", label: "Renderer unavailable", detail: "Choose an available renderer or use the selected generator." }
     : !ready ? { state: "modelsMissing", label: "Model weights missing", detail: "Download or select music model weights in Settings → Generators." }
       : { state: "ready", label: "Music generator ready", detail: template.name };
   const edit = (patch: Partial<MusicSong>) => {
@@ -139,7 +146,15 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const chooseGenerator = (id: string) => {
     const next = templates.find((item) => item.id === id);
     saveActiveGeneratorId("music", id);
-    if (next && selected) edit({ generatorId: id, steps: Math.min(100, next.defaultSteps), settings: musicSettingsForModel(selected.settings, next.modelType) });
+    if (next && selected) edit({ generatorId: id, rendererId: undefined, steps: Math.min(100, next.defaultSteps),
+      settings: musicSettingsForModel(renderer?.modelType === next.modelType ? selected.settings : { ...selected.settings, flow_sampler: "default" }, next.modelType) });
+  };
+  const chooseRenderer = (id: string) => {
+    const next = id === template.id ? template : renderers.find(item => item.id === id);
+    if (!selected || !next) return;
+    edit({ generatorId: template.id, rendererId: id === template.id ? undefined : id,
+      steps: Math.min(100, next.defaultSteps),
+      settings: musicSettingsForModel({ ...selected.settings, flow_sampler: "default" }, template.modelType, next.modelType) });
   };
   const generate = () => {
     if (!selected || !template || !validCount) return;
@@ -333,12 +348,18 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
               <label className="music-prompt">Lyrics<textarea className="text-field music-lyrics" aria-label="Music lyrics" value={selected.settings.lyrics} maxLength={30000} rows={15} disabled={busy} placeholder="[Verse]… Leave empty for an instrumental." onChange={(event) => setting({ lyrics: event.target.value })} /></label>
             </PropSection>
             <PropSection title="Generation" persistKey="music.generation">
+              {template && (renderers.length > 0 || missingRenderer) && <PropRow label="Renderer" tooltip="The generator composes the music. The renderer turns it into audio. Using ACE Music Flash requires CUDA.">
+                <ComboBox aria-label="Music renderer" value={renderer?.id ?? ""} disabled={busy}
+                  placeholder="Renderer unavailable" onChange={chooseRenderer}
+                  options={[{ value: template.id, label: "Same as generator", description: template.name },
+                    ...renderers.map(item => ({ value: item.id, label: item.name, description: item.modelType === ACE_MUSIC_MODEL_TYPE ? "Experimental · CUDA required" : "CUDA required with ACE" }))]} />
+              </PropRow>}
               <PropRow label="Duration"><SliderNumberInput aria-label="Song duration" minimum={2} maximum={300} step={1} suffix="s" value={selected.settings.duration} disabled={busy} onCommit={(duration) => setting({ duration })} /></PropRow>
               <PropRow label="Steps"><SliderNumberInput aria-label="Music steps" {...GENERATION_STEPS_RANGE} value={selected.steps} disabled={busy} onCommit={(steps) => edit({ steps })} /></PropRow>
               <PropRow label="Seed" tooltip="Use -1 for a random seed."><input className="text-field" aria-label="Music seed" type="number" min={-1} max={Number.MAX_SAFE_INTEGER} step={1} value={selected.seed} disabled={busy} onChange={(event) => { const seed = event.target.valueAsNumber; if (Number.isSafeInteger(seed) && seed >= -1) edit({ seed }); }} /></PropRow>
             </PropSection>
             <PropSection title="Advanced" persistKey="music.advanced" defaultOpen={false}>
-              {template?.modelType === "yue2" && <PropRow label="Flow sampler"><ComboBox aria-label="Music flow sampler" value={musicSettingsForModel(selected.settings, "yue2").flow_sampler} disabled={busy}
+              {renderer?.modelType === "yue2" && <PropRow label="Flow sampler"><ComboBox aria-label="Music flow sampler" value={musicSettingsForModel(selected.settings, "yue2").flow_sampler} disabled={busy}
                 options={[{ value: "dpmpp_2m", label: "DPM++ 2M" }, { value: "midpoint", label: "Midpoint" }]}
                 onChange={(flow_sampler) => setting({ flow_sampler: flow_sampler as MusicSettings["flow_sampler"] })} /></PropRow>}
               {supportsScore && <PropRow label="Planning"><ComboBox aria-label="Music planning" value={musicSettingsForModel(selected.settings, template.modelType).planning} disabled={busy}

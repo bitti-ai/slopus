@@ -242,6 +242,14 @@ blank for an instrumental. Under **Advanced**, full planning generates an ABC
 score or uses the one you enter. Choose **Off** to skip the score. The template
 defaults to 16 midpoint steps. The song may finish before the requested duration.
 
+With ACE Music Flash and YuE2 both available, choose the composer in the
+**Music** toolbar and the **Renderer** in the song's **Generation** section.
+**Same as generator** is the default. The composer controls lyrics, planning
+and guidance. Changing the renderer sets its default flow sampler and steps.
+You can then adjust the steps, and YuE2 also offers a choice of flow sampler.
+Both combinations require CUDA. Rendering YuE2 compositions with ACE is
+experimental. For LAN generation, update the worker to protocol 38.
+
 MiniMax Music3 selects FP32 at 10 GB or more, FP16 at 5 GB or more, and INT8
 below 5 GB. Its text encoder still requires 9 GB; smaller GPUs receive the
 download warning even if the transformer fits. Existing Music3 templates gain
