@@ -74,6 +74,55 @@ fn saved_latent_upscale_gpu_smoke() {
 }
 
 #[test]
+#[ignore = "requires ACE and YuE2 checkpoints and CUDA; set SLOPUS_MUSIC_WEIGHTS"]
+fn music_renderer_gpu_smoke() {
+    use crate::settings::{ProviderOption, ProviderSetting};
+    let root = std::path::PathBuf::from(std::env::var("SLOPUS_MUSIC_WEIGHTS").unwrap());
+    let ace = ("ace_music_v1_flash", "ace_music_v1_flash_int8_convrot.safetensors");
+    let yue = ("yue2", "yue2_3b_int8_convrot.safetensors");
+    for (composer, renderer, cancel_first) in [(ace, yue, false), (yue, ace, false), (yue, ace, true)] {
+        let weight = |file: &str| ProviderOption::String(root.join(file).to_string_lossy().into_owned());
+        let options = std::collections::BTreeMap::from([
+            ("modelType".into(), ProviderOption::String(composer.0.into())),
+            ("transformer".into(), weight(composer.1)),
+            ("musicRenderer".into(), ProviderOption::String(renderer.0.into())),
+            ("musicRendererTransformer".into(), weight(renderer.1)),
+        ]);
+        let settings = std::collections::BTreeMap::from([("slopfab".into(), ProviderSetting { enabled: true, model: None, options })]);
+        let request = GenerationRequest { job_id: "music-renderer".into(), prompt: "Quiet solo piano, instrumental".into(),
+            steps: 4, seed: 42, music: Some(crate::slopfab::music::MusicSettings {
+                duration: 2.0, planning: "off".into(),
+                flow_sampler: if renderer == yue { "dpmpp_2m" } else { "midpoint" }.into(), ..Default::default()
+            }), ..Default::default() };
+        let stages = Arc::new(Mutex::new(Vec::new()));
+        let plan = crate::slopfab::resolve_plan(&request, &settings, &ReferenceVideos::default()).unwrap();
+        assert_eq!(plan.model_evaluations, if renderer == yue { 4 } else { 8 });
+        assert_eq!(plan.duration_seconds, 2.0);
+        let seen = stages.clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stop = cancel.clone();
+        let item = QueueItem { request, configuration: Configuration::from_settings(&settings), references: ReferenceVideos::default(), cancel,
+            events: Arc::new(move |event| if let NativeEvent::Progress(progress) = event {
+                seen.lock().unwrap().push(progress.stage);
+                if cancel_first { stop.store(true, Ordering::Release); }
+            }) };
+        let result = run_generation(&item);
+        let stages = stages.lock().unwrap();
+        if cancel_first {
+            assert!(result.err().unwrap().contains("cancel"));
+            assert!(!stages.contains(&"musicRender"));
+            continue;
+        }
+        let (metadata, output) = result.unwrap();
+        assert!(stages.contains(&"musicCompose") && stages.contains(&"musicRender"));
+        assert_eq!((metadata.frames, metadata.audio_channels, metadata.audio_sample_rate), (0, 2, 48000));
+        assert!((1.9..=2.1).contains(&metadata.duration_seconds));
+        assert!(!output.audio_bytes().is_empty());
+        eprintln!("{} -> {}: {} seconds, {} Hz stereo", composer.0, renderer.0, metadata.duration_seconds, metadata.audio_sample_rate);
+    }
+}
+
+#[test]
 #[ignore = "requires local music weights and a GPU; set SLOPUS_MUSIC_WEIGHTS"]
 fn music_gpu_smoke() {
     use crate::settings::{ProviderOption, ProviderSetting};

@@ -44,8 +44,16 @@ pub fn resolve_plan(
         RequestPurpose::Plan,
         references,
     )?;
-    let plan = api.resolve(&handle)?;
-    let description = api.describe(&handle)?;
+    let mut plan = api.resolve(&handle)?;
+    let mut description = api.describe(&handle)?;
+    if let Some(renderer) = &configuration.music_renderer {
+        let render = renderer.request(&api, request, platform)?;
+        let render_plan = api.resolve(&render)?;
+        // The composer supplies duration, only the renderer performs flow evaluations.
+        plan.num_model_evaluations = render_plan.num_model_evaluations;
+        description = format!("Composer: {}\nRenderer: {}\nDuration: {} seconds\nFlow evaluations: {}",
+            configuration.model_type, renderer.model_type, plan.duration_seconds, plan.num_model_evaluations);
+    }
     let frames = if request.music.is_some() { 0 } else { scene_frame_window(request, plan.aligned_frames)?.1 };
     Ok(ResolvedPlan {
         canvas_width: if request.latent_upscale { request.canvas_width } else { plan.canvas_width },

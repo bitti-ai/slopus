@@ -376,6 +376,36 @@ fn music_plans_on_cuda_and_vulkan_without_video_controls() {
 }
 
 #[test]
+fn cross_model_music_checks_both_families_backend_and_flow_before_composing() {
+    let mut config = Configuration::from_settings(&BTreeMap::new());
+    let api = ffi::Api::load(&config.dll_path).unwrap();
+    config.model_type = "yue2".into();
+    let mut request = GenerationRequest {
+        prompt: "Quiet piano".into(), steps: 6, seed: 42, music: Some(Default::default()), ..Default::default()
+    };
+    let file = tempfile::NamedTempFile::new().unwrap();
+    config.music_renderer = Some(music::Renderer {
+        model_type: "ace_music_v1_flash".into(), transformer: file.path().into(),
+    });
+    let prepare = |config: &Configuration, request: &GenerationRequest, backend| {
+        let handle = RequestHandle::new(&api).unwrap();
+        configure_request(&api, &handle, request, config, backend, RequestPurpose::Plan, &ReferenceVideos::default())?;
+        api.resolve(&handle)
+    };
+    assert!(prepare(&config, &request, ComputePlatform::Vulkan).err().unwrap().contains("CUDA"));
+    request.music.as_mut().unwrap().flow_sampler = "dpmpp_2m".into();
+    assert!(prepare(&config, &request, ComputePlatform::Cuda13).err().unwrap().contains("midpoint"));
+    config.model_type = "ace_music_v1_flash".into();
+    config.music_renderer.as_mut().unwrap().model_type = "yue2".into();
+    prepare(&config, &request, ComputePlatform::Cuda13).unwrap();
+    config.model_type = "minimax_music3".into();
+    assert!(music::validate(&request, &config).unwrap_err().contains("one ACE"));
+    config.model_type = "ace_music_v1_flash".into();
+    drop(file);
+    assert!(music::validate(&request, &config).unwrap_err().contains("renderer weights"));
+}
+
+#[test]
 fn ace_music_plans_on_cuda_and_rejects_unsupported_controls() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
     let api = ffi::Api::load(&path).unwrap();

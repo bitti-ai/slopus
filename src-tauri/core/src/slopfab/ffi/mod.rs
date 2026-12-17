@@ -280,6 +280,17 @@ impl Api {
         self.check(r)?;
         self.inner.set_image_guidance(r.pointer.as_ptr(), scale, negative_prompt, &[])
     }
+    pub fn require_music_renderer(&self) -> Result<(), String> {
+        self.inner.require_music_renderer()
+    }
+    pub fn compose_music(&self, r: &RequestHandle, path: &Path) -> Result<(), String> {
+        self.check(r)?;
+        self.inner.compose_music(r.pointer.as_ptr(), path)
+    }
+    pub fn set_music_composition(&self, r: &RequestHandle, path: &Path) -> Result<(), String> {
+        self.check(r)?;
+        self.inner.set_music_composition(r.pointer.as_ptr(), path)
+    }
     pub fn set_music_settings(&self, r: &RequestHandle, settings: &str) -> Result<(), String> {
         self.check(r)?; self.inner.set_music_settings(r.pointer.as_ptr(), settings)
     }

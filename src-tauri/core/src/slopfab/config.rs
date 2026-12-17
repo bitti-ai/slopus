@@ -34,6 +34,7 @@ pub(super) struct Configuration {
     pub(super) attention: &'static str,
     pub(super) motion_cache: bool,
     pub(super) reference_cache: bool,
+    pub(super) music_renderer: Option<super::music::Renderer>,
     pub(super) animate: bool,
     pub(super) mode: String,
     pub(super) prompt_embedding: Option<PathBuf>,
@@ -88,6 +89,10 @@ impl Configuration {
             })(),
             editing_model: !matches!(slopfab.and_then(|setting| setting.options.get("editingModel")), Some(ProviderOption::Boolean(false))),
             model_type: string_option("modelType").unwrap_or("minimax-h3").to_owned(),
+            music_renderer: string_option("musicRenderer").map(|model| super::music::Renderer {
+                model_type: model.to_owned(),
+                transformer: option("musicRendererTransformer").unwrap_or_default(),
+            }),
             krea_raw: string_option("kreaVariant") == Some("raw"),
             sigma_shifts: (|| Ok(SigmaShifts { video: shift("videoSigmaShift")?, audio: shift("audioSigmaShift")?,
                 video_override: shift("videoSigmaShiftOverride")?, audio_override: shift("audioSigmaShiftOverride")? }))(),
@@ -152,6 +157,9 @@ impl Configuration {
     }
 
     pub(super) fn validate_inputs(&self, request: &GenerationRequest) -> Result<(), String> {
+        if self.music_renderer.is_some() && request.music.is_none() {
+            return Err("A music renderer requires a music request.".into());
+        }
         if !["prompt", "animate", "remake-swap", "remake-edit", "pi-h3", "h3-hybrid"].contains(&self.mode.as_str()) {
             return Err("Unsupported generator mode.".into());
         }

@@ -207,6 +207,24 @@ fn run_edit_sequence(
     Err("Add an image edit before generating.".into())
 }
 
+fn wait_for_generation(mut generation: ffi::GenerationHandle, item: &QueueItem) -> Result<ffi::FinishedGeneration, String> {
+    loop {
+        if item.cancel.load(Ordering::Acquire) { generation.cancel(); }
+        if generation.wait(100)? { return generation.finish(); }
+    }
+}
+
+fn music_stage(item: &QueueItem, stage: &'static str, offset: f64) -> super::events::EventSink {
+    let sink = item.events.clone();
+    std::sync::Arc::new(move |mut event| {
+        if let super::events::NativeEvent::Progress(progress) = &mut event {
+            progress.stage = stage;
+            progress.elapsed_seconds += offset;
+        }
+        sink(event);
+    })
+}
+
 fn run_single_generation(
     item: &QueueItem,
 ) -> Result<(OutputMetadata, rendered::RenderedVideo), String> {
@@ -219,7 +237,7 @@ fn run_single_generation(
     let api = ffi::Api::load(&item.configuration.dll_path)?;
     let version = api.version()?;
     let platform = item.configuration.platform(detect_platform(&api));
-    let timing_profile = item.configuration.timing_profile(&version, platform);
+    let mut timing_profile = item.configuration.timing_profile(&version, platform);
     diagnostics::debug(
         "slopfab",
         "generation.runtime_ready",
@@ -238,6 +256,35 @@ fn run_single_generation(
         RequestPurpose::Generate,
         &item.references,
     )?;
+    let mut composition_seconds = 0.0;
+    let mut events = item.events.clone();
+    let request = if let Some(renderer) = &item.configuration.music_renderer {
+        let render = renderer.request(&api, &item.request, platform)?;
+        api.resolve(&render)?;
+        timing_profile.push_str(&format!("|renderer={}", renderer.model_type));
+        // The intermediate contains readable lyrics. Keep it private to the job
+        // and remove it as soon as the second request owns its snapshot.
+        let directory = tempfile::tempdir().map_err(|e| format!("Cannot prepare music composition: {e}"))?;
+        let path = directory.path().join("composition.safetensors");
+        api.compose_music(&request, &path)?;
+        api.resolve(&request)?;
+        let context = CallbackContext {
+            events: music_stage(item, "musicCompose", 0.0),
+            job_id: item.request.job_id.clone(), frames: 0, canvas_width: 0, canvas_height: 0,
+            reference_count: 0, timing_profile: timing_profile.clone(), planned_steps: 0,
+        };
+        if item.cancel.load(Ordering::Acquire) { return Err("Music composition cancelled.".into()); }
+        let started = std::time::Instant::now();
+        let composer = request.start(Some(progress_sink(context)))?;
+        // Compose-only requests have no audio output. Release the first
+        // generation, including its model resources, before loading the next.
+        drop(wait_for_generation(composer, item)?);
+        if item.cancel.load(Ordering::Acquire) { return Err("Music composition cancelled.".into()); }
+        api.set_music_composition(&render, &path)?;
+        composition_seconds = started.elapsed().as_secs_f64();
+        events = music_stage(item, "musicRender", composition_seconds);
+        render
+    } else { request };
     let effects_active = super::lcs::prepare(&api, &request, item, platform)?;
     let plan = api.resolve(&request)?;
     if effects_active {
@@ -253,7 +300,7 @@ fn run_single_generation(
         serde_json::json!({ "jobId": item.request.job_id }),
     );
     let context = CallbackContext {
-        events: item.events.clone(),
+        events,
         job_id: item.request.job_id.clone(),
         frames: item.request.frames,
         canvas_width: item.request.canvas_width,
@@ -265,23 +312,17 @@ fn run_single_generation(
     let preview = item.configuration.preview_vae.as_ref()
         .filter(|path| path.is_file() && item.configuration.model_type == "minimax-h3" && item.request.music.is_none())
         .map(|path| (path.clone(), super::events::preview_sink(item.events.clone(), item.request.job_id.clone())));
-    let mut generation = request.start_with_preview(Some(progress_sink(context)), preview)?;
+    let generation = request.start_with_preview(Some(progress_sink(context)), preview)?;
     diagnostics::debug(
         "slopfab",
         "generation.api_started",
         "slopfab accepted the generation request.",
         serde_json::json!({ "jobId": item.request.job_id }),
     );
-    loop {
-        if item.cancel.load(Ordering::Acquire) {
-            generation.cancel();
-        }
-        if generation.wait(100)? {
-            break;
-        }
-    }
-    let generation = generation.finish()?;
-    let output = generation.output()?;
+    let generation = wait_for_generation(generation, item)?;
+    let mut output = generation.output()?;
+    output.seconds_total += composition_seconds;
+    output.seconds_conditioning += composition_seconds;
     // Diagnostics must never turn a successfully generated image into a failure.
     match generation.video_decode_timings() {
         Ok(Some(timings)) => diagnostics::info("slopfab", "generation.video_decode", "VAE decode timing breakdown.", serde_json::json!({

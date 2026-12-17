@@ -40,7 +40,8 @@ pub const SERVICE_TYPE: &str = "_slopus-worker._tcp.local.";
 // v35 adds Ideogram 4.6 routing and validation.
 // v36 preserves image snapback overrides for Ideogram Zoom and character sheets.
 // v37 routes Ace Music Flash requests to workers with CUDA music support.
-pub const PROTOCOL_VERSION: u32 = 37;
+// v38 transfers the renderer checkpoint. Older workers would only run the composer.
+pub const PROTOCOL_VERSION: u32 = 38;
 
 /// Streaming SeedVR2 restoration; model paths are resolved on the worker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -195,7 +196,7 @@ pub enum PathKind {
     Input,
 }
 
-const MODEL_OPTIONS: [&str; 7] = ["transformer", "textEncoder", "videoVae", "audioVae", "promptEmbedding", "latentUpscaler", "previewVae"];
+const MODEL_OPTIONS: [&str; 8] = ["transformer", "textEncoder", "videoVae", "audioVae", "promptEmbedding", "latentUpscaler", "previewVae", "musicRendererTransformer"];
 
 /// Visits every file path a generation names, in a fixed order. The client
 /// swaps local paths for tokens with it, and the worker swaps tokens back
@@ -291,6 +292,26 @@ mod tests {
     fn settings(options: &[(&str, &str)]) -> BTreeMap<String, ProviderSetting> {
         let options = options.iter().map(|(name, value)| (name.to_string(), ProviderOption::String(value.to_string()))).collect();
         BTreeMap::from([("slopfab".to_string(), ProviderSetting { enabled: true, model: None, options })])
+    }
+
+    #[test]
+    fn music_transfers_both_checkpoints_as_models() {
+        let mut request = GenerationRequest { music: Some(Default::default()), ..Default::default() };
+        let mut settings = settings(&[
+            ("modelType", "yue2"), ("transformer", "C:/yue.safetensors"),
+            ("musicRenderer", "ace_music_v1_flash"), ("musicRendererTransformer", "https://example.com/ace.safetensors"),
+        ]);
+        let mut paths = Vec::new();
+        visit_paths(&mut request, &mut settings, |kind, path| {
+            assert_eq!(kind, PathKind::Model);
+            paths.push(path.clone());
+            *path = file_token(paths.len() - 1);
+            Ok(())
+        }).unwrap();
+        assert_eq!(paths, ["C:/yue.safetensors", "https://example.com/ace.safetensors"]);
+        let options = &settings["slopfab"].options;
+        assert_eq!(options["musicRendererTransformer"], ProviderOption::String(file_token(1)));
+        assert_eq!(options["musicRenderer"], ProviderOption::String("ace_music_v1_flash".into()));
     }
 
     #[test]
@@ -401,7 +422,7 @@ mod tests {
         let single = restored.single_shot.unwrap();
         assert_eq!(single.ending_prompt, "The subject waves goodbye");
         assert!(single.ending_path.is_none());
-        assert_eq!(PROTOCOL_VERSION, 37);
+        assert_eq!(PROTOCOL_VERSION, 38);
     }
 
     #[test]

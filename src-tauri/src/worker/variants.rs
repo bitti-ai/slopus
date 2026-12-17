@@ -31,6 +31,7 @@ pub(super) fn select(
         .map_err(|e| format!("Invalid worker weight variants: {e}"))?;
     for role in [
         "transformer",
+        "musicRendererTransformer",
         "textEncoder",
         "videoVae",
         "audioVae",

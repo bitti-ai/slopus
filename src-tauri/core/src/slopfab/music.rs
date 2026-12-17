@@ -1,8 +1,39 @@
 //! Audio-only music requests. Do not apply H3 video or sampling defaults.
 use super::{config::Configuration, ffi::{Api, RequestHandle}, platform::ComputePlatform, types::GenerationRequest};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 pub const YUE2_DEFAULT_STEPS: i32 = 6;
+
+pub fn compatible_renderer(composer: &str, renderer: &str) -> bool {
+    matches!((composer, renderer), ("yue2", "ace_music_v1_flash") | ("ace_music_v1_flash", "yue2"))
+}
+
+#[derive(Clone)]
+pub(super) struct Renderer {
+    pub model_type: String,
+    pub transformer: PathBuf,
+}
+
+impl Renderer {
+    pub fn request(&self, api: &Api, request: &GenerationRequest, platform: ComputePlatform) -> Result<RequestHandle, String> {
+        let handle = RequestHandle::new(api)?;
+        api.set_model_family(&handle, &self.model_type)?;
+        api.set_model(&handle, 0, &self.transformer)?;
+        api.set_inference_backend(&handle, platform.backend())?;
+        api.set_attention(&handle, "flash2")?;
+        api.set_steps(&handle, request.steps)?;
+        // The archive carries the actual seed, lyrics, timing and composition.
+        // Planning and language-model controls belong only to the composer.
+        let sampler = &request.music.as_ref().ok_or("Missing music settings.")?.flow_sampler;
+        let flow = match (self.model_type.as_str(), sampler.as_str()) {
+            ("yue2", "default") => "dpmpp_2m",
+            _ => sampler,
+        };
+        api.set_music_settings(&handle, &serde_json::json!({"flow_sampler": flow}).to_string())?;
+        Ok(handle)
+    }
+}
 
 pub(super) fn uses_model(model_type: &str, id: i32) -> bool {
     id == 0 || model_type == "minimax_music3" && matches!(id, 1 | 4)
@@ -69,13 +100,25 @@ pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> R
         return Err("Music does not support image/video controls, references, LoRAs or generation effects.".into());
     }
     let defaults = MusicSettings::default();
+    let renderer = if let Some(renderer) = &config.music_renderer {
+        if !compatible_renderer(&config.model_type, &renderer.model_type) {
+            return Err("Separate music rendering requires one ACE Music Flash and one YuE2 template.".into());
+        }
+        if !renderer.transformer.is_file() {
+            return Err("Choose or download the music renderer weights in Settings.".into());
+        }
+        renderer.model_type.as_str()
+    } else { &config.model_type };
+    if renderer == "ace_music_v1_flash" && settings.flow_sampler == "dpmpp_2m" {
+        return Err("Ace Music Flash rendering requires midpoint flow.".into());
+    }
     if config.model_type == "minimax_music3" && (settings.planning != defaults.planning || !settings.abc.is_empty()
         || settings.abc_max_tokens != defaults.abc_max_tokens || settings.temperature != defaults.temperature
         || settings.top_p != defaults.top_p || settings.repetition_penalty != defaults.repetition_penalty || settings.flow_sampler != "default") {
         return Err("MiniMax Music3 does not support YuE2 planning and sampling controls.".into());
     }
     if config.model_type == "ace_music_v1_flash" && (settings.planning == "melody"
-        || settings.flow_sampler == "dpmpp_2m" || settings.semantic_guidance != 0.0 || settings.flow_guidance != 0.0) {
+        || settings.semantic_guidance != 0.0 || settings.flow_guidance != 0.0) {
         return Err("Ace Music Flash supports full or off planning, midpoint flow and no guidance overrides.".into());
     }
     if config.model_type == "yue2" && settings.flow_guidance != 0.0 { return Err("Flow guidance is available for MiniMax Music3 only.".into()); }
@@ -83,11 +126,17 @@ pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> R
 }
 
 pub(super) fn configure(api: &Api, handle: &RequestHandle, request: &GenerationRequest, config: &Configuration, platform: ComputePlatform) -> Result<(), String> {
-    validate(request, config)?;
+    if config.music_renderer.is_some() {
+        if platform == ComputePlatform::Vulkan {
+            return Err("Ace Music Flash rendering requires a CUDA backend or worker.".into());
+        }
+        api.require_music_renderer()?;
+    }
     api.set_model_family(handle, &config.model_type)?;
     api.set_prompt(handle, &request.prompt)?;
     let mut settings = request.music.as_ref().unwrap().clone();
-    if config.model_type == "yue2" && settings.flow_sampler == "default" { settings.flow_sampler = "dpmpp_2m".into(); }
+    if config.music_renderer.is_some() { settings.flow_sampler = "default".into(); }
+    else if config.model_type == "yue2" && settings.flow_sampler == "default" { settings.flow_sampler = "dpmpp_2m".into(); }
     api.set_music_settings(handle, &serde_json::to_string(&settings).map_err(|e| e.to_string())?)?;
     api.set_steps(handle, request.steps)?;
     api.set_seed(handle, super::planning::generation_seed(request.seed)?)?;

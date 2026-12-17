@@ -97,6 +97,8 @@ pub struct Api {
     upscale_decode: Option<UpscaleDecode>,
     save_generation_latents: Option<unsafe extern "C" fn(*const Generation, *const c_char) -> i32>,
     set_music_settings: Option<unsafe extern "C" fn(*mut Request, *const c_char) -> i32>,
+    set_music_dump: Option<unsafe extern "C" fn(*mut Request, *const c_char, i32) -> i32>,
+    set_music_composition: Option<unsafe extern "C" fn(*mut Request, *const c_char) -> i32>,
     set_vulkan_arithmetic: Option<unsafe extern "C" fn(*mut Request, i32) -> i32>,
     set_image_guidance: Option<SetImageGuidance>,
     _library: Library,
@@ -286,6 +288,8 @@ impl Api {
                 ),
                 set_image_guidance: library.get::<SetImageGuidance>(b"slopfab_request_set_image_guidance\0").ok().map(|symbol| *symbol),
                 set_music_settings: library.get::<unsafe extern "C" fn(*mut Request, *const c_char) -> i32>(b"slopfab_request_set_music_settings\0").ok().map(|symbol| *symbol),
+                set_music_dump: library.get::<unsafe extern "C" fn(*mut Request, *const c_char, i32) -> i32>(b"slopfab_request_set_music_dump\0").ok().map(|symbol| *symbol),
+                set_music_composition: library.get::<unsafe extern "C" fn(*mut Request, *const c_char) -> i32>(b"slopfab_request_set_music_composition\0").ok().map(|symbol| *symbol),
                 set_vulkan_arithmetic: library.get::<unsafe extern "C" fn(*mut Request, i32) -> i32>(b"slopfab_request_set_vulkan_arithmetic\0").ok().map(|symbol| *symbol),
                 set_model_family: library
                     .get::<unsafe extern "C" fn(*mut Request, *const c_char) -> i32>(b"slopfab_request_set_model_family\0")
@@ -709,6 +713,18 @@ impl Api {
         let negative = CString::new(negative_prompt).map_err(|_| "Negative prompt cannot contain null characters.")?;
         let layers = if skip_layers.is_empty() { std::ptr::null() } else { skip_layers.as_ptr() };
         self.error(unsafe { set(r, scale, negative.as_ptr(), layers, skip_layers.len() as i32) })
+    }
+    pub fn require_music_renderer(&self) -> Result<(), String> {
+        self.set_music_dump.zip(self.set_music_composition).map(|_| ())
+            .ok_or_else(|| "Separate music rendering requires SlopFab API 1.56. Update the app or worker.".into())
+    }
+    pub fn compose_music(&self, r: *mut Request, path: &Path) -> Result<(), String> {
+        let set = self.set_music_dump.ok_or("Music composition is unavailable.")?;
+        self.error(unsafe { set(r, path_cstring(path)?.as_ptr(), 1) })
+    }
+    pub fn set_music_composition(&self, r: *mut Request, path: &Path) -> Result<(), String> {
+        let set = self.set_music_composition.ok_or("Music rendering is unavailable.")?;
+        self.error(unsafe { set(r, path_cstring(path)?.as_ptr()) })
     }
     pub fn set_music_settings(&self, r: *mut Request, settings: &str) -> Result<(), String> {
         let set = self.set_music_settings.ok_or("Music requires SlopFab API 1.38 or newer. Update the app and workers.")?;
