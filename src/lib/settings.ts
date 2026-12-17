@@ -550,7 +550,7 @@ export function newH3Templates(): GeneratorTemplate[] {
 const initialTemplateSettings = (paths = EMPTY_ENGINE_SETTINGS): GeneratorTemplateSettings => normalizeTemplateSettings({
   templates: [{ id: "default", name: "Default", modelType: MINIMAX_H3_MODEL_TYPE, defaultSteps: DEFAULT_GENERATION_STEPS, attention: "sage2", paths: copyPaths(paths) }, minimaxOriginalTemplate(), minimaxReferencesTemplate(), minimaxFastTemplate(), minimaxSingularityTemplate(), viggleAnimateTemplate(), mossImageTemplate(), fiboImageTemplate(), fiboBaseTemplate(), ...musicTemplates(), ...kreaImageTemplates(), minimaxSingularityV2Template(), minimaxImageTemplate(), ...newH3Templates(), ideogramImageTemplate()],
   defaultTemplateId: "default",
-  catalogVersion: 29,
+  catalogVersion: 30,
 })!;
 
 const normalizeTemplateSettings = (value: unknown, shareComponents = true): GeneratorTemplateSettings | null => {
@@ -622,7 +622,7 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
     ...shared,
     defaultTemplateId: !shareComponents ? requestedDefault : shared.templates.find((template) => template.id === requestedDefault && templateUsable(template))?.id
       ?? shared.templates.find(templateUsable)?.id ?? "",
-    catalogVersion: typeof record.catalogVersion === "number" && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29].includes(record.catalogVersion) ? record.catalogVersion : 0,
+    catalogVersion: typeof record.catalogVersion === "number" && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30].includes(record.catalogVersion) ? record.catalogVersion : 0,
   };
 };
 
@@ -965,6 +965,14 @@ export function loadGeneratorTemplateSettings(): GeneratorTemplateSettings {
         if ((normalized.catalogVersion ?? 0) < 29) {
           if (!normalized.templates.some(({ id }) => id === ACE_MUSIC_MODEL_TYPE)) normalized.templates.push(aceMusicTemplate());
           normalized = normalizeTemplateSettings({ ...normalized, catalogVersion: 29 }, false)!;
+          localStorage.setItem(GENERATOR_TEMPLATES_KEY, JSON.stringify(normalized));
+        }
+        if ((normalized.catalogVersion ?? 0) < 30) {
+          const ace = normalized.templates.find(template => template.id === ACE_MUSIC_MODEL_TYPE);
+          if (ace?.modelType === ACE_MUSIC_MODEL_TYPE && ace.name === "Ace Music Flash") {
+            ace.name = generatorModel(ACE_MUSIC_MODEL_TYPE).label;
+          }
+          normalized.catalogVersion = 30;
           localStorage.setItem(GENERATOR_TEMPLATES_KEY, JSON.stringify(normalized));
         }
         const shared = normalizeTemplateSettings(normalized)!;

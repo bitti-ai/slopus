@@ -44,7 +44,7 @@ it("adds the Ideogram catalog entry once, preserving custom templates, selection
     paths: { transformer: "D:/my-model.safetensors", textEncoder: "D:/my-encoder.safetensors", videoVae: "D:/my-vae.safetensors", audioVae: "", tokenizer: "" } };
   saveGeneratorTemplateSettings({ templates: [custom], defaultTemplateId: custom.id, catalogVersion: 24 });
   const migrated = loadGeneratorTemplateSettings();
-  expect(migrated.catalogVersion).toBe(29);
+  expect(migrated.catalogVersion).toBe(30);
   expect(migrated.templates.filter(template => template.modelType === modelType)).toEqual([custom, ideogramImageTemplate()]);
   expect(migrated.defaultTemplateId).toBe(custom.id);
   expect(loadGeneratorTemplateSettings()).toEqual(migrated);
@@ -73,7 +73,7 @@ it.each(["int8_convrot", "bf16", "fp8_e4m3fn"])("migrates old Ideogram %s downlo
   saveGeneratorTemplateSettings({ templates: [template], defaultTemplateId: template.id, catalogVersion: 25 });
   const migrated = loadGeneratorTemplateSettings();
   const bundled = ideogramImageTemplate();
-  expect(migrated.catalogVersion).toBe(29);
+  expect(migrated.catalogVersion).toBe(30);
   expect(migrated.templates.filter(template => template.modelType === modelType)).toEqual([{ ...template, paths: bundled.paths,
     sources: { ...bundled.sources, transformer: [custom, ...bundled.sources!.transformer!] } }]);
   expect(migrated.defaultTemplateId).toBe(""); // Downloads are not usable local weights yet.
@@ -91,7 +91,7 @@ it.each([26, 27])("adds missing Ideogram variants once to catalog %i while keepi
   template.sources!.transformer = catalogVersion === 26 ? [custom, local] : [custom, bf16, local];
   saveGeneratorTemplateSettings({ templates: [template], defaultTemplateId: template.id, catalogVersion });
   const migrated = loadGeneratorTemplateSettings();
-  expect(migrated.catalogVersion).toBe(29);
+  expect(migrated.catalogVersion).toBe(30);
   expect(migrated.templates.filter(template => template.modelType === modelType)).toEqual([{ ...template, sources: { ...template.sources, transformer: [custom, bf16, local, w6a8, w4a8] } }]);
   saveGeneratorTemplateSettings({ ...migrated, templates: [template] });
   expect(loadGeneratorTemplateSettings().templates).toEqual([template]);

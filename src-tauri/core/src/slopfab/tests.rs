@@ -435,7 +435,7 @@ fn ace_music_plans_on_cuda_and_rejects_unsupported_controls() {
         music::MusicSettings { flow_guidance: 1.0, ..Default::default() },
         music::MusicSettings { flow_sampler: "dpmpp_2m".into(), ..Default::default() },
     ] {
-        assert!(configure(settings, ComputePlatform::Cuda12).err().unwrap().contains("Ace Music Flash"));
+        assert!(configure(settings, ComputePlatform::Cuda12).err().unwrap().contains("ACE Music Flash"));
     }
 }
 

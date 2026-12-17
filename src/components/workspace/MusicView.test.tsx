@@ -77,12 +77,12 @@ it("selects either ACE or YuE2 for rendering while keeping the composer's planni
   song.settings.planning = "melody";
   song.style = "Acoustic folk";
   render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
-  choose("Music renderer", /Ace Music Flash/);
+  choose("Music renderer", /ACE Music Flash/);
   expect(latest.musicSongs![0]).toMatchObject({ generatorId: "yue2", rendererId: "studio-ace", steps: 16,
     settings: { planning: "melody", flow_sampler: "midpoint" } });
   fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
   expect(screen.queryByLabelText("Music flow sampler")).toBeNull();
-  choose("Generator", /Ace Music Flash/);
+  choose("Generator", /ACE Music Flash/);
   expect(latest.musicSongs![0].rendererId).toBeUndefined();
   choose("Music renderer", /YuE2/);
   expect(latest.musicSongs![0]).toMatchObject({ generatorId: "studio-ace", rendererId: "yue2", steps: 6,
@@ -112,7 +112,7 @@ it("offers ACE score planning and keeps compatible song settings when switching 
   Object.assign(song.settings, { lyrics: "Sunrise", planning: "melody", abc: "K:C", temperature: 0.7, semantic_guidance: 2 });
   render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
   fireEvent.click(screen.getByRole("combobox", { name: "Generator" }));
-  fireEvent.click(screen.getByRole("option", { name: /Ace Music Flash/ }));
+  fireEvent.click(screen.getByRole("option", { name: /ACE Music Flash/ }));
   expect(latest.musicSongs![0]).toMatchObject({ generatorId: "ace_music_v1_flash", steps: 16,
     settings: { lyrics: "Sunrise", planning: "full", abc: "K:C", temperature: 0.7, semantic_guidance: 0, flow_sampler: "midpoint" } });
   fireEvent.click(screen.getByRole("button", { name: "Advanced" }));

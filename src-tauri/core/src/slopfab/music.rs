@@ -110,7 +110,7 @@ pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> R
         renderer.model_type.as_str()
     } else { &config.model_type };
     if renderer == "ace_music_v1_flash" && settings.flow_sampler == "dpmpp_2m" {
-        return Err("Ace Music Flash rendering requires midpoint flow.".into());
+        return Err("ACE Music Flash rendering requires midpoint flow.".into());
     }
     if config.model_type == "minimax_music3" && (settings.planning != defaults.planning || !settings.abc.is_empty()
         || settings.abc_max_tokens != defaults.abc_max_tokens || settings.temperature != defaults.temperature
@@ -119,7 +119,7 @@ pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> R
     }
     if config.model_type == "ace_music_v1_flash" && (settings.planning == "melody"
         || settings.semantic_guidance != 0.0 || settings.flow_guidance != 0.0) {
-        return Err("Ace Music Flash supports full or off planning, midpoint flow and no guidance overrides.".into());
+        return Err("ACE Music Flash supports full or off planning, midpoint flow and no guidance overrides.".into());
     }
     if config.model_type == "yue2" && settings.flow_guidance != 0.0 { return Err("Flow guidance is available for MiniMax Music3 only.".into()); }
     Ok(())
@@ -128,7 +128,7 @@ pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> R
 pub(super) fn configure(api: &Api, handle: &RequestHandle, request: &GenerationRequest, config: &Configuration, platform: ComputePlatform) -> Result<(), String> {
     if config.music_renderer.is_some() {
         if platform == ComputePlatform::Vulkan {
-            return Err("Ace Music Flash rendering requires a CUDA backend or worker.".into());
+            return Err("ACE Music Flash rendering requires a CUDA backend or worker.".into());
         }
         api.require_music_renderer()?;
     }

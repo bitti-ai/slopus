@@ -39,7 +39,7 @@ pub const SERVICE_TYPE: &str = "_slopus-worker._tcp.local.";
 // v33 routes MiniMax H3 Image with its fixed schedule and image-specific editing.
 // v35 adds Ideogram 4.6 routing and validation.
 // v36 preserves image snapback overrides for Ideogram Zoom and character sheets.
-// v37 routes Ace Music Flash requests to workers with CUDA music support.
+// v37 routes ACE Music Flash requests to workers with CUDA music support.
 // v38 transfers the renderer checkpoint. Older workers would only run the composer.
 pub const PROTOCOL_VERSION: u32 = 38;
 

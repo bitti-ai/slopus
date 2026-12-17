@@ -82,7 +82,7 @@ checks with the Windows worker DLL on CUDA and the desktop DLL on Vulkan.
 DirectStorage loaded 200 CUDA text weight ranges and 1,044 Vulkan weight
 ranges. The extracted DLLs matched the packaged pair.
 
-## Ace Music Flash
+## ACE Music Flash
 
 Worker protocol 37 requires workers that recognize `ace_music_v1_flash`.
 ACE uses CUDA and a single INT8 ConvRot transformer bundle. Its 16 midpoint

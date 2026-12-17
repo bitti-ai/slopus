@@ -138,7 +138,7 @@ pub(super) fn inspect(path: &Path, budget: &mut u64) -> Result<Value, String> {
         && keys.iter().any(|key| key == "model.diffusion_model.flow_head.weight") {
         hints.retain(|role| *role != "textEncoder");
         hints.push("transformer");
-        evidence.push("The ACE tokenizer and flow head suggest an Ace Music Flash bundle with embedded text encoders.".into());
+        evidence.push("The ACE tokenizer and flow head suggest an ACE Music Flash bundle with embedded text encoders.".into());
     }
     if hints.is_empty() && (lower.contains("minimax_h3") || lower.contains("minimax-h3")) {
         hints.push("transformer");

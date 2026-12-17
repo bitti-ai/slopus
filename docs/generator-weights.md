@@ -30,7 +30,7 @@ checkpoint and adapter recipe. Existing templates keep their behavior.
 | MOSS, Fibo 2, Krea 2 | Euler, ER-SDE | Beta |
 | FastH3 Omni | Euler | None |
 | Animate | Euler | Beta when no adapter fixes the schedule |
-| Ace Music Flash, YuE2, MiniMax Music3 | None | None |
+| ACE Music Flash, YuE2, MiniMax Music3 | None | None |
 
 Active DMAD and Pika recipes control both choices. These restrictions apply to template, global
 and scene adapters; saved preferences return when the restriction is removed.
@@ -232,11 +232,11 @@ The following bundled weights specify minimum GPU memory for download selection.
 | H3 video VAE FP16 / INT8 | 6 / 3 |
 | Sol H3 VAE | 6 |
 | H3 audio VAE FP32 | 1 |
-| Ace Music Flash INT8 ConvRot bundle (CUDA only) | 6 |
+| ACE Music Flash INT8 ConvRot bundle (CUDA only) | 6 |
 | MiniMax Music3 transformer INT8 / FP16 / FP32 | 3 / 5 / 10 |
 | MiniMax Music3 text encoder / audio VAE | 9 / 1 |
 
-**Ace Music Flash** uses the [single Comfy-Org checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors)
+**ACE Music Flash** uses the [single Comfy-Org checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors)
 in the transformer slot. Select it in Music and describe the style. Leave lyrics
 blank for an instrumental. Under **Advanced**, full planning generates an ABC
 score or uses the one you enter. Choose **Off** to skip the score. The template

@@ -6,7 +6,7 @@
 - Slopus checks common model folders and local file indexes first, then scans remaining folders in parallel. It verifies renamed weights with SHA-256.
 - The search runs once and retries on the next launch if cancelled. Run another search from Settings → Generators → Find local weights. Removing a linked weight leaves the original file in place.
 - Slopus now includes Windows and Linux x64 worker packages. Settings → Workers can send a signed update over the LAN and restart an idle worker. Workers older than 0.4.4 need one manual upgrade.
-- Added Ace Music Flash for 48 kHz stereo songs and instrumentals on CUDA, with optional lyrics and ABC scores. The template uses a single INT8 ConvRot download with a 6 GB VRAM threshold.
+- Added ACE Music Flash for 48 kHz stereo songs and instrumentals on CUDA, with optional lyrics and ABC scores. The template uses a single INT8 ConvRot download with a 6 GB VRAM threshold.
 - On Windows, Slopus and LAN workers now use DirectStorage for eligible H3 and Qwen weights on CUDA and Vulkan, including streamed H3 text encoders. MOSS and Fibo also use it for diffusion weights on Vulkan.
 - Updated SlopFab to revision `dcf80a3` based on 0.3.1. It verifies its embedded DirectStorage runtime on first use and falls back to staged uploads when needed. LAN workers require protocol 37.
 

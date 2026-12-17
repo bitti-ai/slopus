@@ -175,7 +175,7 @@
     "schedulers": []
   },
   "ace_music_v1_flash": {
-    "label": "Ace Music Flash",
+    "label": "ACE Music Flash",
     "description": "48 kHz stereo music from style, optional lyrics and ABC scores on CUDA only",
     "imageGeneration": false,
     "videoGeneration": false,
