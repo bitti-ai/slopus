@@ -100,6 +100,72 @@ fn configured_and_model_folders_win_before_index_or_full_scan() {
 }
 
 #[test]
+fn wan2gp_comfyui_and_standalone_weights_are_found_before_indexing() {
+    let root = tempdir().unwrap();
+    let drives = folder(root.path());
+    let cancel = AtomicBool::new(false);
+    let mut urls = Vec::new();
+    let mut expected = HashMap::new();
+    for (i, location) in [
+        "Wan2GP/ckpts",
+        "AI/Wan2GP/ckpts/subfolder",
+        "Projects/ComfyUI/models/latent_upscale_models",
+        "ckpts",
+        "checkpoints",
+        "diffusion_models",
+        "text_encoders",
+        "vae",
+        "loras",
+        "upscale_models",
+        "latent_upscale_models",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let dir = root.path().join(location);
+        fs::create_dir_all(&dir).unwrap();
+        let name = format!("weight-{i}.safetensors");
+        let file = dir.join(&name);
+        fs::write(&file, sample()).unwrap();
+        let url = format!("https://example.org/{name}");
+        expected.insert(url.clone(), file);
+        urls.push(url);
+    }
+    let preferred = drives.preferred(vec![], &cancel);
+    let scan = walk(
+        drives,
+        preferred,
+        Targets::new(urls, &[]),
+        &cancel,
+        |_| {},
+        |_| panic!("all weights should be found in priority folders"),
+    );
+    for (url, file) in expected {
+        assert_eq!(Path::new(&scan.matches[&url]), file);
+    }
+}
+
+#[test]
+fn nested_model_folders_get_priority_regardless_of_case() {
+    for name in [
+        "Wan2GP",
+        "CKPTS",
+        "ComfyUI",
+        "Models",
+        "Checkpoints",
+        "Diffusion_Models",
+        "Text_Encoders",
+        "VAE",
+        "LoRAs",
+        "Upscale_Models",
+        "Latent_Upscale_Models",
+    ] {
+        assert!(locations::model_dir(name.as_ref()), "{name}");
+    }
+    assert!(!locations::model_dir("ckpts-old".as_ref()));
+}
+
+#[test]
 fn indexed_match_skips_folder_walk_and_can_be_cancelled() {
     let root = tempdir().unwrap();
     let file = root.path().join("indexed.safetensors");

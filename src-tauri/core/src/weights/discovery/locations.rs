@@ -1,6 +1,20 @@
 use super::*;
 use std::{env, path::Component};
 
+// Probe these directly in common locations and prioritize them at any depth.
+const WEIGHT_FOLDERS: &[&str] = &[
+    "weights",
+    "models",
+    "ckpts",
+    "checkpoints",
+    "diffusion_models",
+    "text_encoders",
+    "vae",
+    "loras",
+    "upscale_models",
+    "latent_upscale_models",
+];
+
 #[derive(Default)]
 pub(super) struct Drives {
     pub(super) roots: Vec<PathBuf>,
@@ -134,14 +148,15 @@ impl Drives {
         if let Some(home) = &home {
             folders.push(home.join(".cache/huggingface"));
             folders.push(home.join("Documents/ComfyUI/models"));
+            folders.push(home.join("Documents/Wan2GP/ckpts"));
         }
         for base in self.roots.iter().chain(home.iter()) {
             for location in [base.clone(), base.join("AI"), base.join("Projects")] {
+                folders.extend(WEIGHT_FOLDERS.iter().map(|dir| location.join(dir)));
                 for dir in [
-                    "weights",
-                    "models",
                     "Slopus/weights",
                     "slopfab/weights",
+                    "Wan2GP/ckpts",
                     "ComfyUI/models",
                     "ComfyUI_windows_portable/ComfyUI/models",
                     "StabilityMatrix/Models",
@@ -166,26 +181,22 @@ impl Drives {
 
 pub(super) fn model_dir(name: &std::ffi::OsStr) -> bool {
     let name = name.as_encoded_bytes();
-    [
-        b"models".as_slice(),
-        b"weights",
-        b"comfyui",
-        b"comfyui_windows_portable",
-        b"slopus",
-        b"slopfab",
-        b".cache",
-        b"huggingface",
-        b"checkpoints",
-        b"text_encoders",
-        b"diffusion_models",
-        b"loras",
-        b"vae",
-        b"stabilitymatrix",
-        b"stable-diffusion-webui",
-        b"fooocus",
-    ]
-    .iter()
-    .any(|key| name.eq_ignore_ascii_case(key))
+    WEIGHT_FOLDERS
+        .iter()
+        .copied()
+        .chain([
+            "wan2gp",
+            "comfyui",
+            "comfyui_windows_portable",
+            "slopus",
+            "slopfab",
+            ".cache",
+            "huggingface",
+            "stabilitymatrix",
+            "stable-diffusion-webui",
+            "fooocus",
+        ])
+        .any(|key| name.eq_ignore_ascii_case(key.as_bytes()))
 }
 
 pub(super) fn skip_dir(entry: &fs::DirEntry) -> bool {
