@@ -1,15 +1,29 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 1523b44 (API 1.55.0)
+## Bundled SlopFab 058122f4 (API 1.56.0)
 
 Windows and Linux use SlopFab commit
-`1523b44d522826dacebd4254dc3d73e017306eff`, 21 commits after v0.3.1,
+`058122f4c3805d2043f8e8fecd67bfd421fa5e87`, 66 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
-Worker protocol 37 is unchanged. Linux retains Ubuntu 22.04
+Worker protocol 38 carries a separate music renderer checkpoint. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
 
 SlopFab's unit, C API and embedded tokenizer suites passed on both platforms.
-All four Windows DirectStorage suites passed.
+
+## Music composition and rendering
+
+Single-model jobs keep the existing one-pass path. When a song specifies a
+second template, the worker or desktop uses `slopfab_request_set_music_dump`
+in compose-only mode and loads the result into a new request with
+`slopfab_request_set_music_composition`. This preserves the saved seed and
+actual duration. The composition contains readable lyrics and stays in a
+temporary directory on the machine running the job. Slopus removes it after
+the renderer takes its snapshot. Only the finished audio is saved to the project.
+
+The Windows CUDA smoke test generated 48 kHz stereo in both directions
+with the ACE Music Flash and YuE2 INT8 ConvRot checkpoints. YuE2 composition
+with ACE rendering is experimental in SlopFab. MiniMax Music3 uses a separate
+composition format and always renders with its own template.
 
 ## MiniMax H3 reference caching
 
