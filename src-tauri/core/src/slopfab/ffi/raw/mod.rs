@@ -849,9 +849,27 @@ impl Api {
         callback: ProgressFn,
         userdata: *mut c_void,
     ) -> Result<*mut Generation, String> {
+        #[cfg(windows)]
+        self.pin_generation_runtime()?;
         let mut value = ptr::null_mut();
         self.error(unsafe { (self.generation_start)(request, callback, userdata, &mut value) })?;
         Ok(value)
+    }
+    #[cfg(windows)]
+    fn pin_generation_runtime(&self) -> Result<(), String> {
+        use windows_sys::Win32::System::LibraryLoader::{
+            GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN,
+        };
+        // DirectStorage cleanup can wait for worker threads under the Windows
+        // loader lock when the last generation or reference drops its DLL.
+        // Keep only the module loaded. Requests and GPU resources still drop normally.
+        let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN;
+        let mut module = ptr::null_mut();
+        // SAFETY: FROM_ADDRESS uses a symbol in the live library owned by self.
+        if unsafe { GetModuleHandleExW(flags, self.capi_version as *const u16, &mut module) } == 0 {
+            return Err(format!("Could not pin the SlopFab runtime: {}", std::io::Error::last_os_error()));
+        }
+        Ok(())
     }
     pub fn require_saved_latent_upscale(&self) -> Result<(), String> {
         if self.upscale_decode.is_none() || self.save_generation_latents.is_none() {

@@ -1,9 +1,9 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 3a7bd029 (API 1.56.0)
+## Bundled SlopFab f5b79e04 (API 1.56.0)
 
 Windows and Linux use SlopFab commit
-`3a7bd02918f5ae6eaef62f7f7371cb7fb4f73605`, 72 commits after v0.3.1,
+`f5b79e046ec5b9caf089e6a5e741f433aede8ce3`, 75 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
 Worker protocol 38 carries a separate music renderer checkpoint. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
@@ -13,8 +13,16 @@ decoding. On CUDA, Ideogram keeps text conditioning on the GPU. Ideogram,
 Fibo and Krea stream single-pass Qwen layers through two GPU buffers.
 MOSS retains layers for reuse with negative prompts.
 
+For MiniMax H3 generation on CUDA, Qwen streams decoder layers through two
+GPU buffers and skips the pinned layer cache. A single reference image uses
+the same strategy for vision layers. Multiple images and video references
+can reuse vision weights across passes. Sessions can still reuse completed
+prompt embeddings.
+
 SlopFab's unit, C API and embedded tokenizer suites passed on both platforms.
-All four Windows DirectStorage suites passed.
+All four Windows DirectStorage suites passed. A Windows CUDA test generated
+22 frames and audio with H3 reference caching both off and on, then released
+the video reference and exited cleanly.
 
 ## Music composition and rendering
 
@@ -52,19 +60,26 @@ On Windows x64, SlopFab automatically tries DirectStorage for eligible
 file-backed safetensors checkpoints larger than 64 MiB. Slopus and LAN
 workers use the same loading paths.
 
+When generation starts on Windows, Slopus keeps that SlopFab DLL loaded
+until the process exits. This avoids a DirectStorage shutdown hang when
+the last reference video or generation releases the library. Restart the
+app or worker to replace a DLL used for generation.
+
 - H3 diffusion weights use DirectStorage on CUDA and Vulkan. MOSS and Fibo
   diffusion weights use it on Vulkan.
 - H3 Qwen3-VL text encoding supports INT8 ConvRot and NVFP4 decoder layers.
-  CUDA can load all layers into VRAM or stream them through two alternating
-  buffers. Vulkan loads eligible projections and large NVFP4 block scales.
-- Single-pass Qwen encoders for Ideogram, Fibo and Krea use staged uploads
-  by default on CUDA. Set `SLOPFAB_DIRECTSTORAGE=1` to request DirectStorage
-  for eligible weights. MOSS and ClipProj retain automatic selection.
+  CUDA generation streams them through two alternating buffers. Vulkan
+  loads eligible projections and large NVFP4 block scales.
+- Single-pass Qwen encoders for H3, ClipProj, Ideogram, Fibo and Krea use
+  staged uploads by default on CUDA. Set `SLOPFAB_DIRECTSTORAGE=1` to request
+  DirectStorage for eligible weights. MOSS retains automatic selection.
   Vulkan can still load eligible Qwen projections through DirectStorage.
 
 SlopFab reuses a verified file handle for reads from the same mapping.
-Windows can also read checkpoint ranges directly into pinned staging buffers,
-falling back to the mapped file if a read fails.
+Windows can also read checkpoint ranges directly into pinned staging buffers.
+For single-pass CUDA uploads, the Windows build splits reads of 4 MiB or
+larger across up to four file handles. Failed reads fall back to the
+corresponding range in the mapped file.
 Converted tensors, merged adapters and offloaded diffusion blocks still use
 staged uploads. If the driver or runtime lacks support or a read fails,
 SlopFab falls back to staged uploads.
