@@ -1,14 +1,20 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 058122f4 (API 1.56.0)
+## Bundled SlopFab 3a7bd029 (API 1.56.0)
 
 Windows and Linux use SlopFab commit
-`058122f4c3805d2043f8e8fecd67bfd421fa5e87`, 66 commits after v0.3.1,
+`3a7bd02918f5ae6eaef62f7f7371cb7fb4f73605`, 72 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
 Worker protocol 38 carries a separate music renderer checkpoint. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
 
+ACE Music Flash reuses projection inputs and softmax values during token
+decoding. On CUDA, Ideogram keeps text conditioning on the GPU. Ideogram,
+Fibo and Krea stream single-pass Qwen layers through two GPU buffers.
+MOSS retains layers for reuse with negative prompts.
+
 SlopFab's unit, C API and embedded tokenizer suites passed on both platforms.
+All four Windows DirectStorage suites passed.
 
 ## Music composition and rendering
 
@@ -51,10 +57,14 @@ workers use the same loading paths.
 - H3 Qwen3-VL text encoding supports INT8 ConvRot and NVFP4 decoder layers.
   CUDA can load all layers into VRAM or stream them through two alternating
   buffers. Vulkan loads eligible projections and large NVFP4 block scales.
-- Qwen text encoders for MOSS, Fibo, Krea, Ideogram and ClipProj can load
-  unmodified projection weights through DirectStorage on CUDA and Vulkan.
+- Single-pass Qwen encoders for Ideogram, Fibo and Krea use staged uploads
+  by default on CUDA. Set `SLOPFAB_DIRECTSTORAGE=1` to request DirectStorage
+  for eligible weights. MOSS and ClipProj retain automatic selection.
+  Vulkan can still load eligible Qwen projections through DirectStorage.
 
 SlopFab reuses a verified file handle for reads from the same mapping.
+Windows can also read checkpoint ranges directly into pinned staging buffers,
+falling back to the mapped file if a read fails.
 Converted tensors, merged adapters and offloaded diffusion blocks still use
 staged uploads. If the driver or runtime lacks support or a read fails,
 SlopFab falls back to staged uploads.
