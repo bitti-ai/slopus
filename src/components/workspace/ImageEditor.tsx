@@ -46,6 +46,20 @@ import "../../styles/image-editor.css";
 const MIN_IMAGE_ZOOM = 0.1;
 const MAX_IMAGE_ZOOM = 8;
 
+type BoxClick = { clientX: number; clientY: number; id: string };
+const sameClickPosition = (click: BoxClick, event: PointerEvent) =>
+  Math.hypot(event.clientX - click.clientX, event.clientY - click.clientY) <= 3;
+
+function boxStack(canvas: SVGSVGElement, event: PointerEvent) {
+  // Use the painted shapes so lasso holes are excluded and resize handles count only once.
+  const ids = new Set<string>();
+  for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
+    const id = element.getAttribute("data-node");
+    if (id && canvas.contains(element)) ids.add(id);
+  }
+  return [...ids];
+}
+
 export function ImageEditor({ config, folderPath, onChange: changeConfig, onGenerate, onGenerateCharacterSheet, onGenerateExtend, onCancel, onOpenGenerator, onOpenReferences, workItems = [], openImage, onImageOpened, onBackNavigationChange }: {
   config: ProjectConfig; folderPath: string; onChange: (update: ConfigUpdate) => void;
   onGenerate: (template: GeneratorTemplate, count: number) => void; onCancel: (id: string) => Promise<void>; workItems?: readonly WorkItem[];
@@ -145,6 +159,7 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
   const [drawKind, setDrawKind] = useState<"object" | "text" | "group" | "lasso" | null>(null);
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const viewport = useRef<HTMLDivElement>(null);
+  const overlay = useRef<SVGSVGElement>(null);
   const pan = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const [panning, setPanning] = useState(false);
   const [draftBox, setDraftBox] = useState<ImageBox | null>(null);
@@ -160,7 +175,9 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
   const undo = useRef<ImageScene[]>([]);
   const redo = useRef<ImageScene[]>([]);
   const [, historyChanged] = useState(0);
-  const pointer = useRef<{ x: number; y: number; scene: ImageScene; id?: string; resize: boolean; box?: ImageBox; lasso?: ImagePoint[] } | null>(null);
+  const lastClick = useRef<BoxClick | null>(null);
+  useEffect(() => { lastClick.current = null; }, [scene, view, boxes, drawKind]);
+  const pointer = useRef<{ x: number; y: number; scene: ImageScene; id?: string; click?: BoxClick; resize: boolean; box?: ImageBox; lasso?: ImagePoint[] } | null>(null);
   useEffect(() => {
     if (!creationBlocked) return;
     pointer.current = null; setDraftBox(null); setDraftLasso(null); setDrawKind(null);
@@ -382,26 +399,44 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
     commit(next); setSelection(copy.id);
     requestAnimationFrame(() => focusNode(copy.id));
   };
-  const point = (event: PointerEvent<SVGSVGElement>) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
+  const point = (event: PointerEvent) => {
+    const bounds = overlay.current!.getBoundingClientRect();
     return { x: Math.round(Math.max(0, Math.min(1000, (event.clientX - bounds.left) / bounds.width * 1000))), y: Math.round(Math.max(0, Math.min(1000, (event.clientY - bounds.top) / bounds.height * 1000))) };
   };
-  const pointerDown = (event: PointerEvent<SVGSVGElement>) => {
-    if (event.button !== 0 || !boxes || (imageRoot && editingBlocked)) return;
+  const pointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    const canvas = overlay.current;
+    if (!canvas || event.button !== 0 || !boxes || (imageRoot && editingBlocked)) return;
     viewport.current?.focus({ preventScroll: true });
-    const target = event.target as SVGElement;
-    const id = drawKind ? undefined : target.dataset.node;
+    const target = event.target as SVGElement | HTMLElement;
+    const previous = lastClick.current;
+    lastClick.current = null;
+    let id = drawKind ? undefined : target.dataset.node;
     if (!id && !drawKind) { setSelection(root.id); return; }
+    const click = id ? { clientX: event.clientX, clientY: event.clientY, id } : undefined;
+    if (click && canvas.contains(target) && previous?.id === selected.id && sameClickPosition(previous, event)) {
+      const stack = boxStack(canvas, event);
+      const index = stack.indexOf(previous.id);
+      if (index >= 0) {
+        // Keep the selected box for a drag. Advance only if the press ends as a click.
+        id = previous.id;
+        click.id = stack[(index + 1) % stack.length];
+      }
+    }
     if (id) setSelection(id);
     const at = point(event);
     if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return;
-    pointer.current = { ...at, scene, id, resize: target.dataset.resize === "true" && !scene.nodes.find((node) => node.id === id)?.lasso, ...(drawKind === "lasso" ? { lasso: [at] } : {}) };
+    pointer.current = { ...at, scene, id, click, resize: target.dataset.resize === "true" && id === target.dataset.node, ...(drawKind === "lasso" ? { lasso: [at] } : {}) };
     if (drawKind === "lasso") setDraftLasso([at]);
-    event.currentTarget.setPointerCapture(event.pointerId);
+    canvas.setPointerCapture(event.pointerId);
   };
   const pointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    if (lastClick.current && !sameClickPosition(lastClick.current, event)) lastClick.current = null;
     if (drawKind === "lasso") updateLassoModifier(event);
     const start = pointer.current; if (!start) return;
+    if (start.click) {
+      if (sameClickPosition(start.click, event)) return;
+      start.click = undefined;
+    }
     const at = point(event);
     if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return;
     const original = start.scene.nodes.find((node) => node.id === start.id)?.box;
@@ -431,7 +466,10 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
   const pointerUp = (event: PointerEvent<SVGSVGElement>) => {
     pointerMove(event);
     const start = pointer.current;
-    if (start?.lasso) {
+    if (start?.click) {
+      lastClick.current = start.click;
+      setSelection(start.click.id);
+    } else if (start?.lasso) {
       const points = simplifyImageLasso(start.lasso);
       const x = Math.min(...points.map((point) => point.x)), y = Math.min(...points.map((point) => point.y));
       const width = Math.max(...points.map((point) => point.x)) - x, height = Math.max(...points.map((point) => point.y)) - y;
@@ -793,9 +831,9 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
         }}
         onPointerUpCapture={endPan} onPointerCancelCapture={endPan} onLostPointerCapture={endPan}
         onAuxClick={(event) => { if (event.button === 1) event.preventDefault(); }}>
-        <div className="image-frame" style={{ "--image-ratio": width / height, "--image-zoom": view.zoom, "--image-pan-x": `${view.x}px`, "--image-pan-y": `${view.y}px` } as CSSProperties}>
+        <div className="image-frame" onPointerDown={pointerDown} onPointerLeave={() => { lastClick.current = null; }} style={{ "--image-ratio": width / height, "--image-zoom": view.zoom, "--image-pan-x": `${view.x}px`, "--image-pan-y": `${view.y}px` } as CSSProperties}>
         {generationPreview ? <img src={`data:image/jpeg;base64,${generationPreview.frames[0]}`} alt="Image generation preview" draggable={false} /> : active && output?.imageDraft && !(imageRoot && scene.sourceImage) ? <div className="image-empty" role="status"><Image32 aria-hidden="true" /><strong>{work.status === "queued" ? "Queued" : "Generating"}</strong><span>The generated image will appear here.</span></div> : showResult ? <ReferenceImage key={output!.id} folderPath={folderPath} relativePath={output!.relativePath} sourcePath={output!.sourcePath} alt={output!.name} /> : imageRoot && scene.sourceImage ? <ReferenceImage folderPath={folderPath} relativePath={scene.sourceImage.relativePath} alt={scene.sourceImage.name} /> : output && !imageRoot && (output.relativePath || output.sourcePath) ? <ReferenceImage key={output.id} folderPath={folderPath} relativePath={output.relativePath} sourcePath={output.sourcePath} alt={output.name} onMeasured={!output.imageGeneration ? (size) => measureImportedImage(output.id, size) : undefined} /> : <div className="image-empty"><Image32 aria-hidden="true" /><strong>{templateSnapshot ? output!.name : imageRoot ? "Add an image to edit" : "Compose your image"}</strong><span>{templateSnapshot ? active ? "The generated image will appear here." : "No generated image yet." : imageRoot ? "Choose Add image file in the image bar menu, then enter an edit prompt." : "Add objects, text and groups, then describe them in the inspector."}</span></div>}
-        <svg className={`image-overlay ${drawKind ? "drawing" : ""} ${drawKind === "lasso" && lassoModifier ? `lasso-${lassoModifier}` : ""}`} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Image placement canvas" onPointerEnter={(event) => { if (drawKind === "lasso") updateLassoModifier(event); }} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { pointer.current = null; setDraftBox(null); setDraftLasso(null); }}>
+        <svg ref={overlay} className={`image-overlay ${drawKind ? "drawing" : ""} ${drawKind === "lasso" && lassoModifier ? `lasso-${lassoModifier}` : ""}`} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Image placement canvas" onPointerEnter={(event) => { if (drawKind === "lasso") updateLassoModifier(event); }} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { pointer.current = null; setDraftBox(null); setDraftLasso(null); }}>
           {boxes && scene.nodes.filter((node) => node.box).map((node) => {
             const box = pointer.current?.id === node.id && draftBox ? draftBox : node.box!;
             return <g key={node.id} className={selected.id === node.id ? "selected" : ""}>{node.lasso ? <path data-node={node.id} d={imageLassoPath(node, box)} fillRule="evenodd" vectorEffect="non-scaling-stroke" /> : <rect data-node={node.id} x={box.x} y={box.y} width={box.width} height={box.height} vectorEffect="non-scaling-stroke" />}{selected.id === node.id && !node.lasso && <rect className="image-box-handle" data-node={node.id} data-resize="true" x={box.x + box.width - 16} y={box.y + box.height - 16} width="16" height="16" />}</g>;
@@ -803,7 +841,7 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
           {draftLasso && <polygon className="image-box-draft" points={draftLasso.map(({ x, y }) => `${x},${y}`).join(" ")} fillRule="evenodd" vectorEffect="non-scaling-stroke" />}
           {draftBox && !pointer.current?.id && <rect className="image-box-draft" {...{ x: draftBox.x, y: draftBox.y, width: draftBox.width, height: draftBox.height }} />}
         </svg>
-        {boxes && scene.nodes.filter((node) => node.box).map((node) => { const box = pointer.current?.id === node.id && draftBox ? draftBox : node.box!; return <span key={node.id} className={`image-box-label${selected.box && selected.id !== node.id ? " image-box-label--muted" : ""}`} style={{ left: `${box.x / 10}%`, top: `${box.y / 10}%` }}>{node.name}</span>; })}
+        {boxes && scene.nodes.filter((node) => node.box).map((node) => { const box = pointer.current?.id === node.id && draftBox ? draftBox : node.box!; return <span key={node.id} data-node={node.id} className={`image-box-label${selected.box && selected.id !== node.id ? " image-box-label--muted" : ""}`} style={{ left: `${box.x / 10}%`, top: `${box.y / 10}%` }}>{node.name}</span>; })}
       </div></div>}
       {(error || work?.error) && <InfoBar className="image-error" severity="error" title="Couldn’t update the image" message={error ?? work?.error ?? ""} onClose={error ? () => setError(null) : undefined} />}
       <div className="image-status" role="status">{active && <ProgressBar value={work.progress * 100} aria-label="Image generation progress" />}<span>{active ? work.detail : extendMode && extendOptions ? `Zoom: ${extendSize?.width ?? "-"} \u00d7 ${extendSize?.height ?? "-"} px` : templateSnapshot ? `${templateSnapshot.kind === "extend" ? "Zoom" : "Character sheet"} · ${width} × ${height} px` : imageRoot ? editingBlocked ?? editPlan?.error ?? `${width} × ${height} · ${editPlan?.edits.length} edits in hierarchy order` : inputBlocked ?? (!isTauri() ? "Image generation is available in the desktop app." : `${width} × ${height}${isMiniMaxH3 ? "" : " · Placement boxes guide the prompt"}`)}</span></div>

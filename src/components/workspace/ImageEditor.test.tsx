@@ -938,6 +938,65 @@ it("walks the tree with arrow keys as a single tab stop and duplicates with Ctrl
   expect(screen.getByRole("button", { name: "Image" })).toHaveAttribute("tabindex", "0");
 });
 
+function overlappingBoxes() {
+  const initial = parseProjectConfig(fixture);
+  const nodes = initial.imageScene!.nodes;
+  nodes.push({ ...nodes[2], id: "front", name: "Front", box: { x: 320, y: 120, width: 360, height: 200 } });
+  const current = setup(initial);
+  const canvas = screen.getByLabelText("Image placement canvas");
+  Object.defineProperty(canvas, "setPointerCapture", { value: vi.fn() });
+  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 1000));
+  const front = canvas.querySelector('[data-node="front"]')!;
+  const title = canvas.parentElement!.querySelector('.image-box-label[data-node="title"]')!;
+  const selected = () => canvas.querySelector(".selected > rect")?.getAttribute("data-node");
+  const pointer = (type: "pointerDown" | "pointerMove" | "pointerUp", x: number, y: number, target: Element = canvas) => {
+    const event = createEvent[type](target);
+    Object.defineProperties(event, { button: { value: 0 }, pointerId: { value: 1 }, clientX: { value: x }, clientY: { value: y } });
+    fireEvent(target, event);
+  };
+  return { current, canvas, front, title, selected, pointer };
+}
+
+it("always selects and drags the box whose title is under the pointer", () => {
+  const { current, title, selected, pointer } = overlappingBoxes();
+  for (let i = 0; i < 2; i++) {
+    pointer("pointerDown", 360, 160, title);
+    pointer("pointerUp", 360, 160);
+    expect(selected()).toBe("title");
+  }
+  pointer("pointerDown", 360, 160, title);
+  pointer("pointerMove", 380, 170);
+  pointer("pointerUp", 380, 170);
+  expect(current().imageScene!.nodes[2].box).toMatchObject({ x: 370, y: 160 });
+});
+
+it("cycles through overlapping boxes until the pointer moves and lets a drag move the chosen box", () => {
+  const { current, canvas, front, selected, pointer } = overlappingBoxes();
+  const original = current().imageScene;
+  const click = () => {
+    pointer("pointerDown", 500, 200, front);
+    pointer("pointerUp", 501, 200);
+    return selected();
+  };
+  Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () =>
+    [...canvas.querySelectorAll("rect:not([data-resize])")].reverse() });
+  try {
+    expect([click(), click(), click(), click()]).toEqual(["front", "title", "group-rocket", "front"]);
+    pointer("pointerMove", 510, 200);
+    pointer("pointerMove", 500, 200);
+    expect([click(), click()]).toEqual(["front", "title"]);
+    expect(current().imageScene).toBe(original);
+    pointer("pointerDown", 500, 200, front);
+    pointer("pointerMove", 520, 200);
+    pointer("pointerUp", 520, 200);
+    expect(selected()).toBe("title");
+    expect(current().imageScene!.nodes[2].box).toMatchObject({ x: 370, y: 150 });
+    expect(current().imageScene!.nodes[3].box).toEqual(original!.nodes[3].box);
+  } finally {
+    Reflect.deleteProperty(document, "elementsFromPoint");
+  }
+});
+
 it("deletes a box selected on the canvas, supports undo, and leaves text editing alone", () => {
   const current = setup();
   const original = current().imageScene!;
