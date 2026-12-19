@@ -3418,6 +3418,7 @@ name = "slopus"
 version = "0.4.4"
 dependencies = [
  "base64 0.22.1",
+ "dirs",
  "getrandom 0.3.4",
  "image",
  "jpeg-encoder",

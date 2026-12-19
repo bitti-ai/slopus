@@ -359,6 +359,44 @@ describe("the settings screen", () => {
     expect(localStorage.getItem("slopus.reference-icon-automation.v1")).toBe("ask");
   });
 
+  it("saves independent local CUDA limits in MiB and restores or clears them in GiB", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { configurable: true, value: {} });
+    let limits: { vramMib: number | null; ramMib: number | null } = { vramMib: null, ramMib: null };
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "slopfab_status") return { state: "ready", cudaAvailable: true, models: [] };
+      if (command === "get_memory_limits") return limits;
+      if (command === "save_memory_limits") limits = (args as { limits: typeof limits }).limits;
+      return null;
+    });
+    const view = open(null);
+    fireEvent.click(tab("Diagnostics"));
+    const field = (name: string) => screen.getByRole("textbox", { name: `${name} limit (GiB)` }) as HTMLInputElement;
+    const set = (name: string, value: string) => {
+      fireEvent.change(field(name), { target: { value } });
+      fireEvent.blur(field(name));
+    };
+    await waitFor(() => expect(field("VRAM").disabled).toBe(false));
+    expect(field("VRAM").placeholder).toBe("Auto");
+    set("VRAM", "6");
+    await waitFor(() => expect(limits).toEqual({ vramMib: 6144, ramMib: null }));
+    set("RAM", "16");
+    await waitFor(() => expect(limits).toEqual({ vramMib: 6144, ramMib: 16384 }));
+    view.unmount();
+    open(null);
+    fireEvent.click(tab("Diagnostics"));
+    await waitFor(() => expect(field("VRAM").value).toBe("6"));
+    expect(field("RAM").value).toBe("16");
+    set("VRAM", "0");
+    expect(await screen.findByText(/Enter a positive VRAM limit/)).toBeTruthy();
+    expect(limits.vramMib).toBe(6144);
+    set("VRAM", "6,5");
+    await waitFor(() => expect(limits.vramMib).toBe(6656));
+    set("VRAM", "");
+    await waitFor(() => expect(limits).toEqual({ vramMib: null, ramMib: 16384 }));
+    set("RAM", "");
+    await waitFor(() => expect(limits).toEqual({ vramMib: null, ramMib: null }));
+  });
+
   it("keeps debug options off by default and remembers the Diagnostics choice", () => {
     const view = open();
     fireEvent.click(tab("Diagnostics"));

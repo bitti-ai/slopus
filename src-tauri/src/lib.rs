@@ -11,6 +11,7 @@ mod generation;
 #[cfg(target_os = "linux")]
 mod linux_webview;
 mod media;
+mod memory_limits;
 mod native_shell;
 mod project;
 mod slop;

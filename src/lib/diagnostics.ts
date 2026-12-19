@@ -80,3 +80,16 @@ export async function getDiagnosticLogInfo(): Promise<DiagnosticLogInfo | null> 
 export async function revealDiagnosticLog(): Promise<DiagnosticLogInfo | null> {
   return isTauri() ? invoke<DiagnosticLogInfo>("reveal_diagnostic_log") : null;
 }
+
+export interface MemoryLimits {
+  vramMib: number | null;
+  ramMib: number | null;
+}
+
+export function getMemoryLimits(): Promise<MemoryLimits> {
+  return invoke("get_memory_limits");
+}
+
+export function saveMemoryLimits(limits: MemoryLimits): Promise<void> {
+  return invoke("save_memory_limits", { limits });
+}

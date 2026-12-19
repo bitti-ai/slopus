@@ -19,7 +19,7 @@ import {
 } from "./ui/icons";
 import { WorkersSetting } from "./WorkersSettings";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
-import { revealDiagnosticLog } from "../lib/diagnostics";
+import { describeDiagnosticError, getMemoryLimits, revealDiagnosticLog, saveMemoryLimits, type MemoryLimits } from "../lib/diagnostics";
 import { isTauri } from "../lib/persistence";
 import { WeightSourcesEditor } from "./WeightSourcesEditor";
 import { LoraEditor, LoraLibrary, TemplateLorasEditor } from "./LoraSettings";
@@ -250,6 +250,59 @@ function PromptLlmSetting({ desktop }: { desktop: boolean }) {
 
 /* --- Diagnostics ------------------------------------------------------------------- */
 
+function memoryLimitMib(text: string, label: string) {
+  const value = text.trim().replace(",", ".");
+  if (!value) return null;
+  const mib = Math.round(Number(value) * 1024);
+  if (!/^(?:\d+\.?\d*|\.\d+)$/.test(value) || mib < 1 || mib > 0xffffffff) {
+    throw new Error(`Enter a positive ${label} limit in GiB or clear the field for Auto.`);
+  }
+  return mib;
+}
+
+function MemoryLimitsSetting({ desktop }: { desktop: boolean }) {
+  const [saved, setSaved] = useState<MemoryLimits>();
+  const [vram, setVram] = useState("");
+  const [ram, setRam] = useState("");
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    if (!desktop) return;
+    let disposed = false;
+    void getMemoryLimits().then((limits) => {
+      if (disposed || !limits) return;
+      setSaved(limits);
+      setVram(limits.vramMib ? String(limits.vramMib / 1024) : "");
+      setRam(limits.ramMib ? String(limits.ramMib / 1024) : "");
+    }).catch((reason) => { if (!disposed) setError(describeDiagnosticError(reason)); });
+    return () => { disposed = true; };
+  }, [desktop]);
+
+  const commit = async () => {
+    if (!saved) return;
+    setError(undefined);
+    try {
+      const limits = { vramMib: memoryLimitMib(vram, "VRAM"), ramMib: memoryLimitMib(ram, "RAM") };
+      if (limits.vramMib === saved.vramMib && limits.ramMib === saved.ramMib) return;
+      await saveMemoryLimits(limits);
+      setSaved(limits);
+    } catch (reason) { setError(describeDiagnosticError(reason)); }
+  };
+  const field = (label: string, value: string, onChange: (value: string) => void) => <label className="settings-memory-limit">
+    {label}
+    <TextField aria-label={`${label} limit (GiB)`} inputMode="decimal" width={76} placeholder="Auto" disabled={!saved}
+      value={value} onChange={onChange} onBlur={() => void commit()}
+      onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+  </label>;
+
+  return <>
+    <SettingsCard icon={<Gauge20 />} header="Memory limits (GiB)" description="Local CUDA only. Clear a field for Auto. Restart Slopus to apply changes.">
+      {field("VRAM", vram, setVram)}
+      {field("RAM", ram, setRam)}
+    </SettingsCard>
+    {error && <InfoBar severity="error" title="Memory limits" message={error} />}
+  </>;
+}
+
 function DiagnosticsSetting({ desktop, status, onBackendChange }: { desktop: boolean; status: SlopfabStatus | null; onBackendChange: () => void }) {
   const [backend, setBackend] = useState(loadInferenceBackend);
   const cudaAvailable = status?.cudaAvailable === true;
@@ -278,6 +331,7 @@ function DiagnosticsSetting({ desktop, status, onBackendChange }: { desktop: boo
         onBackendChange();
       }} options={[...(cudaAvailable ? [{ value: "cuda", label: "CUDA" }] : []), { value: "vulkan", label: "Vulkan" }]} />
     </SettingsCard>
+    <MemoryLimitsSetting desktop={desktop} />
     <SettingsCard icon={<Options20 />} header="Enable debug options" description="Show Debug Prompt in scene settings and the image inspector, and Debug Icon Prompt in reference details">
       <ToggleSwitch checked={debugEnabled} aria-label="Enable debug options" onChange={saveDebugOptionsEnabled} />
     </SettingsCard>

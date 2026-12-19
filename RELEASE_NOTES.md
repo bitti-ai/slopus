@@ -2,6 +2,7 @@
 
 ## 0.4.4
 
+- Set separate VRAM and RAM limits in Settings → Diagnostics to emulate smaller machines during local CUDA generation. Restart Slopus to apply changes.
 - Choose a SlopFab mastering template in Music export and switch between the original and mastered sound in the player. Export saves the version you hear.
 - Generate a separate Lipsync reference from a full audio file or a selected video clip with audio. HTDemucs isolates vocals and Whisper Small creates a transcript with clickable word timestamps. Both models are available under Other weights.
 - Slopus now opens with a small, centered splash window and a loading bar for at least two seconds. The workspace then opens at its saved size and position.

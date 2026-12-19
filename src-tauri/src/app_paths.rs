@@ -3,7 +3,11 @@ use tauri::{AppHandle, Manager};
 
 /// Keep the installed app identity stable while using a readable data directory.
 pub fn data_directory(app: &AppHandle) -> PathBuf {
-    app.path().local_data_dir().unwrap_or_else(|_| std::env::temp_dir()).join("Slopus")
+    in_local_data(app.path().local_data_dir().ok())
+}
+
+pub fn in_local_data(base: Option<PathBuf>) -> PathBuf {
+    base.unwrap_or_else(std::env::temp_dir).join("Slopus")
 }
 
 /// Runs before WebView2 opens its profile or diagnostics opens the current log.

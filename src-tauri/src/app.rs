@@ -17,6 +17,8 @@ fn open_app_releases() -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Slopfab reads the process environment. Set it before Tauri starts threads.
+    crate::memory_limits::apply_at_startup();
     tauri::Builder::default()
         .setup(|app| {
             use tauri::Manager as _;
@@ -222,6 +224,8 @@ pub fn run() {
             cuda_support::open_cuda_download,
             commands::diagnostics::write_diagnostic_log,
             commands::diagnostics::diagnostic_log_info,
+            crate::memory_limits::get_memory_limits,
+            crate::memory_limits::save_memory_limits,
             commands::diagnostics::reveal_diagnostic_log,
             commands::project::open_project,
             commands::project::delete_project,
