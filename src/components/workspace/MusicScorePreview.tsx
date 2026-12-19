@@ -117,7 +117,8 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
   const { width, height } = size;
   const first = page * barsPerPage;
   const start = score.bars[first].start, end = score.bars[first + barsPerPage]?.start ?? score.duration;
-  const playhead = usePlayhead(audio, playing, start * seconds, end * seconds);
+  const lastPage = end === score.duration;
+  const playhead = usePlayhead(audio, playing, start * seconds, lastPage && duration ? duration : end * seconds);
   const layout = useMemo(() => {
     const notes = score.notes.filter(note => note.start < end && note.end > start);
     const pitches = notes.map(note => note.pitch);
@@ -179,13 +180,13 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
       onClick={event => {
         const fraction = (event.clientX - event.currentTarget.getBoundingClientRect().left) / width;
         const target = (start + (end - start) * clamp(fraction)) * seconds;
-        if (fraction >= 0 && target <= duration) onSeek(target);
+        if (fraction >= 0 && duration > 0) onSeek(Math.min(target, duration));
       }}>
       {layout.drawing}
       {layout.boxes.map(({ note, rect }, i) => duration > 0 && cursor >= note.start && cursor < note.end &&
         <rect key={i} {...rect} className="score-active-note" />)}
     </svg>
-    <i className="score-cursor" ref={playhead.cursor} hidden={!duration || cursor < start || cursor >= end} />
+    <i className="score-cursor" ref={playhead.cursor} hidden={!duration || cursor < start || (!lastPage && cursor >= end)} />
   </div>;
 });
 
@@ -196,7 +197,11 @@ export function MusicScorePreview(props: Props) {
   // Parse drafts when switching to Melody, never on every keystroke.
   const score = useScore(editing && !asset ? "" : abc);
   const source = editing || !abc || score === null;
-  const seconds = score?.secondsPerWhole ?? (duration || (asset?.durationMs ?? 0) / 1000 || song.settings.duration) / (score?.duration ?? 1);
+  // The rendered recording can be shorter or longer than the written tempo
+  // implies. Use one scale for notes, section jumps, seeking and playback.
+  const recordingLength = duration || (asset?.durationMs ?? 0) / 1000;
+  const seconds = score && recordingLength > 0 ? recordingLength / score.duration
+    : score?.secondsPerWhole ?? song.settings.duration / (score?.duration ?? 1);
   const [position, syncCursor] = useScoreCursor(score, seconds, props.audio, props.playing);
   const cursor = asset ? position : 0;
   const bar = score ? score.bars.reduce((index, bar, i) => cursor >= bar.start ? i : index, 0) : 0;

@@ -43,7 +43,8 @@ export function usePlayhead(audio: MusicAudio, playing: boolean, start: number, 
     slide(tint.current, 100, 0);
 
     const sync = (event?: Event) => {
-      const elapsed = (media.currentTime - start) * 1000;
+      const time = media.ended && Number.isFinite(media.duration) ? media.duration : media.currentTime;
+      const elapsed = (time - start) * 1000;
       const run = playing && !media.paused && !media.seeking && !media.ended &&
         media.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA && event?.type !== "waiting";
       if (event?.type === "timeupdate" && run && animations[0]?.playState === "running") {
@@ -93,8 +94,10 @@ export function useScoreCursor(score: MusicScore | null | undefined, seconds: nu
   const update = useMemo(() => {
     let index = -1;
     return () => {
-      if (!audio.current || !boundaries.length) return;
-      const time = audio.current.currentTime / seconds;
+      const media = audio.current;
+      if (!media || !score || !boundaries.length) return;
+      // Avoid rounding back into the last note when converting from seconds.
+      const time = media.ended || media.currentTime >= media.duration ? score.duration : media.currentTime / seconds;
       if (index >= 0 && time >= boundaries[index] && time < (boundaries[index + 1] ?? Infinity)) return;
       let low = 0, high = boundaries.length;
       while (low + 1 < high) {
@@ -105,7 +108,7 @@ export function useScoreCursor(score: MusicScore | null | undefined, seconds: nu
       index = low;
       setCursor(boundaries[index]);
     };
-  }, [audio, boundaries, seconds]);
+  }, [audio, boundaries, score, seconds]);
   useLayoutEffect(() => {
     const media = audio.current;
     if (!media || !boundaries.length) return;
@@ -115,10 +118,12 @@ export function useScoreCursor(score: MusicScore | null | undefined, seconds: nu
     else update();
     media.addEventListener("timeupdate", update);
     media.addEventListener("seeking", update);
+    media.addEventListener("ended", update);
     return () => {
       if (playing) cancelAnimationFrame(frame);
       media.removeEventListener("timeupdate", update);
       media.removeEventListener("seeking", update);
+      media.removeEventListener("ended", update);
     };
   }, [audio, boundaries, playing, update]);
   return [cursor, update] as const;

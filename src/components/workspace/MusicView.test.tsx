@@ -654,6 +654,7 @@ it.each(["Grid", "List"])("opens a generated score from %s and follows playback 
   second.settings.abc = `X:1
 M:4/4
 L:1/4
+Q:1/4=60
 V: Vocal
 V: Ins
 K:C
@@ -675,20 +676,22 @@ G4|Z|`;
   expect(await screen.findByRole("img", { name: "ABC melody" })).toBeVisible();
   expect(loadAudioWaveform).toHaveBeenCalledWith("C:/Music", config.assets[0], song.assetId);
   const audio = container.querySelector("audio")!;
-  Object.defineProperty(audio, "duration", { value: 30 });
+  // The six written bars take 12 seconds at 120 BPM, but the audio lasts 30.
+  Object.defineProperty(audio, "duration", { value: 30, configurable: true });
   fireEvent.loadedMetadata(audio);
-  audio.currentTime = 2.5;
+  audio.currentTime = 6.25;
   fireEvent.timeUpdate(audio);
   expect(screen.getByText("Bar 2 of 6")).toBeVisible();
-  expect(screen.getByRole("slider", { name: "Song playback position" })).toHaveValue("2.5");
-  expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveValue("2.5");
-  expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveAttribute("aria-valuetext", "0:02 of 0:30");
-  fireEvent.change(screen.getByRole("slider", { name: "Seek waveform" }), { target: { value: 9 } });
-  expect(audio.currentTime).toBe(9);
+  expect(screen.getByRole("slider", { name: "Song playback position" })).toHaveValue("6.25");
+  expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveValue("6.25");
+  expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveAttribute("aria-valuetext", "0:06 of 0:30");
+  fireEvent.change(screen.getByRole("slider", { name: "Seek waveform" }), { target: { value: 22.5 } });
+  expect(audio.currentTime).toBe(22.5);
   expect(screen.getByText("Bar 5 of 6")).toBeVisible();
   expect(container.querySelector(".score-active-note")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "ABC source" }));
   expect(container.querySelector("mark")).toHaveTextContent("G4");
+  audio.currentTime = 0;
   fireEvent.ended(audio);
   expect(await screen.findByRole("heading", { name: "Music > Second" })).toBeVisible();
   expect(screen.getByRole("img", { name: "ABC melody" })).toBeVisible();
@@ -698,6 +701,23 @@ G4|Z|`;
   expect(block("Vocal")).toHaveAttribute("x", block("Instrument").getAttribute("x"));
   expect(block("Vocal").getAttribute("y")).not.toBe(block("Instrument").getAttribute("y"));
   expect(container.querySelectorAll(".score-guide")).toHaveLength(3);
+  // The second song ends early relative to the written 24 seconds, on a
+  // partial page with a vocal and three sustained chord tones.
+  Object.defineProperty(audio, "duration", { value: 21 });
+  fireEvent.loadedMetadata(audio);
+  fireEvent.click(screen.getByRole("button", { name: /verse/i }));
+  expect(audio.currentTime).toBe(14);
+  audio.currentTime = 20.9;
+  fireEvent.timeUpdate(audio);
+  expect(container.querySelectorAll(".score-active-note")).toHaveLength(4);
+  audio.currentTime = 21;
+  fireEvent.ended(audio);
+  expect(screen.getByText("Score ended")).toBeVisible();
+  expect(container.querySelector(".score-grid .score-cursor")).toBeVisible();
+  expect(container.querySelector(".score-active-note")).toBeNull();
+  audio.currentTime = 0;
+  fireEvent.seeking(audio);
+  expect(screen.getByText(/Bar 1 of 6/)).toBeVisible();
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.getByRole("button", { name: "Select Second" })).toHaveAttribute("aria-pressed", "true");
 });

@@ -65,3 +65,23 @@ it("skips React renders between score changes and follows rests, bars and backwa
   unmount();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it("finishes the last note and pins the cursor even when the audio clock rounds down", () => {
+  const media = document.createElement("audio");
+  const audio = { current: media };
+  const score = parseMusicScore("X:1\nM:4/4\nL:1/4\nK:C\nC4|D4|")!;
+  Object.defineProperty(media, "duration", { value: 5 });
+  media.currentTime = 4.99999;
+  const animation = { currentTime: 0, pause: vi.fn(), cancel: vi.fn() };
+  function LastBar() {
+    const [position] = useScoreCursor(score, 2.5, audio, false);
+    const { cursor } = usePlayhead(audio, false, 2.5, 5);
+    return <i ref={node => { cursor.current = node && Object.assign(node, { animate: () => animation }); }}>{position}</i>;
+  }
+  const { container } = render(<LastBar />);
+  expect(container.textContent).toBe("1");
+  Object.defineProperty(media, "ended", { value: true });
+  fireEvent.ended(media);
+  expect(container.textContent).toBe("2");
+  expect(animation.currentTime).toBe(2500);
+});
