@@ -91,3 +91,11 @@ it("lists generated songs across folders, excluding drafts and missing audio", (
   config.assets = [options().asset];
   expect(musicExportSongs(config)).toEqual([{ song, asset: config.assets[0], label: "Jazz / Evening" }]);
 });
+
+it("encodes the captured master without reading the original project song", async () => {
+  const mastered = new Blob(["captured master"]);
+  const read = vi.spyOn(mastered, "arrayBuffer");
+  await runMusicExport({ ...options(), mastered });
+  expect(read).toHaveBeenCalledOnce();
+  expect(readMediaFileBytes).not.toHaveBeenCalled();
+});

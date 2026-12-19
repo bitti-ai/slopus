@@ -64,6 +64,7 @@ export async function musicExportSupport(format: MusicExportFormat, bitrate: num
 }
 
 export interface RunMusicExportOptions {
+  mastered?: Blob;
   folderPath: string; asset: ProjectAsset; title: string; settings: MusicExportSettings;
   cancelled: () => boolean; onProgress: (progress: ExportProgress) => void;
 }
@@ -75,7 +76,7 @@ export async function runMusicExport(options: RunMusicExportOptions): Promise<Ui
   const choice = MUSIC_EXPORT_FORMATS.find((item) => item.value === options.settings.format);
   if (!choice || !await musicExportSupport(choice.value, options.settings.bitrate)) throw new Error("This audio format cannot be encoded on this device. Choose another format.");
   options.onProgress({ phase: "preparing", framesDone: 0, frameCount: 1, detail: "Reading song…" });
-  const bytes = await readMediaFileBytes(options.folderPath, options.asset);
+  const bytes = options.mastered ? await options.mastered.arrayBuffer() : await readMediaFileBytes(options.folderPath, options.asset);
   check();
   options.onProgress({ phase: "mixing", framesDone: 0, frameCount: 1, detail: "Decoding audio…" });
   // Web Audio resamples to 48 kHz. This matches Opus's output clock and keeps

@@ -2,6 +2,7 @@
 
 ## 0.4.4
 
+- Choose a SlopFab mastering template in Music export and switch between the original and mastered sound in the player. Export saves the version you hear.
 - Generate a separate Lipsync reference from a full audio file or a selected video clip with audio. HTDemucs isolates vocals and Whisper Small creates a transcript with clickable word timestamps. Both models are available under Other weights.
 - Slopus now opens with a small, centered splash window and a loading bar for at least two seconds. The workspace then opens at its saved size and position.
 - Slopus checks common model folders and local file indexes first, then scans remaining folders in parallel. It verifies renamed weights with SHA-256.
@@ -13,7 +14,7 @@
 - Import a song from the Music toolbar or context menu to keep a playable recording and transcribe its melody and chords to ABC. Download SheetSage2 in Settings → Generators → Other.
 - Generated songs show the seed, composer and renderer used. Copy the seed or reuse an available template from the Generation panel.
 - On Windows, Slopus and LAN workers support DirectStorage for eligible H3 and Qwen weights on CUDA and Vulkan. MOSS and Fibo also use it for diffusion weights on Vulkan.
-- Updated SlopFab to revision `21e93db8` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 39.
+- Updated SlopFab to revision `e4b89cdf` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 39.
 
 ## 0.4.3
 

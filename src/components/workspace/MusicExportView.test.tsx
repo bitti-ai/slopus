@@ -1,26 +1,36 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { MusicExportView } from "./MusicExportView";
 import { createProjectConfig } from "../../lib/project";
 import { newSong } from "../../lib/music";
+import { masterSong } from "../../lib/mastering";
 import { musicExportSupport } from "../../lib/musicExport";
 import { startMusicExportJob } from "../../lib/exportJob";
 import { readMediaFileUrl } from "../../lib/persistence";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../lib/persistence", () => ({ isTauri: () => true, readMediaFileUrl: vi.fn(async () => "blob:music") }));
+vi.mock("../../lib/mastering", () => ({
+  masterSong: vi.fn(),
+  masteringTemplates: async () => [
+    { name: "universal", description: "Gentle balance" },
+    { name: "tape", description: "Warm saturation" },
+  ],
+}));
 vi.mock("../../lib/musicExport", async (original) => ({ ...await original<typeof import("../../lib/musicExport")>(), musicExportSupport: vi.fn(async () => true) }));
 vi.mock("../../lib/exportJob", () => ({ startMusicExportJob: vi.fn(), useExportJob: () => ({ status: "completed", progress: null, outcome: null }), isExportActive: () => false,
   dismissExportOutcome: vi.fn(), exportFraction: () => 0, cancelExportJob: vi.fn() }));
 beforeEach(() => {
   localStorage.clear(); vi.clearAllMocks();
+  vi.mocked(readMediaFileUrl).mockResolvedValue("blob:music");
+  vi.mocked(masterSong).mockResolvedValue(new Blob(["master"]));
   vi.mocked(musicExportSupport).mockResolvedValue(true);
   vi.mocked(invoke).mockResolvedValue("D:/song.m4a");
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
-  vi.stubGlobal("URL", Object.assign(URL, { revokeObjectURL: vi.fn() }));
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:master"), revokeObjectURL: vi.fn() }));
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function config() {
@@ -125,4 +135,64 @@ it("plays, seeks, adjusts volume and advances songs with the shared music contro
   fireEvent.ended(audio);
   expect(audio.play).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Play music" })).toBeInTheDocument();
+});
+
+it("previews the selected master, preserves position and exports the version heard", async () => {
+  const blob = new Blob(["tape"]);
+  vi.mocked(masterSong).mockResolvedValue(blob);
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  const view = render(<MusicExportView config={config()} folderPath="D:/Music" />);
+  const audio = screen.getByLabelText("Music export playback") as HTMLAudioElement;
+  await waitFor(() => expect(audio).toHaveAttribute("src", "blob:music"));
+  Object.defineProperty(audio, "duration", { configurable: true, value: 30 });
+  fireEvent.loadedMetadata(audio);
+  fireEvent.play(audio);
+  audio.currentTime = 12.5;
+  fireEvent.click(screen.getByRole("combobox", { name: "Mastering" }));
+  fireEvent.click(screen.getByRole("option", { name: /Tape/ }));
+  await waitFor(() => expect(audio).toHaveAttribute("src", "blob:master"));
+  expect(masterSong).toHaveBeenCalledWith("blob:music", "D:/Music", "tape", expect.any(AbortSignal));
+  expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
+  audio.currentTime = 0;
+  fireEvent.loadedMetadata(audio);
+  fireEvent.canPlay(audio);
+  expect(audio.currentTime).toBe(12.5);
+  expect(audio.play).toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Export…" }));
+  await waitFor(() => expect(startMusicExportJob).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(startMusicExportJob).mock.calls[0][0].mastered).toBe(blob);
+  fireEvent.click(screen.getByRole("button", { name: "Disable mastering", pressed: true }));
+  expect(audio).toHaveAttribute("src", "blob:music");
+  fireEvent.click(screen.getByRole("button", { name: "Export…" }));
+  await waitFor(() => expect(startMusicExportJob).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(startMusicExportJob).mock.calls[1][0].mastered).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Enable mastering", pressed: false }));
+  expect(audio).toHaveAttribute("src", "blob:master");
+  expect(masterSong).toHaveBeenCalledTimes(1);
+  view.unmount();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:master");
+});
+
+it("cancels a pending master on song change and never exports a stale result or a failed master", async () => {
+  let finish!: (blob: Blob) => void;
+  vi.mocked(masterSong).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+    .mockRejectedValueOnce(new Error("Cannot process this recording"));
+  vi.mocked(readMediaFileUrl).mockImplementation(async (_, asset) => "blob:" + asset.relativePath);
+  render(<MusicExportView config={config()} folderPath="D:/Music" />);
+  const audio = screen.getByLabelText("Music export playback");
+  await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/audio.wav"));
+  fireEvent.click(screen.getByRole("button", { name: "Enable mastering" }));
+  expect(masterSong).toHaveBeenCalledWith("blob:media/audio.wav", "D:/Music", "universal", expect.any(AbortSignal));
+  expect(screen.getByRole("button", { name: "Export…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Play music" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Export song Morning" }));
+  await screen.findByText(/Cannot process this recording/);
+  expect(vi.mocked(masterSong).mock.calls[0][3].aborted).toBe(true);
+  await act(async () => finish(new Blob(["stale"])));
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(audio).not.toHaveAttribute("src");
+  expect(screen.getByRole("button", { name: "Export…" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Disable mastering" }));
+  expect(audio).toHaveAttribute("src", "blob:media/second.wav");
+  expect(screen.getByRole("button", { name: "Export…" })).toBeEnabled();
 });
