@@ -48,8 +48,10 @@ it("exports the selected generated song and format, remembering preferences", as
   expect(screen.getByRole("button", { name: "Export song Jazz / Evening" })).toHaveAttribute("aria-pressed", "true");
   await waitFor(() => expect(screen.getByRole("button", { name: "Export…" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Export song Morning" }));
+  expect(screen.getAllByRole("combobox")[0]).toHaveAccessibleName("Mastering");
   fireEvent.click(screen.getByRole("combobox", { name: "Format" }));
   fireEvent.click(screen.getByRole("option", { name: "M4A · AAC" }));
+  expect(screen.getAllByRole("combobox")[0]).toHaveAccessibleName("Mastering");
   fireEvent.click(screen.getByRole("combobox", { name: "Bitrate" }));
   fireEvent.click(screen.getByRole("option", { name: "256 kbps" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Export…" })).toBeEnabled());

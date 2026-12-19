@@ -149,11 +149,6 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
       <section id="music-export-settings" className="export-settings" aria-label="Export settings">
         <div className="export-settings__scroll">
           <PropSection title="Output" persistKey="export.music.output">
-            <PropRow label="Format" htmlFor="music-export-format"><ComboBox id="music-export-format" value={settings.format} disabled={choosing}
-              onChange={(format) => choose({ format: format as MusicExportFormat })}
-              options={MUSIC_EXPORT_FORMATS.map(({ value, label }) => ({ value, label, disabled: support[value] !== true,
-                description: support[value] === false ? "Unavailable on this device" : support[value] === undefined ? "Checking support…" : undefined }))} /></PropRow>
-            {musicExportUsesBitrate(settings.format) && <PropRow label="Bitrate" htmlFor="music-export-bitrate"><ComboBox id="music-export-bitrate" value={String(settings.bitrate)} options={MUSIC_EXPORT_BITRATES} disabled={choosing} onChange={(value) => choose({ bitrate: Number(value) })} /></PropRow>}
             <PropRow label="Mastering" htmlFor="music-export-mastering">
               <ComboBox id="music-export-mastering" value={mastering.value} onChange={selectMastering}
                 disabled={choosing || !mastering.templates.length}
@@ -161,6 +156,11 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
                   value: name, label: name.charAt(0).toUpperCase() + name.slice(1), description,
                 }))]} />
             </PropRow>
+            <PropRow label="Format" htmlFor="music-export-format"><ComboBox id="music-export-format" value={settings.format} disabled={choosing}
+              onChange={(format) => choose({ format: format as MusicExportFormat })}
+              options={MUSIC_EXPORT_FORMATS.map(({ value, label }) => ({ value, label, disabled: support[value] !== true,
+                description: support[value] === false ? "Unavailable on this device" : support[value] === undefined ? "Checking support…" : undefined }))} /></PropRow>
+            {musicExportUsesBitrate(settings.format) && <PropRow label="Bitrate" htmlFor="music-export-bitrate"><ComboBox id="music-export-bitrate" value={String(settings.bitrate)} options={MUSIC_EXPORT_BITRATES} disabled={choosing} onChange={(value) => choose({ bitrate: Number(value) })} /></PropRow>}
             <PropRow label="Sample rate"><span>48 kHz</span></PropRow>
           </PropSection>
           <div className="export-messages">
