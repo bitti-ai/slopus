@@ -394,6 +394,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
             </div>)}
             {visibleSongs.map((song, index) => {
               const asset = config.assets.find((item) => item.id === song.assetId && item.kind === "audio" && item.relativePath);
+              const isPlaying = playing && playerSong?.id === song.id;
               const work = workItems.find((item) => item.sceneId === song.id && isWorkActive(item));
               const generated = Boolean(song.assetId || song.generation || song.status === "completed");
               const state = asset ? "playable" : generated ? "unavailable" : "draft";
@@ -410,7 +411,10 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
                   <span className="music-song__status" id={`music-status-${song.id}`}>{work ? `${work.detail} · ${Math.round(work.progress * 100)}%` : asset ? `Ready · ${time((asset.durationMs ?? 0) / 1000)}` : generated ? "Audio unavailable" : song.status === "draft" ? "Draft · Not generated" : song.status}</span>
                 </button>
                 {work ? <span className="music-song__play music-song__progress"><ProgressRing size={20} value={work.status !== "queued" && work.progress > 0 ? work.progress * 100 : undefined} aria-label={`${song.title} generation progress`} /></span>
-                  : asset && <button type="button" className="icon-button music-song__play" aria-label={`Play ${song.title}`} onClick={() => startSong(asset)}><Play16 /></button>}
+                  : asset && <button type="button" className="icon-button music-song__play"
+                    aria-label={`${isPlaying ? "Pause" : "Play"} ${song.title}`} onClick={isPlaying ? toggle : () => startSong(asset)}>
+                    {isPlaying ? <Pause16 /> : <Play16 />}
+                  </button>}
               </div>;
             })}
           </div>}

@@ -754,6 +754,43 @@ G4|Z|`;
   expect(screen.getByRole("button", { name: "Select Second" })).toHaveAttribute("aria-pressed", "true");
 });
 
+it("keeps the active song's card in sync with pause, resume and track changes", async () => {
+  const songs = ["First", "Second"].map(title => ({ ...newSong(), title, assetId: title }));
+  const assets = songs.map(song => ({ id: song.assetId, kind: "audio" as const, name: song.title,
+    relativePath: `media/${song.title}.wav`, durationMs: 30000, mimeType: "audio/wav", createdAt: song.createdAt }));
+  vi.mocked(readMediaFileUrl).mockImplementation(async (_, asset) => `blob:${asset.relativePath}`);
+  const { container } = render(<Harness initial={{ ...createConfig(), musicSongs: songs, assets }} />);
+  const audio = container.querySelector("audio")!;
+  const button = (name: string) => screen.getByRole("button", { name });
+  fireEvent.click(button("Play First"));
+  await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/First.wav"));
+  fireEvent.canPlay(audio);
+  fireEvent.play(audio);
+  expect(button("Play Second")).toBeEnabled();
+  audio.currentTime = 12;
+  vi.mocked(audio.pause).mockClear();
+  fireEvent.click(button("Pause First"));
+  expect(audio.pause).toHaveBeenCalledOnce();
+  fireEvent.pause(audio);
+  expect(button("Play music")).toBeEnabled();
+  fireEvent.click(button("List view"));
+  fireEvent.click(button("Play First"));
+  expect(audio.play).toHaveBeenCalledTimes(2);
+  expect(audio.currentTime).toBe(12);
+  expect(readMediaFileUrl).toHaveBeenCalledOnce();
+  fireEvent.play(audio);
+  expect(button("Pause First")).toBeEnabled();
+  fireEvent.click(button("Next song"));
+  await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/Second.wav"));
+  fireEvent.canPlay(audio);
+  fireEvent.play(audio);
+  expect(button("Play First")).toBeEnabled();
+  expect(button("Pause Second")).toBeEnabled();
+  fireEvent.click(button("Pause music"));
+  fireEvent.pause(audio);
+  expect(button("Play Second")).toBeEnabled();
+});
+
 it("plays generated audio and creates a reference for the context-clicked song", async () => {
   const first = { ...newSong(), title: "First", status: "completed" as const, assetId: "song-a" };
   const second = { ...newSong(), title: "Second", status: "completed" as const, assetId: "song-b" };
