@@ -34,11 +34,16 @@ it("moves playheads on the compositor, corrects drift gently and repositions on 
   expect(animation.currentTime).toBe(3000);
   fireEvent.waiting(media);
   expect(animation.pause).toHaveBeenCalledOnce();
+  media.currentTime = 7.9999995;
+  animation.play.mockClear();
+  fireEvent.seeked(media);
+  expect(animation.currentTime).toBe(0);
+  expect(animation.play).toHaveBeenCalledOnce();
   unmount();
   expect(animation.cancel).toHaveBeenCalledOnce();
   media.currentTime = 12;
   fireEvent.timeUpdate(media);
-  expect(animation.currentTime).toBe(3000);
+  expect(animation.currentTime).toBe(0);
 });
 
 it("skips React renders between score changes and follows rests, bars and backward seeks", () => {

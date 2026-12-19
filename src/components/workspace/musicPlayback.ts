@@ -3,6 +3,10 @@ import type { MusicScore } from "../../lib/musicScore";
 
 export type MusicAudio = RefObject<HTMLAudioElement | null>;
 
+// Chromium truncates seeks to whole microseconds. A seek to a bar line can
+// therefore read back just before the new bar, even after seeking finishes.
+const clockStepSeconds = 1e-6;
+
 // Keep the low-frequency time display and seek inputs local to the controls.
 // Updating MusicView here would also rebuild the library and inspector.
 export function useAudioPosition(audio: MusicAudio) {
@@ -63,7 +67,7 @@ export function usePlayhead(audio: MusicAudio, playing: boolean, start: number, 
       for (const animation of animations) {
         animation.playbackRate = media.playbackRate;
         animation.currentTime = Math.max(0, Math.min(duration, elapsed));
-        if (run && elapsed >= 0 && elapsed < duration) animation.play();
+        if (run && elapsed >= -clockStepSeconds * 1000 && elapsed < duration) animation.play();
         else animation.pause();
       }
     };
@@ -97,7 +101,8 @@ export function useScoreCursor(score: MusicScore | null | undefined, seconds: nu
       const media = audio.current;
       if (!media || !score || !boundaries.length) return;
       // Avoid rounding back into the last note when converting from seconds.
-      const time = media.ended || media.currentTime >= media.duration ? score.duration : media.currentTime / seconds;
+      const time = media.ended || media.currentTime >= media.duration
+        ? score.duration : (media.currentTime + clockStepSeconds) / seconds;
       if (index >= 0 && time >= boundaries[index] && time < (boundaries[index + 1] ?? Infinity)) return;
       let low = 0, high = boundaries.length;
       while (low + 1 < high) {
@@ -118,11 +123,13 @@ export function useScoreCursor(score: MusicScore | null | undefined, seconds: nu
     else update();
     media.addEventListener("timeupdate", update);
     media.addEventListener("seeking", update);
+    media.addEventListener("seeked", update);
     media.addEventListener("ended", update);
     return () => {
       if (playing) cancelAnimationFrame(frame);
       media.removeEventListener("timeupdate", update);
       media.removeEventListener("seeking", update);
+      media.removeEventListener("seeked", update);
       media.removeEventListener("ended", update);
     };
   }, [audio, boundaries, playing, update]);

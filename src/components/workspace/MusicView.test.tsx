@@ -640,13 +640,45 @@ it("keeps the editor mounted when changing a rendered score and leaves the origi
   expect(latest.musicSongs![1]).toMatchObject({ status: "draft", assetId: null, generation: null, settings: { abc: abc + "GA" } });
 });
 
-it.each(["Grid", "List"])("opens a generated score from %s and follows playback and waveform seeks", async view => {
+function stubScorePreview() {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("Worker", class {
     onmessage?: (event: { data: unknown }) => void;
     postMessage(abc: string) { this.onmessage?.({ data: parseMusicScore(abc) }); }
     terminate() {}
   });
+}
+
+it("selects the first bar of each section when the audio clock truncates fractional seeks", async () => {
+  stubScorePreview();
+  const song = { ...newSong(), title: "Sections", status: "completed" as const, assetId: "song" };
+  song.settings.abc = "X:1\nM:4/4\nL:1/4\nK:C\n% Intro\nC4|D4|E4|F4|\n% Verse\nG4|A4|B4|c4|\n% Chorus\nd4|";
+  const { container } = render(<Harness initial={{ ...createConfig(), musicSongs: [song], assets: [
+    { id: song.assetId, kind: "audio", name: song.title, relativePath: "media/song.wav", durationMs: 20000,
+      mimeType: "audio/wav", createdAt: song.createdAt },
+  ] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Select Sections" }));
+  const audio = container.querySelector("audio")!;
+  let time = 0;
+  Object.defineProperties(audio, {
+    duration: { value: 20 },
+    currentTime: { get: () => time, set: (value: number) => { time = Math.trunc(value * 1e6) / 1e6; } },
+  });
+  fireEvent.loadedMetadata(audio);
+  const sections = await screen.findByRole("navigation", { name: "Song sections" });
+  for (const [name, bar] of [["Verse", 5], ["Chorus", 9], ["Verse", 5], ["Intro", 1]] as const) {
+    const button = within(sections).getByRole("button", { name: new RegExp(name) });
+    fireEvent.click(button);
+    fireEvent.seeked(audio);
+    expect(audio.currentTime).toBeCloseTo((bar - 1) * 20 / 9, 5);
+    expect(button).toHaveAttribute("aria-current", "true");
+    expect(screen.getByText(name + " · Bar " + bar + " of 9")).toBeVisible();
+    expect(container.querySelector(".score-grid .score-cursor")).toBeVisible();
+  }
+});
+
+it.each(["Grid", "List"])("opens a generated score from %s and follows playback and waveform seeks", async view => {
+  stubScorePreview();
   const song = { ...newSong(), title: "First", status: "completed" as const, assetId: "song-a" };
   const abc = "X:1\nM:4/4\nQ:1/4=120\nL:1/4\nK:C\nC4|D4|E4|F4|G4|A4|";
   song.generation = { generatorId: song.generatorId, style: "Jazz", settings: song.settings, steps: 10, seed: 1, abc };
