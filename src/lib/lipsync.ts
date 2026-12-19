@@ -17,8 +17,10 @@ export async function generateLipsync(reference: ProjectReference, folder: strin
     throw new Error("Cannot decode the audio in this reference. Choose a sound file or a video with a supported audio track.");
   });
   signal.throwIfAborted();
-  const range = reference.audio ?? reference.video;
-  const samples = referenceAudioPcm(decoded, range?.startSeconds ?? 0, range?.durationSeconds ?? 15, "lipsync");
+  // The sound trim is only for scene conditioning. A video reference can
+  // represent a single shot within a longer file, so keep its clip range.
+  const clip = reference.video;
+  const samples = referenceAudioPcm(decoded, clip?.startSeconds ?? 0, clip?.durationSeconds ?? decoded.duration, "lipsync");
   return invokeAudioJob<VocalTrack>("generate_lipsync", samples, folder, id, signal, progress, {
     "x-demucs": encodeURIComponent(demucs),
     "x-whisper": encodeURIComponent(whisper),

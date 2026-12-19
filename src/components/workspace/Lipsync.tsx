@@ -41,11 +41,13 @@ export function LipsyncAction({ reference, folderPath, assets, work, onGenerate,
     {message && <InfoBar severity="error" title="Couldn’t generate Lipsync" message={message} onClose={() => { setError(undefined); setPending(undefined); }} />}
     {active ? <button type="button" className="primary-button" disabled={active.cancelling || active.status === "encoding"}
       onClick={() => onCancel?.(active.id)}><Stop14 aria-hidden="true" />{active.cancelling ? "Cancelling…" : "Cancel"}</button> :
-      <button type="button" className="primary-button image-generate-button" onClick={() => {
-        setError(undefined); setPending(undefined);
-        try { setPending(onGenerate(reference.id)); }
-        catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
-      }}><Sparkle16 aria-hidden="true" />Generate Lipsync</button>}
+      <button type="button" className="primary-button image-generate-button"
+        data-tooltip={reference.video ? "Generate Lipsync from the selected video clip" : "Generate Lipsync from the entire audio file"}
+        onClick={() => {
+          setError(undefined); setPending(undefined);
+          try { setPending(onGenerate(reference.id)); }
+          catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+        }}><Sparkle16 aria-hidden="true" />Generate Lipsync</button>}
   </div>;
 }
 

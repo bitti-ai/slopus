@@ -131,9 +131,10 @@ in `retention_analysis`.
 Download **HTDemucs** and **Whisper Small** in **Settings → Generators → Other → Other weights**.
 You can also select local copies of both models there.
 
-In **References**, select a sound or a video with an audio track. Set the clip
-range, then click **Generate Lipsync** at the bottom of the inspector. For a
-video, the **Include sound** checkbox only affects scene generation.
+In **References**, select a sound or a video with an audio track, then click
+**Generate Lipsync** at the bottom of the inspector. Lipsync uses the entire
+sound file or the selected video clip. The 15-second sound selection and
+the video's **Include sound** checkbox only affect scene generation.
 
 Slopus runs both models locally. HTDemucs isolates vocals and Whisper
 transcribes the isolated track. You can cancel the job in the queue.

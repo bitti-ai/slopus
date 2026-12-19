@@ -484,34 +484,46 @@ it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue
   });
 
 describe("Lipsync", () => {
+  const fullDuration = 187.25;
   beforeEach(() => {
     saveLocalOtherWeightPaths(Object.fromEntries(OTHER_WEIGHT_TEMPLATES.filter(t => t.id === "htdemucs" || t.id === "whisper")
       .map(t => [t.files[0].url, "D:/my weights/" + t.id])));
     vi.stubGlobal("OfflineAudioContext", class {
       constructor(_channels: number, _frames: number, readonly sampleRate: number) {}
       async decodeAudioData() {
-        const channel = new Float32Array(this.sampleRate * 4);
+        const channel = new Float32Array(this.sampleRate * fullDuration);
+        channel[0] = 0.125;
         channel.set([0.25, 0.5], this.sampleRate);
-        return { sampleRate: this.sampleRate, numberOfChannels: 1, length: channel.length, getChannelData: () => channel };
+        channel[channel.length - 1] = -0.5;
+        return { sampleRate: this.sampleRate, numberOfChannels: 1, length: channel.length, duration: fullDuration, getChannelData: () => channel };
       }
     });
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each(["audio", "video"] as const)("extracts the selected %s clip and saves an independent reference", async kind => {
+  it.each([
+    { kind: "audio", startSeconds: 0, durationSeconds: 15, expected: fullDuration },
+    { kind: "audio", startSeconds: 1, durationSeconds: 2, expected: fullDuration },
+    { kind: "video", startSeconds: 1, durationSeconds: 2, expected: 2 },
+  ] as const)("saves $expected seconds of Lipsync for a $durationSeconds second $kind selection", async ({ kind, startSeconds, durationSeconds, expected }) => {
     const { queue, first, saved } = setup();
-    const range = { startSeconds: 1, durationSeconds: 2 };
+    const range = { startSeconds, durationSeconds };
     const source = { id: "original", name: "Original", description: "", intendedUse: [], createdAt: new Date().toISOString(), kind,
       ...(kind === "video" ? { sourcePath: "D:/movie.mp4", video: { ...range, includeAudio: false } }
         : { relativePath: "media/generated/song.wav", audio: range }) };
     first.update(current => ({ ...current, references: [source] }));
-    const lipsync = { durationSeconds: 2, text: "Hello", language: "en", cues: [{ startSeconds: 0.2, endSeconds: 0.4, text: "Hello" }] };
+    const lipsync = { durationSeconds: expected, text: "Hello", language: "en", cues: [{ startSeconds: expected - 0.5, endSeconds: expected, text: "Hello" }] };
     vi.mocked(invoke).mockImplementation(async (command, bytes, options) => {
       if (command === (kind === "video" ? "read_external_media_file" : "read_project_file")) return new ArrayBuffer(16);
       if (command !== "generate_lipsync") return;
       const samples = new Float32Array((bytes as Uint8Array).buffer);
-      expect(samples.length).toBe(44100 * 2 * 2);
-      expect([...samples.slice(0, 4)]).toEqual([0.25, 0.25, 0.5, 0.5]);
+      expect(samples.length).toBe(44100 * 2 * expected);
+      if (kind === "audio") {
+        expect([...samples.slice(0, 2)]).toEqual([0.125, 0.125]);
+        expect([...samples.slice(-2)]).toEqual([-0.5, -0.5]);
+      } else {
+        expect([...samples.slice(0, 4)]).toEqual([0.25, 0.25, 0.5, 0.5]);
+      }
       expect(options?.headers).toMatchObject({ "x-generated-job": id, "x-demucs": encodeURIComponent("D:/my weights/htdemucs"),
         "x-whisper": encodeURIComponent("D:/my weights/whisper") });
       return { relativePath: "references/" + id + ".wav", lipsync };
