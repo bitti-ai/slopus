@@ -24,9 +24,11 @@ export function OtherWeightsSettings({ desktop }: { desktop: boolean }) {
       const ready = template.files.every((file) => paths[file.url]);
       const active = download?.active && download.otherWeightId === template.id;
       const waiting = queued.find((item) => item.otherWeightId === template.id);
-      return <OpenableCard key={template.id} icon={template.id === "sheetsage2" ? <Audio16 /> : <Image20 />} header={template.name}
+      return <OpenableCard key={template.id} icon={["sheetsage2", "htdemucs", "whisper"].includes(template.id) ? <Audio16 /> : <Image20 />} header={template.name}
         openLabel={`Edit ${template.name} weights`} onOpen={() => setEditing(template.id)}
         description={waiting ? "Queued for download" : active ? `Downloading ${download.currentFile ?? template.name}`
+          : template.id === "htdemucs" ? "Isolate vocals for Lipsync references."
+          : template.id === "whisper" ? "Transcribe Lipsync vocals with word timestamps."
           : template.id === "sheetsage2" ? "Transcribe imported songs to ABC locally. Includes four Refined models for noncommercial use (CC BY-NC 4.0)."
           : ready ? template.id === "taeh3" ? "Preview VAE available" : template.id === "latent-upscale" ? "Ready for scene generation" : "Ready for image and video export" : template.files.map((file) => file.name).join(" · ")}
         actions={<>

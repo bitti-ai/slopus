@@ -18,6 +18,8 @@ export const SHEETSAGE = { id: "sheetsage2", name: "SheetSage2", files: [
   { id: "multi", name: "Key", url: `${refinedHeads}/multi-v2.safetensors` },
   { id: "chord", name: "Chord detail", url: `${refinedHeads}/chord-detail-c3.safetensors` },
 ] } as const;
+const HTDEMUCS_URL = "https://huggingface.co/adefossez/HTDemucs/resolve/main/955717e8.safetensors";
+const WHISPER_URL = "https://huggingface.co/openai/whisper-small/resolve/main/model.safetensors";
 export const OTHER_WEIGHT_TEMPLATES = [
   { id: "realesrgan", name: "Real-ESRGAN", files: [
     { id: "model", name: "RealESRGAN x4plus", url: "https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors" },
@@ -33,6 +35,8 @@ export const OTHER_WEIGHT_TEMPLATES = [
     { id: "model", name: "TAEH3 preview VAE", url: TAEH3_URL },
   ] },
   SHEETSAGE,
+  { id: "htdemucs", name: "HTDemucs", files: [{ id: "model", name: "HTDemucs", url: HTDEMUCS_URL }] },
+  { id: "whisper", name: "Whisper Small", files: [{ id: "model", name: "Whisper Small", url: WHISPER_URL }] },
 ] as const;
 const KEY = "slopus.other-weights.v1";
 const LOCAL_KEY = "slopus.other-weights-local.v1";
@@ -45,6 +49,15 @@ function readPaths(key: string): Record<string, string> {
 }
 export const localOtherWeightPaths = () => readPaths(LOCAL_KEY);
 export const otherWeightPaths = () => ({ ...readPaths(KEY), ...localOtherWeightPaths() });
+export function lipsyncPaths() {
+  const paths = otherWeightPaths();
+  const demucs = paths[HTDEMUCS_URL], whisper = paths[WHISPER_URL];
+  if (!demucs || !whisper) {
+    const missing = [!demucs && "HTDemucs", !whisper && "Whisper Small"].filter(Boolean).join(" and ");
+    throw new Error(`Download ${missing} or choose local files in Settings → Generators → Other → Other weights before generating Lipsync.`);
+  }
+  return { demucs, whisper };
+}
 export function sheetSagePaths() {
   const paths = otherWeightPaths();
   if (SHEETSAGE.files.some(file => !paths[file.url])) {

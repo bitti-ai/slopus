@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { OtherWeightsSettings } from "./OtherWeightsSettings";
-import { OTHER_WEIGHT_TEMPLATES, localOtherWeightPaths, otherWeightPaths, refreshOtherWeights, upscaleConfig, latentUpscalerPath, sheetSagePaths } from "../lib/upscalers";
+import { OTHER_WEIGHT_TEMPLATES, localOtherWeightPaths, otherWeightPaths, refreshOtherWeights, upscaleConfig, latentUpscalerPath, lipsyncPaths, sheetSagePaths } from "../lib/upscalers";
 import { chooseEnginePath } from "../lib/runtime";
 import { SHEETSAGE, TAEH3_URL } from "../lib/upscalers";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -12,6 +12,30 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() =
 vi.mock("../lib/persistence", () => ({ isTauri: () => true }));
 vi.mock("../lib/runtime", () => ({ chooseEnginePath: vi.fn() }));
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); });
+
+it("downloads both Lipsync models independently and reports missing weights", async () => {
+  const downloaded: Record<string, string> = {};
+  vi.mocked(invoke).mockImplementation(async (name, args) => {
+    if (name === "find_downloaded_weights") return downloaded as never;
+    if (name === "download_weight") {
+      const { url } = args as { url: string };
+      return (downloaded[url] = "C:/weights/" + url.split("/").pop()) as never;
+    }
+    return undefined as never;
+  });
+  render(<OtherWeightsSettings desktop />);
+  for (const [name, url] of [
+    ["HTDemucs", "https://huggingface.co/adefossez/HTDemucs/resolve/main/955717e8.safetensors"],
+    ["Whisper Small", "https://huggingface.co/openai/whisper-small/resolve/main/model.safetensors"],
+  ]) {
+    expect(lipsyncPaths).toThrow(name);
+    const card = screen.getByText(name).closest(".ui-settings-card") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(within(card).getByRole("button", { name: "Downloaded" })).toBeDisabled());
+    expect(invoke).toHaveBeenCalledWith("download_weight", expect.objectContaining({ url }));
+  }
+  expect(lipsyncPaths()).toEqual({ demucs: "C:/weights/955717e8.safetensors", whisper: "C:/weights/model.safetensors" });
+});
 
 it("downloads the SheetSage2 encoder and all four Refined heads together", async () => {
   vi.mocked(invoke).mockImplementation(async (name, args) => {
@@ -85,7 +109,7 @@ it.each(OTHER_WEIGHT_TEMPLATES.flatMap((template) => [false, true].map((remote) 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await refreshOtherWeights();
   if (template.id === "latent-upscale") expect(latentUpscalerPath()).toBe("D:/custom/model.safetensors");
-  else if (template.id === "taeh3") expect(otherWeightPaths()[template.files[0].url]).toBe("D:/custom/model.safetensors");
+  else if (template.id === "taeh3" || template.id === "htdemucs" || template.id === "whisper") expect(otherWeightPaths()[template.files[0].url]).toBe("D:/custom/model.safetensors");
   else if (template.id === "sheetsage2") expect(sheetSagePaths()).toEqual(Object.fromEntries(template.files.map(file => [file.id, `D:/custom/${file.id}.safetensors`])));
   else expect(upscaleConfig(template.id)).toEqual({ method: template.id, modelPath: "D:/custom/model.safetensors",
     ...(template.id === "seedvr2" ? { vaePath: "D:/custom/vae.safetensors" } : {}) });
