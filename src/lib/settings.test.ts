@@ -147,7 +147,7 @@ describe("generator templates", () => {
     expect(chooseWeightSource(sources, [])?.url).toBe(musicTemplates()[0].paths.transformer);
   });
 
-  it("offers ACE Music Flash as a single CUDA bundle at the 6 GB tier", () => {
+  it("offers ACE Music Flash as a single bundle at the 6 GB tier", () => {
     const template = loadGeneratorTemplateSettings().templates.find(({ id }) => id === "ace_music_v1_flash")!;
     const url = "https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors";
     expect(template).toMatchObject({ name: "ACE Music Flash", modelType: "ace_music_v1_flash", defaultSteps: 16,

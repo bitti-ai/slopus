@@ -176,7 +176,7 @@
   },
   "ace_music_v1_flash": {
     "label": "ACE Music Flash",
-    "description": "48 kHz stereo music from style, optional lyrics and ABC scores on CUDA only",
+    "description": "48 kHz stereo music from style, optional lyrics and ABC scores on CUDA or Vulkan",
     "imageGeneration": false,
     "videoGeneration": false,
     "imageEditing": false,
@@ -192,7 +192,7 @@
     "maxImageReferences": 0,
     "refmods": false,
     "sigmaShifts": false,
-    "cudaOnly": true,
+    "cudaOnly": false,
     "imageCompositionCreation": false,
     "negativePrompt": false,
     "negativePromptDisabledReason": null,

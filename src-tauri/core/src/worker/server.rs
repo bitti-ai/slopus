@@ -136,7 +136,7 @@ impl JobLog {
             return;
         }
         if let Ok(mut events) = self.events.lock() {
-            if kind == "preview" || kind == "job" && matches!(payload["state"].as_str(), Some("failed" | "cancelled" | "framesReady")) {
+            if kind == "preview" || kind == "job" && matches!(payload["state"].as_str(), Some("failed" | "cancelled" | "framesReady" | "abcReady")) {
                 // Keep sequence cursors stable but retain only the latest preview payload.
                 for event in events.iter_mut().filter(|event| event.kind == "preview") {
                     event.payload = serde_json::Value::Null;

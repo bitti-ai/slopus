@@ -41,7 +41,8 @@ pub const SERVICE_TYPE: &str = "_slopus-worker._tcp.local.";
 // v36 preserves image snapback overrides for Ideogram Zoom and character sheets.
 // v37 routes ACE Music Flash requests to workers with CUDA music support.
 // v38 transfers the renderer checkpoint. Older workers would only run the composer.
-pub const PROTOCOL_VERSION: u32 = 38;
+// v39 returns ABC without transferring any media. Older workers would render the song.
+pub const PROTOCOL_VERSION: u32 = 39;
 
 /// Streaming SeedVR2 restoration; model paths are resolved on the worker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -422,7 +423,7 @@ mod tests {
         let single = restored.single_shot.unwrap();
         assert_eq!(single.ending_prompt, "The subject waves goodbye");
         assert!(single.ending_path.is_none());
-        assert_eq!(PROTOCOL_VERSION, 38);
+        assert_eq!(PROTOCOL_VERSION, 39);
     }
 
     #[test]

@@ -74,7 +74,35 @@ fn saved_latent_upscale_gpu_smoke() {
 }
 
 #[test]
-#[ignore = "requires ACE and YuE2 checkpoints and CUDA; set SLOPUS_MUSIC_WEIGHTS"]
+#[ignore = "requires ACE and YuE2 checkpoints and a GPU; set SLOPUS_MUSIC_WEIGHTS"]
+fn music_abc_gpu_smoke() {
+    let root = std::path::PathBuf::from(std::env::var("SLOPUS_MUSIC_WEIGHTS").unwrap());
+    for (model, file) in [("ace_music_v1_flash", "ace_music_v1_flash_int8_convrot.safetensors"),
+                          ("yue2", "yue2_3b_int8_convrot.safetensors")] {
+        let mut configuration = Configuration::from_settings(&Default::default());
+        configuration.model_type = model.into();
+        configuration.dll_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(crate::slopfab::DLL_FILE_NAME);
+        configuration.models[0].2 = Some(root.join(file));
+        let request = GenerationRequest { job_id: format!("abc-{model}"), prompt: "Quiet solo piano, instrumental".into(),
+            steps: 2, seed: 42, music_abc_only: true, music: Some(crate::slopfab::music::MusicSettings {
+                duration: 2.0, ..Default::default()
+            }), ..Default::default() };
+        let mut item = QueueItem { request, configuration, references: ReferenceVideos::default(),
+            events: Arc::new(|_| {}), cancel: Arc::new(AtomicBool::new(false)) };
+        let output = run_music_abc(&item).unwrap();
+        assert_eq!(output.audio_samples, 0);
+        let abc = output.music_abc.unwrap();
+        assert!(abc.contains("K:"));
+        eprintln!("{model}: composed {} characters", abc.len());
+        item.request.music_abc_only = false;
+        item.request.music.as_mut().unwrap().abc = abc;
+        let (render, _) = run_generation(&item).unwrap();
+        assert!(render.music_abc.is_none() && render.audio_samples > 0);
+    }
+}
+
+#[test]
+#[ignore = "requires ACE and YuE2 checkpoints and a GPU; set SLOPUS_MUSIC_WEIGHTS"]
 fn music_renderer_gpu_smoke() {
     use crate::settings::{ProviderOption, ProviderSetting};
     let root = std::path::PathBuf::from(std::env::var("SLOPUS_MUSIC_WEIGHTS").unwrap());

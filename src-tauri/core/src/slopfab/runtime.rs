@@ -42,9 +42,14 @@ impl Default for SlopfabRuntime {
                     "refmodCount": item.request.refmod_count(),
                     "randomSeed": item.request.seed == -1,
                 }));
-                let result = run_generation(&item);
+                let result = if item.request.music_abc_only {
+                    super::generation::run_music_abc(&item).map(|metadata| (metadata, None))
+                } else {
+                    run_generation(&item).map(|(metadata, pictures)| (metadata, Some(pictures)))
+                };
                 let (state, detail, output) = match result {
-                    Ok((metadata, pictures)) => {
+                    Ok((metadata, None)) => ("abcReady", "ABC score ready.".to_owned(), Some(metadata)),
+                    Ok((metadata, Some(pictures))) => {
                         /* The pictures wait in memory for the webview, which
                            encodes them and asks Rust to write the file. What
                            had to be dropped to make room is said out loud —

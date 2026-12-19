@@ -21,6 +21,7 @@ impl Renderer {
         api.set_model_family(&handle, &self.model_type)?;
         api.set_model(&handle, 0, &self.transformer)?;
         api.set_inference_backend(&handle, platform.backend())?;
+        if platform == ComputePlatform::Vulkan { api.set_vulkan_portable(&handle)?; }
         api.set_attention(&handle, "flash2")?;
         api.set_steps(&handle, request.steps)?;
         // The archive carries the actual seed, lyrics, timing and composition.
@@ -87,6 +88,10 @@ impl MusicSettings {
 pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> Result<(), String> {
     let settings = request.music.as_ref().ok_or("Music settings are missing.")?;
     settings.validate()?;
+    if request.music_abc_only && (!matches!(config.model_type.as_str(), "ace_music_v1_flash" | "yue2")
+        || config.music_renderer.is_some() || !settings.abc.is_empty() || settings.planning == "off") {
+        return Err("Generate ABC requires ACE Music Flash or YuE2 with planning enabled, no input score and no renderer.".into());
+    }
     if !crate::models::generator_features(&config.model_type).music_generation { return Err("Choose a music generator.".into()); }
     if request.prompt.trim().is_empty() || request.prompt.contains('\0') || request.prompt.chars().count() > 10000
         || !(2..=100).contains(&request.steps) || request.seed < -1 { return Err("Music needs a style prompt, 2–100 steps and a valid seed.".into()); }
@@ -126,10 +131,7 @@ pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> R
 }
 
 pub(super) fn configure(api: &Api, handle: &RequestHandle, request: &GenerationRequest, config: &Configuration, platform: ComputePlatform) -> Result<(), String> {
-    if config.music_renderer.is_some() {
-        if platform == ComputePlatform::Vulkan {
-            return Err("ACE Music Flash rendering requires a CUDA backend or worker.".into());
-        }
+    if config.music_renderer.is_some() || request.music_abc_only {
         api.require_music_renderer()?;
     }
     api.set_model_family(handle, &config.model_type)?;

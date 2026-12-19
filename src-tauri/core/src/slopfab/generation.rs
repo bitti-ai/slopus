@@ -225,6 +225,40 @@ fn music_stage(item: &QueueItem, stage: &'static str, offset: f64) -> super::eve
     })
 }
 
+fn compose_music(item: &QueueItem, api: &ffi::Api, request: RequestHandle, path: &std::path::Path,
+    timing_profile: String) -> Result<(), String> {
+    api.set_music_dump(&request, path, true)?;
+    api.resolve(&request)?;
+    let context = CallbackContext {
+        events: music_stage(item, if item.request.music_abc_only { "musicAbc" } else { "musicCompose" }, 0.0),
+        job_id: item.request.job_id.clone(), frames: 0, canvas_width: 0, canvas_height: 0,
+        reference_count: 0, timing_profile, planned_steps: 0,
+    };
+    if item.cancel.load(Ordering::Acquire) { return Err("Music composition cancelled.".into()); }
+    let composer = request.start(Some(progress_sink(context)))?;
+    // Release the composer before reading its archive or loading a renderer.
+    drop(wait_for_generation(composer, item)?);
+    if item.cancel.load(Ordering::Acquire) { return Err("Music composition cancelled.".into()); }
+    Ok(())
+}
+
+pub(super) fn run_music_abc(item: &QueueItem) -> Result<OutputMetadata, String> {
+    let _models = super::MODEL_ACCESS.read().map_err(|_| "Model access lock failed.")?;
+    super::music::validate(&item.request, &item.configuration)?;
+    let api = ffi::Api::load(&item.configuration.dll_path)?;
+    let platform = item.configuration.platform(detect_platform(&api));
+    let timing_profile = item.configuration.timing_profile(&api.version()?, platform);
+    let request = RequestHandle::new(&api)?;
+    configure_request(&api, &request, &item.request, &item.configuration, platform,
+        RequestPurpose::Generate, &item.references)?;
+    let directory = tempfile::tempdir().map_err(|e| format!("Cannot prepare ABC score: {e}"))?;
+    let path = directory.path().join("composition.safetensors");
+    compose_music(item, &api, request, &path, timing_profile)?;
+    let abc = super::music_score::read(&path, &item.configuration)
+        .ok_or("The composer returned no readable ABC score. Try a different seed or style.")?;
+    Ok(OutputMetadata { music_abc: Some(abc), ..Default::default() })
+}
+
 fn run_single_generation(
     item: &QueueItem,
 ) -> Result<(OutputMetadata, rendered::RenderedVideo), String> {
@@ -271,20 +305,8 @@ fn run_single_generation(
         // and remove it as soon as the second request owns its snapshot.
         let directory = tempfile::tempdir().map_err(|e| format!("Cannot prepare music composition: {e}"))?;
         let path = directory.path().join("composition.safetensors");
-        api.set_music_dump(&request, &path, true)?;
-        api.resolve(&request)?;
-        let context = CallbackContext {
-            events: music_stage(item, "musicCompose", 0.0),
-            job_id: item.request.job_id.clone(), frames: 0, canvas_width: 0, canvas_height: 0,
-            reference_count: 0, timing_profile: timing_profile.clone(), planned_steps: 0,
-        };
-        if item.cancel.load(Ordering::Acquire) { return Err("Music composition cancelled.".into()); }
         let started = std::time::Instant::now();
-        let composer = request.start(Some(progress_sink(context)))?;
-        // Compose-only requests have no audio output. Release the first
-        // generation, including its model resources, before loading the next.
-        drop(wait_for_generation(composer, item)?);
-        if item.cancel.load(Ordering::Acquire) { return Err("Music composition cancelled.".into()); }
+        compose_music(item, &api, request, &path, timing_profile.clone())?;
         api.set_music_composition(&render, &path)?;
         if capture_score {
             music_abc = super::music_score::read(&path, &item.configuration);

@@ -747,7 +747,7 @@ impl Workers {
                         self.emit("slopfab-job", payload);
                         return Ok(());
                     }
-                    Some("failed") | Some("cancelled") => {
+                    Some("abcReady" | "failed" | "cancelled") => {
                         self.emit("slopfab-job", payload);
                         connection.release(id);
                         return Ok(());

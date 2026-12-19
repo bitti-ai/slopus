@@ -376,6 +376,28 @@ fn music_plans_on_cuda_and_vulkan_without_video_controls() {
 }
 
 #[test]
+fn abc_only_requests_round_trip_and_require_a_supported_composer() {
+    let mut config = Configuration::from_settings(&BTreeMap::new());
+    let mut request = GenerationRequest { music_abc_only: true, prompt: "Jazz".into(), steps: 6,
+        music: Some(Default::default()), ..Default::default() };
+    let wire = serde_json::to_value(&request).unwrap();
+    assert_eq!(wire["musicAbcOnly"], true);
+    assert!(serde_json::from_value::<GenerationRequest>(wire).unwrap().music_abc_only);
+    for model in ["ace_music_v1_flash", "yue2"] {
+        config.model_type = model.into();
+        music::validate(&request, &config).unwrap();
+    }
+    config.model_type = "minimax_music3".into();
+    assert!(music::validate(&request, &config).is_err());
+    config.model_type = "yue2".into();
+    request.music.as_mut().unwrap().planning = "off".into();
+    assert!(music::validate(&request, &config).is_err());
+    request.music.as_mut().unwrap().planning = "full".into();
+    request.music.as_mut().unwrap().abc = "K:C\nCDEF|".into();
+    assert!(music::validate(&request, &config).is_err());
+}
+
+#[test]
 fn cross_model_music_checks_both_families_backend_and_flow_before_composing() {
     let mut config = Configuration::from_settings(&BTreeMap::new());
     let api = ffi::Api::load(&config.dll_path).unwrap();
@@ -392,7 +414,7 @@ fn cross_model_music_checks_both_families_backend_and_flow_before_composing() {
         configure_request(&api, &handle, request, config, backend, RequestPurpose::Plan, &ReferenceVideos::default())?;
         api.resolve(&handle)
     };
-    assert!(prepare(&config, &request, ComputePlatform::Vulkan).err().unwrap().contains("CUDA"));
+    prepare(&config, &request, ComputePlatform::Vulkan).unwrap();
     request.music.as_mut().unwrap().flow_sampler = "dpmpp_2m".into();
     assert!(prepare(&config, &request, ComputePlatform::Cuda13).err().unwrap().contains("midpoint"));
     config.model_type = "ace_music_v1_flash".into();
@@ -406,7 +428,7 @@ fn cross_model_music_checks_both_families_backend_and_flow_before_composing() {
 }
 
 #[test]
-fn ace_music_plans_on_cuda_and_rejects_unsupported_controls() {
+fn ace_music_plans_on_cuda_and_vulkan_and_rejects_unsupported_controls() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
     let api = ffi::Api::load(&path).unwrap();
     let mut config = Configuration::from_settings(&BTreeMap::new());
@@ -428,7 +450,7 @@ fn ace_music_plans_on_cuda_and_rejects_unsupported_controls() {
         assert_eq!(plan.num_model_evaluations, 32);
         assert_eq!((plan.canvas_width, plan.canvas_height), (0, 0));
     }
-    assert!(configure(Default::default(), ComputePlatform::Vulkan).err().unwrap().contains("requires CUDA"));
+    assert_eq!(configure(Default::default(), ComputePlatform::Vulkan).unwrap().num_model_evaluations, 32);
     for settings in [
         music::MusicSettings { planning: "melody".into(), ..Default::default() },
         music::MusicSettings { semantic_guidance: 2.0, ..Default::default() },

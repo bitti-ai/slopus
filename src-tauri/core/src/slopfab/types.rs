@@ -60,6 +60,8 @@ pub struct GenerationRequest {
     pub single_shot: Option<SingleShotRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music: Option<super::music::MusicSettings>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub music_abc_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub negative_prompt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -269,7 +271,7 @@ pub struct JobEvent {
 /// What came back, and what the webview needs in order to encode it: the
 /// shape of the pictures now waiting in [`crate::rendered`], and how much sound
 /// came with them.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct OutputMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
