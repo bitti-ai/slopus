@@ -247,9 +247,9 @@ compose a score without rendering audio. **Generate** uses the saved score
 when available. Editing a rendered song creates a draft variation.
 Under **Advanced**, turning planning **Off** clears the draft score.
 
-With ACE Music Flash and YuE2 both available, choose the composer in the
-**Music** toolbar and the **Renderer** in the song's **Generation** section.
-**Same as generator** is the default. The composer controls lyrics, planning
+Choose **Composer** in the song's **Generation** section. With ACE Music Flash
+and YuE2 both available, choose **Renderer** just below it.
+**Same as composer** is the default. The composer controls lyrics, planning
 and guidance. Changing the renderer sets its default flow sampler and steps.
 You can then adjust the steps, and YuE2 also offers a choice of flow sampler.
 Both combinations support CUDA and Vulkan. Rendering YuE2 compositions with ACE is

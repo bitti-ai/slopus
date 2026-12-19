@@ -109,7 +109,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const generateDisabled = !ready || !isTauri() || !selected?.style.trim();
   const generatorStatus = !isTauri()
     ? { state: "demo", label: "Music generator unavailable", detail: "Generate music in the desktop app." }
-    : missingRenderer ? { state: "modelsMissing", label: "Renderer unavailable", detail: "Choose an available renderer or use the selected generator." }
+    : missingRenderer ? { state: "modelsMissing", label: "Renderer unavailable", detail: "Choose an available renderer or use the selected composer." }
     : !ready ? { state: "modelsMissing", label: "Model weights missing", detail: "Download or select music model weights in Settings → Generators." }
       : { state: "ready", label: "Music generator ready", detail: template.name };
   const edit = (patch: Partial<MusicSong>) => {
@@ -385,11 +385,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   </h2></nav>;
 
   return <div className="music-view" style={inspector.style}>
-    <div className="music-toolbar" role="toolbar" aria-label="Music tools">
-      <GeneratorSelector aria-label="Generator" data-tooltip={template?.name ?? "Generator"} status={generatorStatus}
-        value={template?.id ?? ""} placeholder="No music generators" disabled={busy || !templates.length}
-        options={generatorOptions(templates, (item) => ({ disabled: !templateReady(item), description: !templateReady(item) ? "Download in Settings" : undefined }))}
-        onChange={chooseGenerator} />
+    <div className="music-toolbar" role="toolbar" aria-label="Music tools" hidden={Boolean(preview)}>
       <CommandBarButton icon={<Add16 />} label="New song" showLabel onClick={add} />
       <CommandBarButton icon={<Import16 />} label="Import song" showLabel disabled={!canImport} onClick={() => chooseSong(currentFolderId)} />
       <input hidden ref={songPicker} type="file" accept={SONG_FILE_TYPES} aria-label="Choose song file" onChange={event => importSelected(event.currentTarget)} />
@@ -471,10 +467,16 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
               <label className="music-prompt">Lyrics<textarea className="text-field music-lyrics" aria-label="Music lyrics" value={selected.settings.lyrics} maxLength={30000} rows={15} disabled={busy} placeholder="[Verse]… Leave empty for an instrumental." onChange={(event) => setting({ lyrics: event.target.value })} /></label>
             </PropSection>
             <PropSection title="Generation" persistKey="music.generation">
-              {template && (renderers.length > 0 || missingRenderer) && <PropRow label="Renderer" tooltip="The generator composes the music. The renderer turns it into audio. ACE Music Flash and YuE2 support CUDA and Vulkan.">
+              <PropRow label="Composer">
+                <GeneratorSelector showLabel={false} aria-label="Composer" data-tooltip={template?.name ?? "Composer"} status={generatorStatus}
+                  value={template?.id ?? ""} placeholder="No music composers" disabled={busy || !templates.length}
+                  options={generatorOptions(templates, (item) => ({ disabled: !templateReady(item), description: !templateReady(item) ? "Download in Settings" : undefined }))}
+                  onChange={chooseGenerator} />
+              </PropRow>
+              {template && (renderers.length > 0 || missingRenderer) && <PropRow label="Renderer" tooltip="The renderer turns the composition into audio. ACE Music Flash and YuE2 support CUDA and Vulkan.">
                 <ComboBox aria-label="Music renderer" value={renderer?.id ?? ""} disabled={busy}
                   placeholder="Renderer unavailable" onChange={chooseRenderer}
-                  options={[{ value: template.id, label: "Same as generator", description: template.name },
+                  options={[{ value: template.id, label: "Same as composer", description: template.name },
                     ...renderers.map(item => ({ value: item.id, label: item.name, description: "CUDA or Vulkan" }))]} />
               </PropRow>}
               <PropRow label="Duration"><SliderNumberInput aria-label="Song duration" minimum={2} maximum={300} step={1} suffix="s" value={selected.settings.duration} disabled={busy} onCommit={(duration) => setting({ duration })} /></PropRow>

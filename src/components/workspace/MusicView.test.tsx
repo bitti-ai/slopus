@@ -58,6 +58,7 @@ it.each(["Grid", "List"])("clears song selection on empty %s space and allows se
     expect(screen.getByText("Select a song to edit its lyrics, style and generation settings.")).toBeInTheDocument();
   }
   fireEvent.click(first);
+  fireEvent.click(screen.getByRole("button", { name: "Music" }));
   fireEvent.click(screen.getByRole("button", { name: "New folder" }));
   fireEvent.click(screen.getByLabelText("Folder name"));
   expect(first).toHaveAttribute("aria-pressed", "true");
@@ -115,7 +116,7 @@ it("selects either ACE or YuE2 for rendering while keeping the composer's planni
     settings: { planning: "melody", flow_sampler: "midpoint" } });
   fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
   expect(screen.queryByLabelText("Music flow sampler")).toBeNull();
-  choose("Generator", /ACE Music Flash/);
+  choose("Composer", /ACE Music Flash/);
   expect(latest.musicSongs![0].rendererId).toBeUndefined();
   choose("Music renderer", /YuE2/);
   expect(latest.musicSongs![0]).toMatchObject({ generatorId: "studio-ace", rendererId: "yue2", steps: 6,
@@ -124,7 +125,7 @@ it("selects either ACE or YuE2 for rendering while keeping the composer's planni
   const saved = latest;
   cleanup(); render(<Harness initial={saved} />);
   expect(comboValue(screen.getByLabelText("Music renderer"))).toBe("yue2");
-  choose("Music renderer", /Same as generator/);
+  choose("Music renderer", /Same as composer/);
   expect(latest.musicSongs![0].rendererId).toBeUndefined();
   expect(latest.musicSongs![0].steps).toBe(16);
 });
@@ -133,7 +134,7 @@ it("requires a replacement when the selected renderer is unavailable", () => {
   const song = { ...newSong(), style: "Folk", rendererId: "missing" };
   render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
   expect(screen.getByRole("button", { name: "Generate" })).toBeDisabled();
-  choose("Music renderer", /Same as generator/);
+  choose("Music renderer", /Same as composer/);
   expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
 });
 
@@ -144,7 +145,7 @@ it("offers ACE score planning and keeps compatible song settings when switching 
   const song = newSong();
   Object.assign(song.settings, { lyrics: "Sunrise", planning: "melody", abc: "K:C", temperature: 0.7, semantic_guidance: 2 });
   render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
-  fireEvent.click(screen.getByRole("combobox", { name: "Generator" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Composer" }));
   fireEvent.click(screen.getByRole("option", { name: /ACE Music Flash/ }));
   expect(latest.musicSongs![0]).toMatchObject({ generatorId: "ace_music_v1_flash", steps: 16,
     settings: { lyrics: "Sunrise", planning: "full", abc: "K:C", temperature: 0.7, semantic_guidance: 0, flow_sampler: "midpoint" } });
@@ -251,6 +252,7 @@ it("creates songs in the browsed folder and moves them between folders by drag a
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
   const jazz = latest.musicFolders![0];
   expect(latest.musicSongs![0].folderId).toBe(jazz.id);
+  fireEvent.click(screen.getByRole("button", { name: "Jazz" }));
   createFolder("Piano");
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
   const piano = latest.musicFolders![1], song = latest.musicSongs![1];
@@ -318,11 +320,14 @@ it("returns from the song breadcrumb to the selected song or an ancestor folder"
   click("Open Jazz");
   click("Open Piano");
   click("Select Evening");
+  expect(screen.queryByRole("toolbar", { name: "Music tools" })).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Composer" })).toBeVisible();
   const path = within(screen.getByRole("navigation", { name: "Music path" }));
   expect(path.getByRole("heading", { name: "Music > Jazz > Piano > Evening" })).toBeVisible();
   expect(path.getByText("Evening")).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("button", { name: "Back to music library" })).toBeNull();
   click("Piano");
+  expect(screen.getByRole("toolbar", { name: "Music tools" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Select Evening" })).toHaveAttribute("aria-pressed", "true");
   click("Select Evening");
   click("Jazz");
@@ -339,6 +344,7 @@ it("creates songs and folders from the library and song context menus in the cur
   fireEvent.keyDown(screen.getByLabelText("Music library"), { key: "F10", shiftKey: true });
   fireEvent.click(screen.getByRole("menuitem", { name: "New song" }));
   expect(latest.musicSongs![0].folderId).toBe(latest.musicFolders![0].id);
+  fireEvent.click(screen.getByRole("button", { name: "Jazz" }));
   fireEvent.click(screen.getByRole("button", { name: "List view" }));
   fireEvent.contextMenu(screen.getByRole("listitem"));
   expect(screen.getByRole("menuitem", { name: "New folder" })).toBeInTheDocument();
@@ -425,28 +431,36 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it("adds songs, edits lyrics and style, switches layout and queues the selected song", () => {
   render(<Harness />);
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
+  expect(screen.queryByRole("toolbar", { name: "Music tools" })).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Composer" })).toBeEnabled();
   fireEvent.change(screen.getByLabelText("Song title"), { target: { value: "Night drive" } });
   fireEvent.change(screen.getByLabelText("Music style"), { target: { value: "Synth pop" } });
   fireEvent.change(screen.getByLabelText("Music lyrics"), { target: { value: "[Verse]\nCity lights" } });
   expect(latest.musicSongs![0]).toMatchObject({ title: "Night drive", style: "Synth pop", settings: { lyrics: "[Verse]\nCity lights" } });
+  fireEvent.click(screen.getByRole("button", { name: "Music" }));
   fireEvent.click(screen.getByRole("button", { name: "List view" }));
   expect(screen.getByRole("list", { name: "Music contents" })).toHaveClass("music-songs--list");
   fireEvent.click(screen.getByRole("button", { name: "Generate" }));
   expect(generate).toHaveBeenCalledWith(latest.musicSongs![0].id, expect.objectContaining({ modelType: "yue2" }), 1);
 });
 
-it("shows missing downloads in the shared selector and status bar, outside the inspector", () => {
+it("shows the composer first under Generation and keeps its model status in the inspector and status bar", () => {
   saveGeneratorTemplateSettings({ ...loadGeneratorTemplateSettings(), templates: musicTemplates() });
   render(<Harness initial={{ ...createConfig(), musicSongs: [{ ...newSong(), style: "Jazz" }] }} />);
   const toolbar = screen.getByRole("toolbar", { name: "Music tools" });
-  expect(within(toolbar).getByText("Generator:")).toBeInTheDocument();
-  expect(within(toolbar).getByRole("img", { name: "Model weights missing" })).toHaveAttribute("data-tooltip", expect.stringContaining("Settings"));
-  expect(screen.getByLabelText("Music status")).toHaveTextContent("Download or select music model weights");
+  expect(within(toolbar).queryByRole("combobox")).toBeNull();
   const inspector = screen.getByRole("complementary", { name: "Song settings" });
+  expect(within(inspector).getByRole("img", { name: "Model weights missing" })).toHaveAttribute("data-tooltip", expect.stringContaining("Settings"));
+  expect(screen.getByLabelText("Music status")).toHaveTextContent("Download or select music model weights");
   expect(within(inspector).queryByText(/Download or select/)).not.toBeInTheDocument();
   expect(within(inspector).getByRole("button", { name: "Generate" })).toBeDisabled();
   expect(within(inspector).getByRole("button", { name: "Generate" })).toHaveClass("primary-button");
-  const selector = within(toolbar).getByRole("combobox", { name: "Generator" });
+  const generation = within(inspector).getByRole("button", { name: "Generation" });
+  const firstRow = document.getElementById(generation.getAttribute("aria-controls")!)!.firstElementChild!;
+  const selector = within(inspector).getByRole("combobox", { name: "Composer" });
+  expect(firstRow).toContainElement(selector);
+  expect(firstRow).toHaveTextContent("Composer");
+  expect(screen.queryByText("Generator:")).toBeNull();
   expect(selector).toHaveClass("generator-template");
   fireEvent.click(selector);
   expect(screen.getAllByRole("option").every((option) => option.getAttribute("aria-disabled") === "true")).toBe(true);
@@ -542,13 +556,13 @@ it("copies generated music to a draft when changing its generator", () => {
   saveGeneratorTemplateSettings({ ...settings, templates: [...settings.templates, { ...source, id: "other-music", name: "Other music generator", defaultSteps: 16 }] });
   const original = { ...newSong(), title: "Evening", style: "Jazz", status: "completed" as const, assetId: "original" };
   render(<Harness initial={{ ...createConfig(), musicSongs: [original] }} />);
-  fireEvent.click(screen.getByRole("combobox", { name: "Generator" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Composer" }));
   fireEvent.click(screen.getByRole("option", { name: /Other music generator/ }));
   expect(latest.musicSongs).toHaveLength(2);
   expect(latest.musicSongs![0]).toEqual(original);
   expect(latest.musicSongs![1]).toMatchObject({ generatorId: "other-music", steps: 16, status: "draft", assetId: null });
   fireEvent.click(screen.getByRole("button", { name: "Select Evening" }));
-  expect(screen.getByRole("combobox", { name: "Generator" })).toHaveAttribute("data-value", "other-music");
+  expect(screen.getByRole("combobox", { name: "Composer" })).toHaveAttribute("data-value", "other-music");
   fireEvent.click(screen.getByRole("button", { name: "Generate" }));
   expect(generate).toHaveBeenCalledWith(original.id, expect.objectContaining({ id: "other-music" }), 1);
   expect(screen.getByLabelText("Used seed")).toHaveValue("Not recorded");
@@ -557,9 +571,9 @@ it("copies generated music to a draft when changing its generator", () => {
   expect(screen.getByLabelText("Used renderer")).toHaveValue(source.name);
   const saved = latest;
   cleanup(); render(<Harness initial={saved} />);
-  expect(screen.getByRole("combobox", { name: "Generator" })).toHaveAttribute("data-value", "other-music");
+  expect(screen.getByRole("combobox", { name: "Composer" })).toHaveAttribute("data-value", "other-music");
   fireEvent.click(screen.getByRole("button", { name: "Use this composer" }));
-  expect(screen.getByRole("combobox", { name: "Generator" })).toHaveAttribute("data-value", "yue2");
+  expect(screen.getByRole("combobox", { name: "Composer" })).toHaveAttribute("data-value", "yue2");
   expect(latest.musicSongs).toEqual(saved.musicSongs);
 });
 
