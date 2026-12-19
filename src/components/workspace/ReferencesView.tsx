@@ -246,7 +246,8 @@ export function ReferencesView({ config, folderPath, onChange, onRegenerateIcon,
     selectOnly(id);
     return id;
   };
-  const openNewReference = () => {
+  const addEmptyReference = () => addTextReference("Uncategorized", "", "custom");
+  const openReferenceBrowser = () => {
     const visit = ++catalogVisit.current;
     setPickerType("character");
     setPickerSubcategory("all");
@@ -515,8 +516,8 @@ export function ReferencesView({ config, folderPath, onChange, onRegenerateIcon,
           <CommandBarButton icon={view === "details" ? <ListView16Filled /> : <ListView16 />} label="Details" pressed={view === "details"} onClick={() => chooseView("details")} />
         </>}
       >
-        <CommandBarButton icon={<Add16 />} label="Reference browser" tooltip="Reference browser" showLabel onClick={openNewReference} />
-        <CommandBarButton icon={<TextFile16 />} label="Add Empty" showLabel onClick={() => addTextReference("Uncategorized", "", "custom")} />
+        <CommandBarButton icon={<Add16 />} label="Reference browser" tooltip="Reference browser" showLabel onClick={openReferenceBrowser} />
+        <CommandBarButton icon={<TextFile16 />} label="Add Empty" showLabel onClick={addEmptyReference} />
         <CommandBarSeparator />
         <CommandBarButton icon={<ImageAdd16 />} label="Add file" showLabel disabled={!selected || importingFiles || hasRefmods || selection.length > 1} onClick={() => void addFiles()} />
         <CommandBarButton icon={<Export16 />} label="Export refmod" tooltip={exportBlocker(selected) ?? "Export as a refmod .safetensors file"} showLabel disabled={selection.length > 1 || Boolean(exportBlocker(selected))} onClick={() => { if (selected) void exportRefmod(selected); }} />
@@ -532,7 +533,7 @@ export function ReferencesView({ config, folderPath, onChange, onRegenerateIcon,
             icon={<Images32 />}
             title="No references yet"
             description="A reference keeps a character, a place or a look the same in every scene that uses it."
-            action={<button type="button" className="secondary-button" onClick={openNewReference}>New reference</button>}
+            action={<button type="button" className="secondary-button" onClick={addEmptyReference}>New reference</button>}
           />
           : view === "icons"
             ? <div className="reference-grid" role="listbox" aria-label="References" aria-multiselectable="true" aria-orientation="horizontal">

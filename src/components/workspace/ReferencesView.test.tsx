@@ -612,11 +612,17 @@ describe("Reference library views and selection", () => {
     expect(screen.getByRole("region", { name: "References status" })).toHaveTextContent("2 selected");
   });
 
-  it("shows the shared empty state when nothing is selected", () => {
-    setup({ ...project(), references: [] });
+  it("creates and selects an empty reference directly from the empty state", () => {
+    const state = setup({ ...project(), references: [] });
     expect(screen.getByText("Nothing selected")).toBeInTheDocument();
     expect(screen.getByText("Select a reference to see its details.")).toBeInTheDocument();
     expect(screen.getByText("No references yet")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "New reference" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "New reference" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(state.latest().references).toMatchObject([
+      { kind: "text", name: "Uncategorized", description: "", content: null, intendedUse: [] },
+    ]);
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent("Uncategorized");
+    expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("");
   });
 });
