@@ -22,6 +22,7 @@
     "@tauri-apps/plugin-dialog": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.3.1",
     "@tauri-apps/plugin-updater": "^2.11.0",
+    "abcjs": "^6.7.3",
     "clipper-lib": "^6.4.2",
     "mediabunny": "^1.62.1",
     "mp4-muxer": "^5.2.2",

@@ -140,7 +140,7 @@ fn music_gpu_smoke() {
         for (key, file) in paths { options.insert(key.into(), ProviderOption::String(root.join(file).to_string_lossy().into_owned())); }
         let settings = std::collections::BTreeMap::from([("slopfab".into(), ProviderSetting { enabled: true, model: None, options })]);
         let request = GenerationRequest { job_id: format!("smoke-{family}"), prompt: "Quiet solo piano, instrumental".into(), steps: if family == "ace_music_v1_flash" { 16 } else { 2 }, seed: 42,
-            music: Some(crate::slopfab::music::MusicSettings { duration: 2.0, planning: "full".into(), abc_max_tokens: if family == "yue2" { 512 } else { 4096 }, ..Default::default() }), ..Default::default() };
+            music: Some(crate::slopfab::music::MusicSettings { duration: 2.0, planning: "full".into(), ..Default::default() }), ..Default::default() };
         let item = QueueItem { request, configuration: Configuration::from_settings(&settings), references: ReferenceVideos::default(),
             events: Arc::new(|_| {}), cancel: Arc::new(AtomicBool::new(false)) };
         let (metadata, output) = run_generation(&item).unwrap();
