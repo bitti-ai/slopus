@@ -8,6 +8,7 @@ import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/wo
 import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing, PropRow, PropSection, Splitter, useContextMenu, usePaneSize, type MenuEntry } from "../ui";
 import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, ListView16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
 import { MusicPlaybackControls } from "./MusicPlaybackControls";
+import { MusicScorePreview } from "./MusicScorePreview";
 import { generatorOptions } from "../generatorOptions";
 import { SliderNumberInput, GENERATION_STEPS_RANGE } from "./SliderNumberInput";
 import type { ConfigUpdate } from "./TimelineView";
@@ -49,7 +50,9 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const [dropFolder, setDropFolder] = useState<string>();
   // null explicitly clears selection; undefined keeps the initial first-item fallback.
   const [selectedId, setSelectedId] = useState<string | null | undefined>(config.musicSongs?.[0]?.id);
-  useEffect(() => { if (openSong) { setFolderId(config.musicSongs?.find((song) => song.id === openSong.id)?.folderId ?? null); setSelectedId(openSong.id); onSongOpened?.(); } }, [openSong]);
+  const [previewId, setPreviewId] = useState<string>();
+  const closePreview = () => setPreviewId(undefined);
+  useEffect(() => { if (openSong) { closePreview(); setFolderId(config.musicSongs?.find((song) => song.id === openSong.id)?.folderId ?? null); setSelectedId(openSong.id); onSongOpened?.(); } }, [openSong]);
   const selected = selectedId === null ? undefined : visibleSongs.find((song) => song.id === selectedId) ?? visibleSongs[0];
   const activeGeneratorId = useSyncExternalStore(subscribeActiveGenerators, () => loadActiveGeneratorId("music"));
   const chosenTemplate = selectedGeneratorTemplate("music", loadGeneratorTemplateSettings(), activeGeneratorId);
@@ -103,7 +106,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     onChange((current) => ({ ...current, musicSongs: [...(current.musicSongs ?? []), song] }));
     setSelectedId(song.id); setError(null);
   };
-  const beginFolder = () => { setCreatingFolder(true); setFolderName(""); };
+  const beginFolder = () => { closePreview(); setCreatingFolder(true); setFolderName(""); };
   const newItems = (): MenuEntry[] => [
     { label: "New song", icon: <Add16 />, onSelect: add },
     { label: "New folder", icon: <FolderAdd16 />, onSelect: beginFolder },
@@ -171,6 +174,16 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const [playlist, setPlaylist] = useState<string[]>([]);
   const playerAsset = config.assets.find((asset) => asset.id === playerId);
   const playerSong = playerAsset && config.musicSongs?.find((song) => song.assetId === playerAsset.id);
+  const preview = previewId && previewId === selected?.id ? selected : undefined;
+  useEffect(() => {
+    if (!preview) { closePreview(); return; }
+    if (!active) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !(event.target as HTMLElement)?.closest?.("input:not([type=range]), textarea, [role=dialog]")) closePreview();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [active, preview?.id]);
   const [url, setUrl] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
@@ -222,6 +235,11 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     try { await audio.current?.play(); } catch (reason) { if (!interrupted.current) { setPlaybackError(`Could not play song: ${String(reason)}`); setPlaying(false); } }
   };
   const playAsset = (asset: ProjectAsset) => {
+    if (preview) {
+      const next = visibleSongs.find(song => song.assetId === asset.id);
+      setPreviewId(next?.id);
+      if (next) setSelectedId(next.id);
+    }
     interrupted.current = false;
     setPlaybackError(null);
     if (asset.id === playerId && url) void play();
@@ -230,6 +248,19 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const startSong = (asset: ProjectAsset) => {
     setPlaylist(visiblePlayable.map((item) => item.asset.id));
     playAsset(asset);
+  };
+  const openPreview = (song: MusicSong, asset?: ProjectAsset) => {
+    setSelectedId(song.id);
+    setPreviewId(song.id);
+    setCreatingFolder(false);
+    setPlaylist(visiblePlayable.map(item => item.asset.id));
+    if (asset?.id === playerId) return;
+    if (asset && playing) playAsset(asset);
+    else { playWhenReady.current = false; setPlayerId(asset?.id ?? null); }
+  };
+  const seek = (value: number) => {
+    if (audio.current) audio.current.currentTime = value;
+    setPosition(value);
   };
   const move = (direction: number) => {
     if (!playable.length) return;
@@ -280,11 +311,13 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
       <CommandBarButton icon={<FolderAdd16 />} label="New folder" showLabel onClick={beginFolder} />
       <div className="music-toolbar__views" role="group" aria-label="Song view">
         {(["grid", "list"] as const).map((mode) => <button type="button" className="icon-button" key={mode} aria-label={`${mode === "grid" ? "Grid" : "List"} view`} aria-pressed={view === mode}
-          onClick={() => { setView(mode); localStorage.setItem("slopus.music.view", mode); }}>{mode === "grid" ? <GridView16 /> : <ListView16 />}</button>)}
+          onClick={() => { closePreview(); setView(mode); localStorage.setItem("slopus.music.view", mode); }}>{mode === "grid" ? <GridView16 /> : <ListView16 />}</button>)}
       </div>
     </div>
     <div className="music-body">
-      <div className="music-library" tabIndex={0} aria-label="Music library"
+      {preview && <MusicScorePreview key={preview.id} song={preview} folderPath={folderPath} asset={playerAsset}
+        audio={audio} playing={playing && active} position={position} duration={length} onSeek={seek} onBack={closePreview} />}
+      <div className="music-library" hidden={Boolean(preview)} tabIndex={0} aria-label="Music library"
         onClick={(event) => { if (!(event.target as Element).closest(".music-song, button, form")) setSelectedId(null); }}
         onContextMenu={(event) => { if (!(event.target as HTMLElement).closest("input, textarea")) folderContext(event, currentFolderId); }}
         onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "ContextMenu" || event.shiftKey && event.key === "F10")) folderContext(event, currentFolderId); }}>
@@ -324,7 +357,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
                 draggable onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData(SONG_DRAG_TYPE, JSON.stringify({ projectId: config.id, songId: song.id })); }} onDragEnd={() => setDropFolder(undefined)}
                 onContextMenu={(event) => context(event, song)}>
                 <button type="button" className="music-song__select" aria-label={`Select ${song.title}`} aria-pressed={selected?.id === song.id} aria-describedby={`music-status-${song.id}`}
-                  onClick={() => setSelectedId(song.id)} onDoubleClick={() => { if (asset) startSong(asset); }}
+                  onClick={() => { if (generated) openPreview(song, asset); else setSelectedId(song.id); }}
                   onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") context(event, song); }}>
                   <span className="music-song__art" aria-hidden="true">{song.coverRelativePath
                     ? <ReferenceImage folderPath={folderPath} relativePath={song.coverRelativePath} alt="" />
@@ -408,7 +441,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         <MusicPlaybackControls title={playerAsset?.name} folderPath={folderPath} coverRelativePath={playerSong?.coverRelativePath} playing={playing} position={position} duration={length} volume={volume}
           canPlay={Boolean(playable.length || playerAsset)} canNavigate={Boolean(playable.length)} canSeek={Boolean(url && length)}
           onToggle={toggle} onPrevious={() => move(-1)} onNext={() => move(1)} onVolume={setVolume}
-          onSeek={(value) => { if (audio.current) audio.current.currentTime = value; setPosition(value); }} />
+          onSeek={seek} />
         {playbackError && <p className="music-player__error" role="alert">{playbackError}</p>}
         <audio ref={audio} src={url ?? undefined} preload="metadata" onPlay={() => { if (interrupted.current) audio.current?.pause(); else setPlaying(true); }} onPause={() => setPlaying(false)}
           onLoadedMetadata={(event) => { const duration = event.currentTarget.duration; setLength(Number.isFinite(duration) ? duration : 0); }}

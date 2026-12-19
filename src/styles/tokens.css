@@ -358,6 +358,13 @@
      badge, the clip, the waveform. */
   --audio: #7cc3bc;
 
+  /* ABC voices use a dark label on the same note colours in either theme. */
+  --score-vocal: #ff9877;
+  --score-instrument: #63dac8;
+  --score-harmony: #bda3ff;
+  --score-bass: #ffcb68;
+  --score-ink: #12151d;
+
   /* --- Clip kinds -----------------------------------------------------------
      One colour per kind of item, used wherever that kind appears: timeline
      clips, track chips, the inspector's kind chip, media cards, Generator

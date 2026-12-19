@@ -8,10 +8,14 @@ import { choose, comboValue } from "./comboTestUtils";
 import { createProjectConfig, type ProjectConfig } from "../../lib/project";
 import { newMusicFolder, newSong, newSongVariation } from "../../lib/music";
 import { readMediaFileUrl } from "../../lib/persistence";
+import { parseMusicScore } from "../../lib/musicScore";
+import { loadAudioWaveform } from "../../lib/audioWaveform";
 import { loadGeneratorTemplateSettings, musicTemplates, saveGeneratorTemplateSettings } from "../../lib/settings";
 import type { WorkItem } from "../../lib/workQueue";
 
 vi.mock("../../lib/persistence", async (original) => ({ ...await original<typeof import("../../lib/persistence")>(), isTauri: () => true, readMediaFileUrl: vi.fn(async () => "blob:song") }));
+vi.mock("../../lib/audioWaveform", async original => ({ ...await original<typeof import("../../lib/audioWaveform")>(),
+  loadAudioWaveform: vi.fn(async () => ({ durationSeconds: 30, levels: new Float32Array([0.3, 0.6]) })) }));
 let latest: ProjectConfig;
 const generate = vi.fn();
 const generateCover = vi.fn();
@@ -495,6 +499,44 @@ it("keeps the original audio playing when editing creates a draft", async () => 
   expect(latest.musicSongs![0]).toEqual(original);
 });
 
+it.each(["Grid", "List"])("opens a generated score from %s and follows playback and waveform seeks", async view => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("Worker", class {
+    onmessage?: (event: { data: unknown }) => void;
+    postMessage(abc: string) { this.onmessage?.({ data: parseMusicScore(abc) }); }
+    terminate() {}
+  });
+  const song = { ...newSong(), title: "First", status: "completed" as const, assetId: "song-a" };
+  const abc = "X:1\nM:4/4\nQ:1/4=120\nL:1/4\nK:C\nC4|D4|E4|F4|G4|A4|";
+  song.generation = { generatorId: song.generatorId, style: "Jazz", settings: song.settings, steps: 10, seed: 1, abc };
+  const second = { ...newSong(), status: "completed" as const, title: "Second", assetId: "song-b" };
+  second.settings.abc = "K:C\nCDEF|";
+  const config = { ...createConfig(), musicSongs: [song, second], assets: [song, second].map(item => ({ id: item.assetId, kind: "audio" as const, name: item.title,
+    relativePath: "media/" + item.assetId + ".wav", durationMs: 30000, mimeType: "audio/wav", createdAt: item.createdAt })) };
+  const { container } = render(<Harness initial={config} />);
+  fireEvent.click(screen.getByRole("button", { name: view + " view" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select First" }));
+  expect(await screen.findByRole("img", { name: "ABC melody" })).toBeVisible();
+  expect(loadAudioWaveform).toHaveBeenCalledWith("C:/Music", config.assets[0], song.assetId);
+  const audio = container.querySelector("audio")!;
+  Object.defineProperty(audio, "duration", { value: 30 });
+  fireEvent.loadedMetadata(audio);
+  audio.currentTime = 2.5;
+  fireEvent.timeUpdate(audio);
+  expect(screen.getByText("Bar 2 of 6")).toBeVisible();
+  fireEvent.change(screen.getByRole("slider", { name: "Seek waveform" }), { target: { value: 9 } });
+  expect(audio.currentTime).toBe(9);
+  expect(screen.getByText("Bar 5 of 6")).toBeVisible();
+  expect(container.querySelector(".score-active-note")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "ABC source" }));
+  expect(container.querySelector("mark")).toHaveTextContent("G4");
+  fireEvent.ended(audio);
+  expect(await screen.findByRole("heading", { name: "Second" })).toBeVisible();
+  expect(screen.getByRole("img", { name: "ABC melody" })).toBeVisible();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.getByRole("button", { name: "Select Second" })).toHaveAttribute("aria-pressed", "true");
+});
+
 it("plays generated audio and creates a reference for the context-clicked song", async () => {
   const first = { ...newSong(), title: "First", status: "completed" as const, assetId: "song-a" };
   const second = { ...newSong(), title: "Second", status: "completed" as const, assetId: "song-b" };
@@ -507,7 +549,9 @@ it("plays generated audio and creates a reference for the context-clicked song",
   fireEvent.play(container.querySelector("audio")!);
   expect(screen.getByRole("button", { name: "Pause music" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Select Second" }));
-  expect(readMediaFileUrl).toHaveBeenCalledTimes(1);
+  expect(readMediaFileUrl).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("No ABC score was saved for this song.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Back to music library" }));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Select First" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Create Reference" }));
   expect(latest.references.at(-1)).toMatchObject({ kind: "audio", name: "First", relativePath: "media/song-a.wav", audio: { startSeconds: 0, durationSeconds: 15 } });

@@ -1,0 +1,123 @@
+.music-score {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-rows: auto auto minmax(210px, 1fr) clamp(56px, 12%, 110px);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-4);
+  gap: var(--space-3);
+  overflow: auto;
+  container-type: inline-size;
+}
+.music-score:not(:has(.score-sections)) { grid-template-rows: auto minmax(210px, 1fr) clamp(56px, 12%, 110px); }
+.music-score header, .score-controls, .score-voices, .score-voices span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.music-score h2 {
+  flex: 1;
+  font-size: var(--text-lg);
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.score-info, .score-controls, .score-panel p, .score-wave {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.score-panel, .score-wave {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-pane);
+}
+.score-sections {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+.score-sections button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex: 1 0 170px;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: 6px var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-pane);
+  color: var(--text-primary);
+  text-align: left;
+}
+.score-sections button:hover:enabled { background: var(--fill-subtle-hover); }
+.score-sections button[aria-current] { border-color: var(--accent); background: var(--fill-subtle-hover); }
+.score-sections span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.score-sections span::first-letter { text-transform: uppercase; }
+.score-sections small { display: block; color: var(--text-secondary); font-size: var(--text-xs); }
+.score-sections svg { width: 52%; flex-shrink: 0; max-height: 32px; }
+.score-panel { display: flex; flex-direction: column; min-width: 0; }
+.score-panel p { margin: auto; padding: 12px; }
+.score-panel pre {
+  padding: var(--space-4);
+  overflow: auto;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  line-height: 1.65;
+}
+.score-panel mark { background: var(--accent); color: var(--on-accent); border-radius: 2px; }
+.score-controls {
+  min-height: 42px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+.score-voices { gap: var(--space-4); overflow: hidden; margin-right: auto; }
+.score-voices span { color: var(--text-primary); white-space: nowrap; flex-shrink: 0; }
+.score-voices i { width: 16px; height: 6px; border-radius: 4px; }
+.score-position { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-position::first-letter { text-transform: uppercase; }
+.score-grid {
+  flex: 1;
+  position: relative;
+  margin: 36px 12px 8px 48px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(color-mix(in srgb, var(--score-vocal) 4%, transparent), transparent, color-mix(in srgb, var(--score-instrument) 4%, transparent));
+  min-height: 0;
+}
+.score-grid svg { display: block; overflow: visible; font: 11px ui-monospace, monospace; cursor: crosshair; }
+.score-chord { fill: var(--text-primary); font: 600 13px "Segoe UI", sans-serif; }
+.score-active-note { stroke: var(--text-primary); stroke-width: 2; fill: var(--text-primary); fill-opacity: .18; pointer-events: none; }
+.score-cursor {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  pointer-events: none;
+  background: var(--text-primary);
+  transform: translateX(-1px);
+}
+.score-grid .score-cursor::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  border: 5px solid transparent;
+  border-top: 8px solid var(--text-primary);
+}
+.score-wave { position: relative; display: grid; place-items: center; min-width: 0; }
+.score-wave svg { width: 100%; height: 100%; position: absolute; }
+.score-wave input[type="range"]::-webkit-slider-thumb { appearance: none; width: 1px; height: 100%; }
+.score-wave input[type="range"] { appearance: none; opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: ew-resize; }
+.score-wave:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+@container (max-width: 480px) {
+  .score-info { display: none; }
+  .score-voices { gap: var(--space-2); }
+  .score-controls { gap: 2px; padding-inline: var(--space-2); }
+}
