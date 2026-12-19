@@ -4,14 +4,30 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { OtherWeightsSettings } from "./OtherWeightsSettings";
-import { OTHER_WEIGHT_TEMPLATES, localOtherWeightPaths, otherWeightPaths, refreshOtherWeights, upscaleConfig, latentUpscalerPath } from "../lib/upscalers";
+import { OTHER_WEIGHT_TEMPLATES, localOtherWeightPaths, otherWeightPaths, refreshOtherWeights, upscaleConfig, latentUpscalerPath, sheetSagePaths } from "../lib/upscalers";
 import { chooseEnginePath } from "../lib/runtime";
-import { TAEH3_URL } from "../lib/upscalers";
+import { SHEETSAGE, TAEH3_URL } from "../lib/upscalers";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock("../lib/persistence", () => ({ isTauri: () => true }));
 vi.mock("../lib/runtime", () => ({ chooseEnginePath: vi.fn() }));
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); });
+
+it("downloads the SheetSage2 encoder and all four Refined heads together", async () => {
+  vi.mocked(invoke).mockImplementation(async (name, args) => {
+    if (name === "find_downloaded_weights") return {} as never;
+    if (name === "download_weight") return ("C:/weights/" + (args as { url: string }).url.split("/").pop()) as never;
+    return undefined as never;
+  });
+  expect(sheetSagePaths).toThrow(/Other weights/);
+  render(<OtherWeightsSettings desktop />);
+  const card = screen.getByText("SheetSage2").closest(".ui-settings-card") as HTMLElement;
+  fireEvent.click(within(card).getByRole("button", { name: "Download" }));
+  await waitFor(() => expect(within(card).getByRole("button", { name: "Downloaded" })).toBeDisabled());
+  expect(SHEETSAGE.files[0].url).toBe("https://huggingface.co/Comfy-Org/YuE2/resolve/main/audio_encoders/sheetsage2_bf16.safetensors");
+  expect(sheetSagePaths()).toEqual({ model: "C:/weights/sheetsage2_bf16.safetensors", beat: "C:/weights/beat-v7u.safetensors",
+    melody: "C:/weights/melody-m4.safetensors", multi: "C:/weights/multi-v2.safetensors", chord: "C:/weights/chord-detail-c3.safetensors" });
+});
 
 it("downloads the pinned TAEH3 checkpoint as a separate optional weight", async () => {
   vi.mocked(invoke).mockImplementation(async (name) => {
@@ -70,6 +86,7 @@ it.each(OTHER_WEIGHT_TEMPLATES.flatMap((template) => [false, true].map((remote) 
   await refreshOtherWeights();
   if (template.id === "latent-upscale") expect(latentUpscalerPath()).toBe("D:/custom/model.safetensors");
   else if (template.id === "taeh3") expect(otherWeightPaths()[template.files[0].url]).toBe("D:/custom/model.safetensors");
+  else if (template.id === "sheetsage2") expect(sheetSagePaths()).toEqual(Object.fromEntries(template.files.map(file => [file.id, `D:/custom/${file.id}.safetensors`])));
   else expect(upscaleConfig(template.id)).toEqual({ method: template.id, modelPath: "D:/custom/model.safetensors",
     ...(template.id === "seedvr2" ? { vaePath: "D:/custom/vae.safetensors" } : {}) });
   fireEvent.click(screen.getByRole("button", { name: `Edit ${template.name} weights` }));

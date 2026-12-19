@@ -10,6 +10,14 @@ export const UPSCALERS = [
 ] as const;
 export const LATENT_UPSCALER_URL = "https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler/resolve/main/minimax_h3_latent_upscaler_3d_conv_v1/minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors";
 export const TAEH3_URL = "https://raw.githubusercontent.com/madebyollin/taehv/62f7591f59dfbb4c3c02b7a621d180a9eeaba26c/safetensors/taeh3.safetensors";
+const refinedHeads = "https://huggingface.co/anime-song/SheetSage2-Refined/resolve/5e9c494941b8c0bb322d9f17f365a6f886d5e562/heads";
+export const SHEETSAGE = { id: "sheetsage2", name: "SheetSage2", files: [
+  { id: "model", name: "SheetSage2 BF16", url: "https://huggingface.co/Comfy-Org/YuE2/resolve/main/audio_encoders/sheetsage2_bf16.safetensors" },
+  { id: "beat", name: "Beat", url: `${refinedHeads}/beat-v7u.safetensors` },
+  { id: "melody", name: "Melody", url: `${refinedHeads}/melody-m4.safetensors` },
+  { id: "multi", name: "Key", url: `${refinedHeads}/multi-v2.safetensors` },
+  { id: "chord", name: "Chord detail", url: `${refinedHeads}/chord-detail-c3.safetensors` },
+] } as const;
 export const OTHER_WEIGHT_TEMPLATES = [
   { id: "realesrgan", name: "Real-ESRGAN", files: [
     { id: "model", name: "RealESRGAN x4plus", url: "https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors" },
@@ -24,6 +32,7 @@ export const OTHER_WEIGHT_TEMPLATES = [
   { id: "taeh3", name: "TAEH3 generation previews", files: [
     { id: "model", name: "TAEH3 preview VAE", url: TAEH3_URL },
   ] },
+  SHEETSAGE,
 ] as const;
 const KEY = "slopus.other-weights.v1";
 const LOCAL_KEY = "slopus.other-weights-local.v1";
@@ -36,6 +45,13 @@ function readPaths(key: string): Record<string, string> {
 }
 export const localOtherWeightPaths = () => readPaths(LOCAL_KEY);
 export const otherWeightPaths = () => ({ ...readPaths(KEY), ...localOtherWeightPaths() });
+export function sheetSagePaths() {
+  const paths = otherWeightPaths();
+  if (SHEETSAGE.files.some(file => !paths[file.url])) {
+    throw new Error("Download SheetSage2 or choose its local files in Settings → Generator → Other weights before importing a song.");
+  }
+  return Object.fromEntries(SHEETSAGE.files.map(file => [file.id, paths[file.url]]));
+}
 export function saveLocalOtherWeightPaths(paths: Record<string, string>) {
   const saved = localOtherWeightPaths();
   for (const [url, path] of Object.entries(paths)) {
