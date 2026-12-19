@@ -3,7 +3,7 @@ import type { MusicSong } from "../../lib/music";
 import type { ProjectAsset } from "../../lib/project";
 import type { MusicScore, ScoreNote } from "../../lib/musicScore";
 import { SongWaveform } from "./SongWaveform";
-import { Back16, ChevronLeft16, ChevronRight16 } from "../ui/icons";
+import { ChevronLeft16, ChevronRight16 } from "../ui/icons";
 import { usePlayhead, useScoreCursor, type MusicAudio } from "./musicPlayback";
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
   playing: boolean;
   duration: number;
   onSeek: (seconds: number) => void;
-  onBack: () => void;
+  breadcrumb: React.ReactNode;
 }
 
 const colors = ["var(--score-vocal)", "var(--score-instrument)", "var(--score-harmony)", "var(--score-bass)"];
@@ -188,7 +188,7 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
 });
 
 export function MusicScorePreview(props: Props) {
-  const { song, asset, folderPath, duration, onSeek, onBack } = props;
+  const { song, asset, folderPath, duration, onSeek, breadcrumb } = props;
   const abc = (song.generation?.abc ?? song.generation?.settings.abc ?? song.settings.abc).trim().replace(/\r\n?/g, "\n");
   const score = useScore(abc);
   const [source, setSource] = useState(false);
@@ -212,8 +212,7 @@ export function MusicScorePreview(props: Props) {
 
   return <section className="music-score" aria-label="Song preview">
     <header>
-      <button type="button" className="icon-button" aria-label="Back to music library" onClick={onBack}><Back16 /></button>
-      <h2>{song.title}</h2>
+      {breadcrumb}
       {score && <span className="score-info">{[score.key, score.meter, score.bpm && score.bpm + " BPM"].filter(Boolean).join("  ·  ")}</span>}
       {score && <button type="button" className="secondary-button" onClick={() => setSource(!source)}>{source ? "Melody" : "ABC source"}</button>}
     </header>

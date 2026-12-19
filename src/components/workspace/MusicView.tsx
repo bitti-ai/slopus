@@ -315,6 +315,23 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         } }], { "aria-label": `${song.title} actions` });
   };
 
+  const musicPath = <nav aria-label="Music path"><h2 className="music-path">
+    {breadcrumbs.map((folder, index) => <span key={folder.id ?? "root"}>
+      {index > 0 && <span className="music-path__separator">&gt;</span>}
+      <button type="button" aria-current={!preview && currentFolderId === folder.id ? "page" : undefined}
+        onClick={() => {
+          closePreview();
+          if (!preview || folder.id !== currentFolderId) browseFolder(folder.id);
+        }} {...folderDropProps(folder.id)}
+        onContextMenu={(event) => folderContext(event, folder.id)}
+        onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") folderContext(event, folder.id); }}>{folder.name}</button>
+    </span>)}
+    {preview && <span>
+      <span className="music-path__separator">&gt;</span>
+      <span className="music-path__song" aria-current="page" title={preview.title}>{preview.title}</span>
+    </span>}
+  </h2></nav>;
+
   return <div className="music-view" style={inspector.style}>
     <div className="music-toolbar" role="toolbar" aria-label="Music tools">
       <GeneratorSelector aria-label="Generator" data-tooltip={template?.name ?? "Generator"} status={generatorStatus}
@@ -330,21 +347,13 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     </div>
     <div className="music-body">
       {preview && <MusicScorePreview key={preview.id} song={preview} folderPath={folderPath} asset={playerAsset}
-        audio={audio} playing={playing && active} duration={length} onSeek={seek} onBack={closePreview} />}
+        audio={audio} playing={playing && active} duration={length} onSeek={seek} breadcrumb={musicPath} />}
       <div className="music-library" hidden={Boolean(preview)} tabIndex={0} aria-label="Music library"
         onClick={(event) => { if (!(event.target as Element).closest(".music-song, button, form")) setSelectedId(null); }}
         onContextMenu={(event) => { if (!(event.target as HTMLElement).closest("input, textarea")) folderContext(event, currentFolderId); }}
         onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "ContextMenu" || event.shiftKey && event.key === "F10")) folderContext(event, currentFolderId); }}>
         <div className="music-library__heading">
-          <nav aria-label="Music path"><h2 className="music-path">
-            {breadcrumbs.map((folder, index) => <span key={folder.id ?? "root"}>
-              {index > 0 && <span className="music-path__separator"> / </span>}
-              <button type="button" aria-current={currentFolderId === folder.id ? "page" : undefined}
-                onClick={() => browseFolder(folder.id)} {...folderDropProps(folder.id)}
-                onContextMenu={(event) => folderContext(event, folder.id)}
-                onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") folderContext(event, folder.id); }}>{folder.name}</button>
-            </span>)}
-          </h2></nav>
+          {!preview && musicPath}
           <span>{visibleFolders.length > 0 && `${visibleFolders.length} folders · `}{visibleSongs.length} songs</span>
         </div>
         {creatingFolder && <form className="music-new-folder" onSubmit={createFolder}>

@@ -265,17 +265,40 @@ it.each(["Grid", "List"])("browses folders as %s items with a Music path header 
   expect(folder.querySelector(".music-song__art svg")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Open Piano" })).not.toBeInTheDocument();
   fireEvent.click(folder);
-  expect(screen.getByRole("heading", { name: "Music / Jazz", level: 2 })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Music > Jazz", level: 2 })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Select Root song" })).not.toBeInTheDocument();
   expect(screen.queryByText("This folder is empty")).not.toBeInTheDocument();
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Open Piano" }));
-  expect(screen.getByRole("heading", { name: "Music / Jazz / Piano", level: 2 })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Music > Jazz > Piano", level: 2 })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Select Piano song" })).toBeInTheDocument();
   const path = within(screen.getByRole("navigation", { name: "Music path" }));
   fireEvent.click(path.getByRole("button", { name: "Music" }));
   expect(screen.getByRole("button", { name: "Select Root song" })).toBeInTheDocument();
   expect(screen.queryByRole("navigation", { name: "Music folders" })).not.toBeInTheDocument();
+});
+
+it("returns from the song breadcrumb to the selected song or an ancestor folder", () => {
+  const jazz = newMusicFolder("Jazz", null), piano = newMusicFolder("Piano", jazz.id);
+  const draft = newSong("yue2", 6, piano.id);
+  const song = { ...newSong("yue2", 6, piano.id), title: "Evening", status: "completed" as const, assetId: "song-a" };
+  const asset = { id: song.assetId, kind: "audio" as const, name: song.title, relativePath: "media/song.wav",
+    durationMs: 30000, mimeType: "audio/wav", createdAt: song.createdAt };
+  render(<Harness initial={{ ...createConfig(), musicFolders: [jazz, piano], musicSongs: [draft, song], assets: [asset] }} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  click("Open Jazz");
+  click("Open Piano");
+  click("Select Evening");
+  const path = within(screen.getByRole("navigation", { name: "Music path" }));
+  expect(path.getByRole("heading", { name: "Music > Jazz > Piano > Evening" })).toBeVisible();
+  expect(path.getByText("Evening")).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("button", { name: "Back to music library" })).toBeNull();
+  click("Piano");
+  expect(screen.getByRole("button", { name: "Select Evening" })).toHaveAttribute("aria-pressed", "true");
+  click("Select Evening");
+  click("Jazz");
+  expect(screen.getByRole("heading", { name: "Music > Jazz" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Open Piano" })).toBeVisible();
 });
 
 it("creates songs and folders from the library and song context menus in the current folder", () => {
@@ -625,7 +648,7 @@ G4|Z|`;
   fireEvent.click(screen.getByRole("button", { name: "ABC source" }));
   expect(container.querySelector("mark")).toHaveTextContent("G4");
   fireEvent.ended(audio);
-  expect(await screen.findByRole("heading", { name: "Second" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Music > Second" })).toBeVisible();
   expect(screen.getByRole("img", { name: "ABC melody" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Next bars" }));
   const notes = [...container.querySelectorAll(".score-grid title")];
@@ -651,7 +674,7 @@ it("plays generated audio and creates a reference for the context-clicked song",
   fireEvent.click(screen.getByRole("button", { name: "Select Second" }));
   expect(readMediaFileUrl).toHaveBeenCalledTimes(2);
   expect(screen.getByText("No ABC score was saved for this song.")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Back to music library" }));
+  fireEvent.click(screen.getByRole("button", { name: "Music" }));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Select First" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Create Reference" }));
   expect(latest.references.at(-1)).toMatchObject({ kind: "audio", name: "First", relativePath: "media/song-a.wav", audio: { startSeconds: 0, durationSeconds: 15 } });
