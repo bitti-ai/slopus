@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { loadActiveGeneratorId, saveActiveGeneratorId, selectedGeneratorTemplate, subscribeActiveGenerators } from "../../lib/settings";
 import type { ProjectAsset, ProjectConfig } from "../../lib/project";
 import { isTauri, readMediaFileUrl } from "../../lib/persistence";
+import { SONG_FILE_TYPES } from "../../lib/songImport";
+import { sheetSagePaths } from "../../lib/upscalers";
 import { loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
 import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSong, newSongVariation, removeMusicFolder, songReference, songSettings, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
 import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/workQueue";
 import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing, PropRow, PropSection, Splitter, useContextMenu, usePaneSize, type MenuEntry } from "../ui";
-import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, ListView16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
+import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, Import16, ListView16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
 import { MusicPlaybackControls } from "./MusicPlaybackControls";
 import { useAudioPosition, type MusicAudio } from "./musicPlayback";
 import { MusicScorePreview } from "./MusicScorePreview";
@@ -27,13 +29,14 @@ function LivePlaybackControls({ audio, ...controls }: Omit<React.ComponentProps<
   return <MusicPlaybackControls {...controls} position={position} />;
 }
 
-export function MusicView({ config, folderPath, onChange, onGenerate, onGenerateAbc, onGenerateCover, onCancel, workItems, openSong, onSongOpened, active = true, onPlayingChange }: {
+export function MusicView({ config, folderPath, onChange, onGenerate, onGenerateAbc, onGenerateCover, onImportSong, onCancel, workItems, openSong, onSongOpened, active = true, onPlayingChange }: {
   active?: boolean; onPlayingChange?: (playing: boolean) => void;
   openSong?: { id: string }; onSongOpened?: () => void;
   config: ProjectConfig; folderPath: string; onChange: (update: ConfigUpdate, key?: string) => void;
   onGenerate: (songId: string, template: GeneratorTemplate, count: number) => string | void; onCancel: (id: string) => void;
   onGenerateAbc?: (songId: string, template: GeneratorTemplate) => string;
   onGenerateCover?: (songId: string) => void;
+  onImportSong?: (song: MusicSong, file: File) => void;
   workItems: readonly WorkItem[];
 }) {
   const [templates, setTemplates] = useState(() => loadGeneratorTemplateSettings().templates.filter(templateSupportsMusic));
@@ -94,7 +97,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const missingRenderer = Boolean(selected?.rendererId && !renderer);
   const generatedSong = selected && (selected.assetId || selected.generation || selected.status === "completed") ? selected : undefined;
   const recorded = generatedSong?.generation;
-  const used = recorded ?? generatedSong;
+  const used = recorded ?? (generatedSong?.assetId?.startsWith("import-song-") ? undefined : generatedSong);
   const usedComposer = templates.find(item => item.id === used?.generatorId);
   const usedRendererId = used?.rendererId ?? used?.generatorId;
   const usedRenderer = templates.find(item => item.id === usedRendererId);
@@ -121,21 +124,51 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     }
   };
   const setting = (patch: Partial<MusicSettings>) => { if (selected) edit({ settings: { ...songSettings(selected), ...patch } }); };
-  const add = () => {
-    const song = newSong(template?.id, Math.min(100, template?.defaultSteps ?? YUE2_DEFAULT_STEPS), currentFolderId);
+  const createSong = (folder: string | null) => {
+    const song = newSong(template?.id, Math.min(100, template?.defaultSteps ?? YUE2_DEFAULT_STEPS), folder);
     if (template) song.settings = musicSettingsForModel(song.settings, template.modelType);
+    return song;
+  };
+  const add = () => {
+    const song = createSong(currentFolderId);
     onChange((current) => ({ ...current, musicSongs: [...(current.musicSongs ?? []), song] }));
     setSelectedId(song.id); setError(null);
     if (supportsScore) setPreviewId(song.id);
   };
+  const songPicker = useRef<HTMLInputElement>(null);
+  const importFolder = useRef<string | null>(null);
+  const canImport = isTauri() && Boolean(onImportSong);
+  const chooseSong = (folder: string | null) => {
+    try {
+      sheetSagePaths();
+      setError(null);
+      importFolder.current = folder;
+      songPicker.current?.click();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+  };
+  const importSelected = (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file || !onImportSong) return;
+    try {
+      const song = createSong(importFolder.current);
+      song.title = file.name.replace(/\.[^.]+$/, "").trim().slice(0, 200) || "Imported song";
+      onImportSong(song, file);
+      closePreview();
+      setFolderId(importFolder.current);
+      setSelectedId(song.id);
+      setCreatingFolder(false);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+  };
   const beginFolder = () => { closePreview(); setCreatingFolder(true); setFolderName(""); };
-  const newItems = (): MenuEntry[] => [
+  const newItems = (folder = currentFolderId): MenuEntry[] => [
     { label: "New song", icon: <Add16 />, onSelect: add },
+    { label: "Import song", icon: <Import16 />, disabled: !canImport, onSelect: () => chooseSong(folder) },
     { label: "New folder", icon: <FolderAdd16 />, onSelect: beginFolder },
   ];
   const folderContext = (event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>, id: string | null) => {
     const folder = folders.find((item) => item.id === id);
-    menu.open(event, [...newItems(), ...(folder ? [{ separator: true } as const,
+    menu.open(event, [...newItems(id), ...(folder ? [{ separator: true } as const,
       { label: "Remove folder", icon: <Delete16 />, danger: true, onSelect: () => {
         onChange((current) => removeMusicFolder(current, folder.id));
         if (currentFolderId === folder.id) setFolderId(folder.parentId ?? null);
@@ -358,6 +391,8 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         options={generatorOptions(templates, (item) => ({ disabled: !templateReady(item), description: !templateReady(item) ? "Download in Settings" : undefined }))}
         onChange={chooseGenerator} />
       <CommandBarButton icon={<Add16 />} label="New song" showLabel onClick={add} />
+      <CommandBarButton icon={<Import16 />} label="Import song" showLabel disabled={!canImport} onClick={() => chooseSong(currentFolderId)} />
+      <input hidden ref={songPicker} type="file" accept={SONG_FILE_TYPES} aria-label="Choose song file" onChange={event => importSelected(event.currentTarget)} />
       <CommandBarButton icon={<FolderAdd16 />} label="New folder" showLabel onClick={beginFolder} />
       <div className="music-toolbar__views" role="group" aria-label="Song view">
         {(["grid", "list"] as const).map((mode) => <button type="button" className="icon-button" key={mode} aria-label={`${mode === "grid" ? "Grid" : "List"} view`} aria-pressed={view === mode}
@@ -382,7 +417,14 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
           <button type="submit" className="primary-button" disabled={!folderName.trim()}>Create folder</button>
           <button type="button" className="secondary-button" onClick={() => setCreatingFolder(false)}>Cancel</button>
         </form>}
-        {!visibleSongs.length && !visibleFolders.length ? <div className="music-empty"><Audio16 /><h3>{currentFolder ? "This folder is empty" : "Create your first song"}</h3><p>Add a song, describe its style and write lyrics, or leave lyrics empty for an instrumental.</p><button type="button" className="primary-button" onClick={add}><Add16 />New song</button></div> :
+        {!visibleSongs.length && !visibleFolders.length ? <div className="music-empty">
+          <Audio16 /><h3>{currentFolder ? "This folder is empty" : "Create your first song"}</h3>
+          <p>Start a new song or import a recording to transcribe its melody and chords with SheetSage2.</p>
+          <div className="music-empty__actions">
+            <button type="button" className="primary-button" onClick={add}><Add16 />New song</button>
+            <button type="button" className="secondary-button" disabled={!canImport} onClick={() => chooseSong(currentFolderId)}><Import16 />Import song</button>
+          </div>
+        </div> :
           <div className={`music-songs music-songs--${view}`} role="list" aria-label="Music contents">
             {visibleFolders.map((folder) => <div className="music-song music-folder" role="listitem" key={`folder:${folder.id}`}
               {...folderDropProps(folder.id)} onContextMenu={(event) => folderContext(event, folder.id)}>

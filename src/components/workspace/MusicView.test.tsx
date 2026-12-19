@@ -10,6 +10,7 @@ import { createProjectConfig, type ProjectConfig } from "../../lib/project";
 import { newMusicFolder, newSong, newSongVariation } from "../../lib/music";
 import { readMediaFileUrl } from "../../lib/persistence";
 import { parseMusicScore } from "../../lib/musicScore";
+import { SHEETSAGE, saveLocalOtherWeightPaths } from "../../lib/upscalers";
 import { loadAudioWaveform } from "../../lib/audioWaveform";
 import { loadGeneratorTemplateSettings, musicTemplates, saveGeneratorTemplateSettings } from "../../lib/settings";
 import type { WorkItem } from "../../lib/workQueue";
@@ -21,10 +22,11 @@ let latest: ProjectConfig;
 const generate = vi.fn();
 const generateAbc = vi.fn((id: string) => id);
 const generateCover = vi.fn();
+const importSong = vi.fn();
 const createConfig = () => createProjectConfig({ name: "Music", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 30 });
 function Harness({ initial = createConfig(), workItems = [] }: { initial?: ProjectConfig; workItems?: WorkItem[] }) {
   const [config, setConfig] = useState(initial); latest = config;
-  return <MusicView config={config} folderPath="C:/Music" onChange={setConfig} onGenerate={generate} onGenerateAbc={generateAbc} onGenerateCover={generateCover} onCancel={() => {}} workItems={workItems} />;
+  return <MusicView config={config} folderPath="C:/Music" onChange={setConfig} onGenerate={generate} onGenerateAbc={generateAbc} onGenerateCover={generateCover} onImportSong={importSong} onCancel={() => {}} workItems={workItems} />;
 }
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear();
@@ -60,6 +62,30 @@ it.each(["Grid", "List"])("clears song selection on empty %s space and allows se
   fireEvent.click(screen.getByLabelText("Folder name"));
   expect(first).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByLabelText("Song title")).toHaveValue("First");
+});
+
+it("offers song import in the toolbar and folder menu and explains missing SheetSage2 weights", () => {
+  const folder = { id: "folder", name: "Jazz", parentId: null };
+  render(<Harness initial={{ ...createConfig(), musicFolders: [folder] }} />);
+  const toolbar = within(screen.getByRole("toolbar", { name: "Music tools" }));
+  const button = toolbar.getByRole("button", { name: "Import song" });
+  const picker = screen.getByLabelText("Choose song file") as HTMLInputElement;
+  const open = vi.spyOn(picker, "click");
+  fireEvent.click(button);
+  expect(open).not.toHaveBeenCalled();
+  expect(screen.getByText(/Download SheetSage2.*Other weights/)).toBeVisible();
+  saveLocalOtherWeightPaths(Object.fromEntries(SHEETSAGE.files.map(file => [file.url, "D:/weights/" + file.id])));
+  fireEvent.click(button);
+  expect(open).toHaveBeenCalledOnce();
+  expect(picker.accept.split(",")).toEqual(expect.arrayContaining([".wav", ".mp3", ".flac", ".m4a"]));
+  fireEvent.change(picker, { target: { files: [] } });
+  expect(importSong).not.toHaveBeenCalled();
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Open Jazz" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Import song" }));
+  const file = new File(["audio"], "Rain.Live.MP3");
+  fireEvent.change(picker, { target: { files: [file] } });
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(importSong).toHaveBeenCalledWith(expect.objectContaining({ title: "Rain.Live", folderId: folder.id }), file);
 });
 
 it("starts YuE2 at six steps and lets the song select the Midpoint baseline", () => {

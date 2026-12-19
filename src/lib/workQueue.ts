@@ -1,4 +1,6 @@
 import { effectiveLoras, loraSnapshot } from "./loras";
+import { importSong } from "./songImport";
+import { sheetSagePaths } from "./upscalers";
 import { completeSceneGeneration, sceneInput } from "./sceneHistory";
 import { generatedFilePaths } from "./generationCleanup";
 import { albumCoverPrompt, musicSongSchema, musicSettingsForModel, newSongVariation, songSettings, updateSong, type MusicSong } from "./music";
@@ -76,6 +78,7 @@ export interface WorkItem {
   settings: { frames: number; steps: number; audioSteps?: number; videoSigmaShift?: number; audioSigmaShift?: number; latentUpscale?: boolean; seed: number; canvasWidth: number; canvasHeight: number };
 }
 interface PendingWork {
+  songImport?: { file: File; controller: AbortController };
   lastPreview?: GenerationPreview;
   cancellation?: Promise<void>;
   generatorName?: string;
@@ -386,6 +389,24 @@ export class WorkQueue {
     this.publish(); void this.pump();
     return entries[0].id;
   }
+  enqueueSongImport(session: ProjectSession, song: MusicSong, file: File) {
+    if (!isTauri()) throw new Error("Song import requires the desktop app.");
+    sheetSagePaths();
+    const config = session.getSnapshot().config;
+    const id = "import-song-" + crypto.randomUUID();
+    const settings = { frames: 0, steps: 0, seed: 0, canvasWidth: 0, canvasHeight: 0 };
+    let finish!: () => void;
+    const done = new Promise<void>(resolve => { finish = resolve; });
+    session.update(current => ({ ...current, musicSongs: [...(current.musicSongs ?? []), { ...song, status: "queued" }] }));
+    this.work.set(id, { id, session, sceneId: song.id, config, songImport: { file, controller: new AbortController() },
+      request: { jobId: id, ...settings, prompt: "", referencePaths: [] }, snapshot: "", cancelled: false, submitted: false, done, finish });
+    this.items = [...this.items, { id, kind: "music", projectKey: projectQueueKey(session.record),
+      folderPath: session.record.folderPath, projectName: config.name, sceneId: song.id, title: song.title,
+      submittedAt: new Date().toISOString(), status: "queued", progress: 0, detail: "Waiting to import song",
+      error: null, completionAt: null, cancelling: false, needsSave: false, settings }];
+    this.publish(); this.icons.yieldToVideo(); void this.pump();
+  }
+
   enqueueAlbumCover(session: ProjectSession, songId: string) {
     if (!isTauri()) throw new Error("Album cover generation requires the desktop app and model weights.");
     const current = session.getSnapshot().config;
@@ -610,7 +631,7 @@ export class WorkQueue {
     this.publish(); this.icons.yieldToVideo(); void this.pump();
   }
   private updateScene(work: PendingWork, patch: Partial<GenerationJob>, dirty = true) {
-    if (work.music) {
+    if (work.music || work.songImport) {
       const id = work.sceneId;
       const status = patch.status === "ready" ? "generating" : patch.status;
       work.session.update((current) => updateSong(current, id, { ...(status ? { status } : {}), ...(patch.error !== undefined ? { error: patch.error } : {}) }), dirty);
@@ -642,6 +663,7 @@ export class WorkQueue {
           // background result can be attached to this project.
           await work.session.save();
           if (work.cancelled) continue;
+          if (work.songImport) { await this.importMusic(work, work.songImport); continue; }
           if (work.characterSheet) { await this.generateCharacterSheet(work); continue; }
           if (work.extend) {
             await invoke("prepare_extend_image", { folderPath: next.folderPath, jobId: work.id, sourceId: work.extend.sourceId, bounds: work.extend.options.bounds,
@@ -785,7 +807,12 @@ export class WorkQueue {
       await this.cancelled(work);
       if (item.status === "queued") this.work.delete(id);
       // Stops files that are still being sent to a LAN worker for this job.
-      if (item.status === "preparing" && remoteWorkerSelected()) void cancelSlopfabGeneration(work.request.jobId).catch(() => undefined);
+      if (item.status === "preparing" && !work.songImport && remoteWorkerSelected()) void cancelSlopfabGeneration(work.request.jobId).catch(() => undefined);
+      return;
+    }
+    if (work.songImport) {
+      this.patch(id, { cancelling: true, detail: "Cancelling song import" });
+      work.songImport.controller.abort();
       return;
     }
     this.patch(id, { cancelling: true, detail: "Cancelling generation" });
@@ -809,6 +836,14 @@ export class WorkQueue {
   private async finishCancellation(work: PendingWork, detail: string) {
     this.timing.clear(work.id);
     work.cancelled = true;
+    if (work.songImport) {
+      const { id, sceneId, session } = work;
+      session.update(current => ({ ...current, musicSongs: current.musicSongs?.filter(song => song.id !== sceneId) }));
+      this.patch(id, { status: "cancelled", detail: "Song import cancelled", cancelling: false });
+      void session.save().catch(() => undefined);
+      work.finish();
+      return;
+    }
     const preview = work.lastPreview;
     work.lastPreview = undefined;
     if (preview) {
@@ -849,7 +884,7 @@ export class WorkQueue {
     }
     const detail = describeDiagnosticError(reason);
     this.timing.clear(work.id);
-    this.patch(work.id, { status: "failed", detail: work.refmod ? "Refmod export failed" : "Generation failed", error: detail, completionAt: null, cancelling: false });
+    this.patch(work.id, { status: "failed", detail: work.songImport ? "Song import failed" : work.refmod ? "Refmod export failed" : "Generation failed", error: detail, completionAt: null, cancelling: false });
     this.updateScene(work, work.upscaleSource ? { status: "completed", stage: "completed", progress: 1, error: detail } : { status: "failed", stage: "failed", error: detail });
     writeDiagnostic("error", "work-queue", "generation.failed", detail, { workId: work.id, sceneId: work.sceneId, folderPath: work.session.record.folderPath });
     void work.session.save().catch(() => undefined);
@@ -1068,6 +1103,32 @@ export class WorkQueue {
     try { await session.save(); this.patch(id, { status: item.status === "cancelled" ? "cancelled" : "completed", needsSave: false, error: null, detail: item.status === "cancelled" ? "Cancelled; preview saved as Take" : item.kind === "music" ? "Music saved" : item.kind === "album-cover" ? "Album cover saved" : item.kind === "image" ? "Image saved" : "Video saved" }); }
     catch (reason) { this.patch(id, { error: describeDiagnosticError(reason) }); }
   }
+  private async importMusic(work: PendingWork, { file, controller }: NonNullable<PendingWork["songImport"]>) {
+    const { id, sceneId, session } = work;
+    this.patch(id, { status: "generating", detail: "Decoding song" });
+    this.updateScene(work, { status: "generating" }, false);
+    const { abc, durationMs, relativePath } = await importSong(file, session.record.folderPath, id, controller.signal,
+      fraction => this.patch(id, { detail: "Transcribing with SheetSage2", progress: 0.05 + fraction * 0.9 }));
+    this.patch(id, { status: "encoding", detail: "Saving song and ABC", cancelling: false });
+    const createdAt = new Date().toISOString();
+    session.update(current => {
+      const song = current.musicSongs?.find(candidate => candidate.id === sceneId);
+      if (!song) throw new Error("The song was removed before import finished.");
+      const duration = Math.max(2, Math.min(300, Math.round(durationMs / 1000)));
+      const asset: ProjectAsset = { id, kind: "audio", name: song.title, mimeType: "audio/wav", hasAudio: true,
+        durationMs, relativePath, createdAt };
+      return { ...updateSong(current, sceneId, { status: "completed", assetId: id, error: null,
+        settings: { ...song.settings, duration, abc, planning: "full" } }), assets: [...current.assets, asset] };
+    });
+    try {
+      await session.save();
+      this.patch(id, { status: "completed", progress: 1, detail: "Song and ABC imported" });
+    } catch (reason) {
+      this.patch(id, { status: "failed", progress: 1, needsSave: true, detail: "Song imported but project save failed", error: describeDiagnosticError(reason) });
+    }
+    work.finish();
+  }
+
   private async saveMusic(work: PendingWork, musicAbc?: string) {
     const abcOnly = work.request.musicAbcOnly;
     const label = abcOnly ? "ABC" : "Music";

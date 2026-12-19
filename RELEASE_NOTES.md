@@ -9,6 +9,7 @@
 - Added ACE Music Flash for 48 kHz stereo songs and instrumentals on CUDA or Vulkan, with optional lyrics and ABC scores. The template uses a single INT8 ConvRot download with a 6 GB VRAM threshold.
 - Open a new or existing ACE Music Flash or YuE2 song to edit its ABC source. Choose Generate ABC from the arrow beside Generate to compose a score without rendering audio. Generate reuses the saved score.
 - Follow the ABC notes and chord guide during playback and seek on the waveform.
+- Import a song from the Music toolbar or context menu to keep a playable recording and transcribe its melody and chords to ABC. Download SheetSage2 in Settings → Generators → Other.
 - Generated songs show the seed, composer and renderer used. Copy the seed or reuse an available template from the Generation panel.
 - On Windows, Slopus and LAN workers support DirectStorage for eligible H3 and Qwen weights on CUDA and Vulkan. MOSS and Fibo also use it for diffusion weights on Vulkan.
 - Updated SlopFab to revision `21e93db8` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 39.

@@ -13,7 +13,7 @@ import { cancelSlopfabGeneration, enqueueSlopfabGeneration, resolveSlopfabPlan }
 import { saveEngineSettings, saveGeneratorTemplateSettings, loadGeneratorTemplateSettings, EMPTY_ENGINE_SETTINGS, type GeneratorTemplate } from "./settings";
 import { generateAgentImage, generateAgentScene, generateAgentMusic, generateAgentMedia } from "./agentGeneration";
 import { applyImageDraftCommand } from "./imageDraftCommands";
-import { LATENT_UPSCALER_URL, saveLocalOtherWeightPaths } from "./upscalers";
+import { LATENT_UPSCALER_URL, saveLocalOtherWeightPaths, SHEETSAGE } from "./upscalers";
 import { WorkQueue, type GenerationSubmission } from "./workQueue";
 import { saveAlbumCoverGeneratorId, saveReferenceIconGeneratorId } from "./referenceIconSettings";
 import { saveGenerationPreviewsEnabled } from "./generationPreviewSettings";
@@ -32,7 +32,7 @@ import { bridgeGapFrames, currentLongShotArchives } from "./longShot";
 import { DMAD_LORA, saveLoras, loadLoras, moveLibraryLora } from "./loras";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(), emit: vi.fn(async () => {}) }));
 vi.mock("./generatedVideo", () => ({ saveGeneratedScene: vi.fn(), saveGenerationPreview: vi.fn(), releaseRendered: vi.fn(async () => true) }));
 vi.mock("./timelineThumbnails", () => ({ purgeTimelineThumbnails: vi.fn(async () => undefined) }));
 vi.mock("./sceneLastFrame", () => ({ saveSceneLastFrame: vi.fn(async () => "cache/scene-last/work-new.png") }));
@@ -482,6 +482,67 @@ it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue
       composerName: templates.find(item => item.id === composer)!.name, rendererName: templates.find(item => item.id === renderer)!.name, steps: 12, seed: 33 });
     expect(first.getSnapshot().config.providerSettings.slopfab?.options.musicRendererTransformer).toBeUndefined();
   });
+
+describe("song import", () => {
+  const file = { arrayBuffer: async () => new ArrayBuffer(16) } as File;
+  beforeEach(() => {
+    saveLocalOtherWeightPaths(Object.fromEntries(SHEETSAGE.files.map(file => [file.url, "D:/weights/" + file.id])));
+    vi.stubGlobal("OfflineAudioContext", class {
+      async decodeAudioData() {
+        return { numberOfChannels: 2, length: 2,
+          getChannelData: (channel: number) => Float32Array.of(channel, channel + 0.25) };
+      }
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uses local transcription, saves a playable song and reuses the score without a composer pass", async () => {
+    const { queue, first } = setup();
+    const song = { ...newSong(), title: "Recorded", style: "Soft jazz" };
+    const abc = "X:1\nK:C\nCDEF|";
+    vi.mocked(invoke).mockImplementation(async (command, bytes, options) => {
+      if (command !== "import_song") return;
+      expect([...new Float32Array((bytes as Uint8Array).buffer)]).toEqual([0, 1, 0.25, 1.25]);
+      expect(options?.headers).toMatchObject({ "x-channels": "2", "x-generated-folder": encodeURIComponent("C:/First") });
+      return { relativePath: "media/generated/imported.wav", durationMs: 20010, abc };
+    });
+    queue.enqueueSongImport(first, song, file);
+    await waitFor(() => expect(queue.getSnapshot()[0].status).toBe("completed"));
+    const config = parseProjectConfig(first.getSnapshot().config);
+    expect(config.musicSongs![0]).toMatchObject({ status: "completed", assetId: config.assets[0].id, settings: { abc, duration: 20 } });
+    expect(config.assets[0]).toMatchObject({ name: "Recorded", kind: "audio", mimeType: "audio/wav", durationMs: 20010 });
+    expect(config.musicSongs![0].generation).toBeFalsy();
+    expect(enqueueSlopfabGeneration).not.toHaveBeenCalled();
+    const template = musicTemplates().find(item => item.modelType === "yue2")!;
+    template.paths.transformer = "C:/weights/composer.safetensors"; template.sources = {};
+    const draftId = queue.enqueueMusic(first, song.id, template);
+    expect(draftId).not.toBe(song.id);
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+    expect(vi.mocked(enqueueSlopfabGeneration).mock.calls[0][0].music?.abc).toBe(abc);
+    expect(first.getSnapshot().config.musicSongs![0].assetId).toBe(config.assets[0].id);
+  });
+
+  it("cancels transcription and removes the pending song", async () => {
+    const { queue, first } = setup();
+    let reject!: (reason: Error) => void;
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === "import_song") return new Promise((_, no) => { reject = no; });
+    });
+    queue.enqueueSongImport(first, newSong(), file);
+    const id = queue.getSnapshot()[0].id;
+    await waitFor(() => expect(reject).toBeDefined());
+    emit("progress-" + id, 0.5);
+    expect(queue.getSnapshot()[0].progress).toBeCloseTo(0.5);
+    await queue.cancel(id);
+    const events = await import("@tauri-apps/api/event");
+    expect(events.emit).toHaveBeenCalledWith("cancel-" + id);
+    reject(new Error("cancelled"));
+    await waitFor(() => expect(queue.getSnapshot()[0].status).toBe("cancelled"));
+    expect(first.getSnapshot().config.musicSongs).toEqual([]);
+    expect(first.getSnapshot().config.assets).toEqual([]);
+    expect(handlers.has("progress-" + id)).toBe(false);
+  });
+});
 
 it.each(["yue2", "ace_music_v1_flash"])("composes only ABC with %s and reuses it on Generate", async model => {
   const { queue, first, saved } = setup();

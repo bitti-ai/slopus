@@ -48,7 +48,7 @@ export const otherWeightPaths = () => ({ ...readPaths(KEY), ...localOtherWeightP
 export function sheetSagePaths() {
   const paths = otherWeightPaths();
   if (SHEETSAGE.files.some(file => !paths[file.url])) {
-    throw new Error("Download SheetSage2 or choose its local files in Settings → Generator → Other weights before importing a song.");
+    throw new Error("Download SheetSage2 or choose its local files in Settings → Generators → Other → Other weights before importing a song.");
   }
   return Object.fromEntries(SHEETSAGE.files.map(file => [file.id, paths[file.url]]));
 }
