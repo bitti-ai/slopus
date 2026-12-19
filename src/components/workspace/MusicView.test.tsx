@@ -445,6 +445,44 @@ it.each([
   expect(generate).toHaveBeenCalledWith(draft.id, expect.objectContaining({ id: "yue2" }), 1);
 });
 
+it("shows the recorded composer and renderer and copies the exact used seed", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  const song = newSong();
+  song.status = "completed";
+  song.generation = { generatorId: "yue2", composerName: "Original YuE2", rendererId: "deleted", rendererName: "Original ACE",
+    style: "Jazz", settings: song.settings, steps: 16, seed: Number.MAX_SAFE_INTEGER };
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  expect(screen.getByLabelText("Music seed")).toHaveValue(-1);
+  expect(screen.getByLabelText("Used seed")).toHaveValue(String(Number.MAX_SAFE_INTEGER));
+  expect(screen.getByLabelText("Used composer")).toHaveValue("Original YuE2");
+  expect(screen.getByLabelText("Used renderer")).toHaveValue("Original ACE");
+  for (const label of ["Used seed", "Used composer", "Used renderer"]) expect(screen.getByLabelText(label)).toHaveAttribute("readonly");
+  expect(screen.getByRole("button", { name: "Use this renderer" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Copy used seed" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(String(Number.MAX_SAFE_INTEGER)));
+  expect(latest.musicSongs).toEqual([song]);
+});
+
+it("resolves legacy template IDs and reuses a saved renderer without altering the song", () => {
+  const settings = loadGeneratorTemplateSettings();
+  saveGeneratorTemplateSettings({ ...settings, templates: settings.templates.map(item => item.id === "ace_music_v1_flash"
+    ? { ...item, paths: { ...item.paths, transformer: "C:/weights/ace.safetensors" }, sources: {} } : item) });
+  const song = newSong();
+  song.status = "completed";
+  song.generation = { generatorId: "yue2", rendererId: "ace_music_v1_flash", style: "Jazz", settings: song.settings, steps: 16, seed: 0 };
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  expect(screen.getByLabelText("Used seed")).toHaveValue("0");
+  expect(screen.getByLabelText("Used composer")).toHaveValue("YuE2");
+  expect(screen.getByLabelText("Used renderer")).toHaveValue("ACE Music Flash");
+  fireEvent.click(screen.getByRole("button", { name: "Use this renderer" }));
+  expect(latest.musicSongs![0]).toEqual(song);
+  expect(latest.musicSongs![1]).toMatchObject({ status: "draft", rendererId: "ace_music_v1_flash" });
+  expect(screen.queryByLabelText("Used seed")).toBeNull();
+  expect(screen.queryByLabelText("Used composer")).toBeNull();
+  expect(screen.queryByLabelText("Used renderer")).toBeNull();
+});
+
 it("copies generated music to a draft when changing its generator", () => {
   const settings = loadGeneratorTemplateSettings(), source = settings.templates.find((template) => template.id === "yue2")!;
   saveGeneratorTemplateSettings({ ...settings, templates: [...settings.templates, { ...source, id: "other-music", name: "Other music generator", defaultSteps: 16 }] });
@@ -459,9 +497,16 @@ it("copies generated music to a draft when changing its generator", () => {
   expect(screen.getByRole("combobox", { name: "Generator" })).toHaveAttribute("data-value", "other-music");
   fireEvent.click(screen.getByRole("button", { name: "Generate" }));
   expect(generate).toHaveBeenCalledWith(original.id, expect.objectContaining({ id: "other-music" }), 1);
+  expect(screen.getByLabelText("Used seed")).toHaveValue("Not recorded");
+  expect(screen.getByRole("button", { name: "Copy used seed" })).toBeDisabled();
+  expect(screen.getByLabelText("Used composer")).toHaveValue(source.name);
+  expect(screen.getByLabelText("Used renderer")).toHaveValue(source.name);
   const saved = latest;
   cleanup(); render(<Harness initial={saved} />);
   expect(screen.getByRole("combobox", { name: "Generator" })).toHaveAttribute("data-value", "other-music");
+  fireEvent.click(screen.getByRole("button", { name: "Use this composer" }));
+  expect(screen.getByRole("combobox", { name: "Generator" })).toHaveAttribute("data-value", "yue2");
+  expect(latest.musicSongs).toEqual(saved.musicSongs);
 });
 
 it.each(["Grid", "List"])("distinguishes playable songs from drafts and missing audio in %s view", (view) => {

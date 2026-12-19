@@ -8,6 +8,7 @@
 - Slopus now includes Windows and Linux x64 worker packages. Settings → Workers can send a signed update over the LAN and restart an idle worker. Workers older than 0.4.4 need one manual upgrade.
 - Added ACE Music Flash for 48 kHz stereo songs and instrumentals on CUDA, with optional lyrics and ABC scores. The template uses a single INT8 ConvRot download with a 6 GB VRAM threshold.
 - Click a generated song to preview its ABC score, follow the notes during playback and seek on the waveform. Slopus saves scores from new ACE Music Flash and YuE2 generations when available.
+- Generated songs show the seed, composer and renderer used. Copy the seed or reuse an available template from the Generation panel.
 - On Windows, Slopus and LAN workers support DirectStorage for eligible H3 and Qwen weights on CUDA and Vulkan. MOSS and Fibo also use it for diffusion weights on Vulkan.
 - Updated SlopFab to revision `f5b79e04` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 38.
 

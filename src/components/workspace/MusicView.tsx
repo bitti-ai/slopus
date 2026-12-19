@@ -9,6 +9,7 @@ import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing,
 import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, ListView16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
 import { MusicPlaybackControls } from "./MusicPlaybackControls";
 import { MusicScorePreview } from "./MusicScorePreview";
+import { UsedGenerator, UsedSeed } from "./UsedGeneration";
 import { generatorOptions } from "../generatorOptions";
 import { SliderNumberInput, GENERATION_STEPS_RANGE } from "./SliderNumberInput";
 import type { ConfigUpdate } from "./TimelineView";
@@ -82,6 +83,15 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const renderers = composerReady ? templates.filter(item => canRenderMusic(template.modelType, item.modelType) && templateReady(item)) : [];
   const renderer = selected?.rendererId ? renderers.find(item => item.id === selected.rendererId && template.id === composerId) : template;
   const missingRenderer = Boolean(selected?.rendererId && !renderer);
+  const generatedSong = selected && (selected.assetId || selected.generation || selected.status === "completed") ? selected : undefined;
+  const recorded = generatedSong?.generation;
+  const used = recorded ?? generatedSong;
+  const usedComposer = templates.find(item => item.id === used?.generatorId);
+  const usedRendererId = used?.rendererId ?? used?.generatorId;
+  const usedRenderer = templates.find(item => item.id === usedRendererId);
+  const composerName = recorded?.composerName ?? usedComposer?.name ?? used?.generatorId;
+  const rendererName = recorded?.rendererName ?? (used?.rendererId ? usedRenderer?.name ?? usedRendererId : composerName);
+  const canUseRenderer = !busy && usedRenderer && composerReady && (usedRenderer.id === template.id || renderers.includes(usedRenderer));
   const ready = composerReady && !missingRenderer;
   const generateDisabled = !ready || !isTauri() || !selected?.style.trim();
   const generatorStatus = !isTauri()
@@ -91,7 +101,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
       : { state: "ready", label: "Music generator ready", detail: template.name };
   const edit = (patch: Partial<MusicSong>) => {
     if (!selected || busy || Object.entries(patch).every(([key, value]) => JSON.stringify(value) === JSON.stringify(selected[key as keyof MusicSong]))) return;
-    if (selected.assetId || selected.generation || selected.status === "completed") {
+    if (generatedSong) {
       const draft = { ...newSongVariation(selected, config.musicSongs ?? []), ...patch };
       onChange((current) => ({ ...current, musicSongs: current.musicSongs?.flatMap((song) => song.id === selected.id ? [song, draft] : [song]) }), `music:${draft.id}`);
       setSelectedId(draft.id);
@@ -154,7 +164,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   };
   const chooseRenderer = (id: string) => {
     const next = id === template.id ? template : renderers.find(item => item.id === id);
-    if (!selected || !next) return;
+    if (!selected || !next || renderer?.id === id) return;
     edit({ generatorId: template.id, rendererId: id === template.id ? undefined : id,
       steps: Math.min(100, next.defaultSteps),
       settings: musicSettingsForModel({ ...selected.settings, flow_sampler: "default" }, template.modelType, next.modelType) });
@@ -390,6 +400,13 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
               <PropRow label="Duration"><SliderNumberInput aria-label="Song duration" minimum={2} maximum={300} step={1} suffix="s" value={selected.settings.duration} disabled={busy} onCommit={(duration) => setting({ duration })} /></PropRow>
               <PropRow label="Steps"><SliderNumberInput aria-label="Music steps" {...GENERATION_STEPS_RANGE} value={selected.steps} disabled={busy} onCommit={(steps) => edit({ steps })} /></PropRow>
               <PropRow label="Seed" tooltip="Use -1 for a random seed."><input className="text-field" aria-label="Music seed" type="number" min={-1} max={Number.MAX_SAFE_INTEGER} step={1} value={selected.seed} disabled={busy} onChange={(event) => { const seed = event.target.valueAsNumber; if (Number.isSafeInteger(seed) && seed >= -1) edit({ seed }); }} /></PropRow>
+              {used && <>
+                <UsedSeed id="music-used-seed" seed={used.seed >= 0 ? used.seed : undefined} onError={setError} />
+                <UsedGenerator id="music-used-composer" kind="composer" name={composerName}
+                  onUse={!busy && usedComposer && templateReady(usedComposer) ? () => saveActiveGeneratorId("music", usedComposer.id) : undefined} />
+                <UsedGenerator id="music-used-renderer" kind="renderer" name={rendererName}
+                  onUse={canUseRenderer ? () => chooseRenderer(usedRenderer.id) : undefined} />
+              </>}
             </PropSection>
             <PropSection title="Advanced" persistKey="music.advanced" defaultOpen={false}>
               {renderer?.modelType === "yue2" && <PropRow label="Flow sampler"><ComboBox aria-label="Music flow sampler" value={musicSettingsForModel(selected.settings, "yue2").flow_sampler} disabled={busy}

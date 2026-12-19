@@ -11,10 +11,13 @@ export function UsedSeed({ id, seed, onError }: { id: string; seed?: number; onE
   </PropRow>;
 }
 
-export function UsedGenerator({ id, name, onUse }: { id: string; name?: string; onUse?: () => void }) {
-  return <PropRow label="Used generator" htmlFor={id}>
+export function UsedGenerator({ id, name, onUse, kind = "generator" }: {
+  id: string; name?: string; onUse?: () => void; kind?: "generator" | "composer" | "renderer";
+}) {
+  const action = `Use this ${kind}`;
+  return <PropRow label={`Used ${kind}`} htmlFor={id}>
     <input id={id} className="text-field" readOnly value={name ?? "Not recorded"} title={name} />
-    <button type="button" className="icon-button" aria-label="Use this generator" disabled={!onUse}
-      data-tooltip={onUse ? "Use this generator" : "Generator unavailable"} onClick={onUse}><Reset16 aria-hidden="true" /></button>
+    <button type="button" className="icon-button" aria-label={action} disabled={!onUse}
+      data-tooltip={onUse ? action : `${kind[0].toUpperCase()}${kind.slice(1)} unavailable`} onClick={onUse}><Reset16 aria-hidden="true" /></button>
   </PropRow>;
 }
