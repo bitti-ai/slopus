@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { stageWindowsRuntime } from './stage-windows-runtime.mjs';
 
 const workerFiles = ['DirectStorage-LICENSE.txt', 'DirectStorage-NOTICES.txt', 'dstorage.dll', 'dstoragecore.dll', 'slopfab.dll'];
-const files = [...workerFiles, 'SheetSage2-LICENSE.txt', 'slopus_sheetsage.dll'].sort();
+const files = [...workerFiles, 'SheetSage2-LICENSE.txt', 'HTDemucs-LICENSE.txt', 'Whisper-LICENSE.txt', 'slopus_audio.dll'].sort();
 let root, destination;
 
 beforeEach(() => {

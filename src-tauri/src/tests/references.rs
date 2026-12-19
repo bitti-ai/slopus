@@ -160,6 +160,7 @@ fn blank_text_references_never_block_a_project_save() {
         refmods: Vec::new(),
         video: None,
         audio: None,
+        lipsync: None,
         intended_use: Vec::new(),
         subcategory: None,
         icon_relative_path: None,
@@ -390,4 +391,32 @@ fn audio_reference_import_keeps_the_source_and_allows_one_clip() {
     assert!(import_reference_attachments(&access, &project, &[voice, motion])
         .unwrap_err()
         .contains("one video or sound"));
+}
+
+#[test]
+fn lipsync_round_trips_the_vocal_track_and_validates_timestamps() {
+    let mut value = serde_json::to_value(fixture()).unwrap();
+    value["references"][0] = serde_json::json!({
+        "id": value["references"][0]["id"], "name": "Voice", "kind": "lipsync",
+        "relativePath": "references/lipsync-voice.wav", "intendedUse": ["audio"],
+        "createdAt": "2026-01-01T00:07:00.000Z",
+        "lipsync": {
+            "durationSeconds": 1.5, "language": "en", "text": "Hi",
+            "cues": [{"startSeconds": 0.1, "endSeconds": 0.5, "text": "Hi"}]
+        }
+    });
+    let config =
+        validate_and_normalize_config(serde_json::from_value(value.clone()).unwrap()).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let created = create_project_in(root.path(), &config).unwrap();
+    let folder = Path::new(&created.folder_path);
+    write_project(folder, &created.config).unwrap();
+    assert_eq!(
+        read_project(folder).unwrap().config.references[0],
+        config.references[0]
+    );
+    for end in [0.0, 2.0] {
+        value["references"][0]["lipsync"]["cues"][0]["endSeconds"] = serde_json::json!(end);
+        assert!(validate_and_normalize_config(serde_json::from_value(value.clone()).unwrap()).is_err());
+    }
 }

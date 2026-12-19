@@ -125,6 +125,7 @@ fn agent_scene_fixture() -> (ProjectConfig, ProjectConfig) {
         refmods: Vec::new(),
             video: None,
             audio: None,
+            lipsync: None,
         intended_use: vec!["character".into()],
         subcategory: None,
         icon_relative_path: None,

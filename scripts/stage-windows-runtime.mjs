@@ -8,7 +8,7 @@ export function stageWindowsRuntime(destination, root = process.cwd(), worker = 
   const { bundle } = JSON.parse(readFileSync(join(tauri, 'tauri.windows.conf.json'), 'utf8'));
   for (const [source, name] of Object.entries(bundle.resources)) {
     if (!source.startsWith('../lib/slopfab/')) continue;
-    if (worker && (name === 'slopus_sheetsage.dll' || name === 'SheetSage2-LICENSE.txt')) continue;
+    if (worker && ['slopus_audio.dll', 'SheetSage2-LICENSE.txt', 'HTDemucs-LICENSE.txt', 'Whisper-LICENSE.txt'].includes(name)) continue;
     const file = resolve(tauri, source);
     if (name.endsWith('.dll') && readFileSync(file).toString('ascii', 0, 2) !== 'MZ') {
       throw new Error(`Invalid ${name}. Run git lfs pull before packaging.`);

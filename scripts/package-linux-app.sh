@@ -58,7 +58,7 @@ if [[ $(head -c 4 "$runtime" 2>/dev/null | od -An -c | tr -d ' ') != '177ELF' ]]
   fail "$runtime is missing or a Git LFS pointer. Run git lfs pull."
 fi
 python3 "$root/scripts/linux/check_glibc.py" "$runtime"
-python3 "$root/scripts/linux/check_glibc.py" "$root/lib/slopfab/libslopus_sheetsage.so"
+python3 "$root/scripts/linux/check_glibc.py" "$root/lib/slopfab/libslopus_audio.so"
 
 # A Windows checkout has CRLF line endings; keep the \r out of the comparison.
 cargo_version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "$root/src-tauri/Cargo.toml" | tr -d '\r')
@@ -133,7 +133,7 @@ forbidden=$(find "$extract/squashfs-root" -type f \( -name 'libavcodec.so*' -o -
   -o -name 'libcuda.so*' -o -name 'libcublas*.so*' \) -printf '%f\n')
 [[ -z $forbidden ]] || fail "the AppImage bundles libraries it must not ship: $(echo $forbidden)"
 [[ -f $extract/squashfs-root/usr/lib/Slopus/libslopfab.so ]] || fail 'the AppImage is missing libslopfab.so.'
-[[ -f $extract/squashfs-root/usr/lib/Slopus/libslopus_sheetsage.so ]] || fail 'the AppImage is missing SheetSage2.'
+[[ -f $extract/squashfs-root/usr/lib/Slopus/libslopus_audio.so ]] || fail 'the AppImage is missing the Slopus audio library.'
 for file in windows-x64.zip linux-x64.tar.gz manifest.json manifest.json.sig; do
   if [[ $file == manifest.json.sig && $signed == 0 && ! -f $root/src-tauri/worker-bundles/$file ]]; then continue; fi
   cmp "$root/src-tauri/worker-bundles/$file" "$extract/squashfs-root/usr/lib/Slopus/workers/$file" \

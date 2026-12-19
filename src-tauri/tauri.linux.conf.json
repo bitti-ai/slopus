@@ -5,7 +5,9 @@
     "category": "Video",
     "resources": {
       "../lib/slopfab/libslopfab.so": "libslopfab.so",
-      "../lib/slopfab/libslopus_sheetsage.so": "libslopus_sheetsage.so",
+      "../lib/slopfab/libslopus_audio.so": "libslopus_audio.so",
+      "../lib/slopfab/HTDemucs-LICENSE.txt": "HTDemucs-LICENSE.txt",
+      "../lib/slopfab/Whisper-LICENSE.txt": "Whisper-LICENSE.txt",
       "../lib/slopfab/SheetSage2-LICENSE.txt": "SheetSage2-LICENSE.txt"
     },
     "linux": {

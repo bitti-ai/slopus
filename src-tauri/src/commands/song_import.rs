@@ -2,20 +2,11 @@ use crate::{media::artifacts::generated_file_stem, project::paths::ProjectRoot};
 use std::{
     ffi::{c_char, c_void, CStr, CString},
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
 };
 use tauri::{
     ipc::{InvokeBody, Request},
-    AppHandle, Emitter, Listener, Manager,
+    AppHandle,
 };
-
-#[cfg(windows)]
-const LIBRARY: &str = "slopus_sheetsage.dll";
-#[cfg(not(windows))]
-const LIBRARY: &str = "libslopus_sheetsage.so";
 
 #[derive(serde::Deserialize)]
 struct Weights {
@@ -91,7 +82,7 @@ fn transcribe(
         progress,
         result: Err("SheetSage2 returned no result.".into()),
     };
-    // The library is a fixed app resource. Its synchronous ABI (native/sheetsage)
+    // The library is a fixed app resource. Its synchronous ABI (native/audio)
     // borrows the buffers and Call for the duration of this invocation only.
     unsafe {
         let lib = libloading::Library::new(library)
@@ -134,34 +125,16 @@ pub(crate) async fn import_song(
         return Err("Missing song samples.".into());
     };
     let samples = samples.clone();
-    let library = app
-        .path()
-        .resource_dir()
-        .map_err(|e| e.to_string())?
-        .join(LIBRARY);
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let flag = cancelled.clone();
-    let listener = app.listen(format!("cancel-{id}"), move |_| {
-        flag.store(true, Ordering::Release)
-    });
-    let handle = app.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    super::audio::run_audio_job(app, id, move |library, id, progress| {
         let root = ProjectRoot::open(&folder)?;
         let wav = super::artifacts::music_wav(&samples, channels, 48_000)?;
-        let progress = |fraction| {
-            let _ = handle.emit(&format!("progress-{id}"), fraction);
-            !cancelled.load(Ordering::Acquire)
-        };
-        if !progress(0.) { return Err("Song import cancelled.".to_string()); }
-        let abc = transcribe(&library, &weights, &samples, channels, &progress)?;
-        if cancelled.load(Ordering::Acquire) { return Err("Song import cancelled.".into()); }
+        let abc = transcribe(library, &weights, &samples, channels, progress)?;
+        if !progress(1.) { return Err("Song import cancelled.".into()); }
         let destination = root.directory("media/generated")?.join(format!("{id}.wav"));
         crate::storage::atomic::write_atomically(&destination, &wav)?;
         let duration = (samples.len() as f64 / (4. * channels as f64 * 48.)).round() as u64;
         Ok(serde_json::json!({ "relativePath": format!("media/generated/{id}.wav"), "durationMs": duration, "abc": abc }))
-    }).await;
-    app.unlisten(listener);
-    result.map_err(|e| e.to_string())?
+    }).await
 }
 
 #[cfg(test)]
@@ -215,7 +188,7 @@ mod tests {
         };
         let library = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../lib/slopfab")
-            .join(LIBRARY);
+            .join(crate::commands::audio::LIBRARY);
         let mut pcm = Vec::new();
         for note in [
             60, 62, 64, 65, 67, 69, 71, 72, 72, 71, 69, 67, 65, 64, 62, 60,

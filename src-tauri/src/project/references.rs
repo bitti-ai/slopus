@@ -25,6 +25,8 @@ pub(crate) struct ReusableReference {
     pub(crate) video: Option<ReferenceVideoOptions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) audio: Option<ReferenceAudioOptions>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) lipsync: Option<LipsyncTranscript>,
     #[serde(default)]
     pub(crate) intended_use: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -94,4 +96,21 @@ pub(crate) fn default_refmod_strength() -> f64 {
 }
 pub(crate) fn default_refmod_copies() -> u32 {
     1
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LipsyncTranscript {
+    pub(crate) duration_seconds: f64,
+    pub(crate) language: String,
+    pub(crate) text: String,
+    pub(crate) cues: Vec<LipsyncCue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LipsyncCue {
+    pub(crate) start_seconds: f64,
+    pub(crate) end_seconds: f64,
+    pub(crate) text: String,
 }

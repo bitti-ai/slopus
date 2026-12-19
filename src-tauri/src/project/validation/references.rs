@@ -62,6 +62,24 @@ pub(super) fn validate_references(references: &mut [ReusableReference]) -> Resul
                 file.source_path.as_ref(),
             )?;
         }
+        if (reference.kind == "lipsync") != reference.lipsync.is_some() {
+            return Err("Only Lipsync references require a timed transcript.".into());
+        }
+        if let Some(data) = &reference.lipsync {
+            if reference.relative_path.is_none()
+                || !data.duration_seconds.is_finite()
+                || data.duration_seconds <= 0.0
+                || data.text.trim().is_empty()
+                || data.cues.is_empty()
+                || data.cues.iter().any(|cue| {
+                    cue.text.trim().is_empty()
+                        || !(0.0..=data.duration_seconds).contains(&cue.start_seconds)
+                        || !(cue.start_seconds..=data.duration_seconds).contains(&cue.end_seconds)
+                })
+            {
+                return Err("Lipsync requires a vocal track and valid timed text.".into());
+            }
+        }
         if let Some(video) = &mut reference.video {
             if reference.kind != "video"
                 || !video.start_seconds.is_finite()
@@ -126,7 +144,7 @@ pub(super) fn validate_references(references: &mut [ReusableReference]) -> Resul
             // moment "New definition" is clicked, before the user has typed. It
             // is marked incomplete there rather than failing the whole save —
             // refusing here blocked every unrelated edit in the project.
-            "text" => {}
+            "text" | "lipsync" => {}
             // A file-backed reference has to say where its file is. An image is
             // copied into `references/`; a video or audio reference is not, and
             // carries the absolute path of the file the user already has.

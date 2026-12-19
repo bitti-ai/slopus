@@ -160,6 +160,7 @@ pub(crate) fn create_project_at_with_references(
                 refmods: Vec::new(),
                 video: None,
                 audio: None,
+                lipsync: None,
                 intended_use: vec!["style".into()],
                 subcategory: None,
                 icon_relative_path: None,

@@ -3,7 +3,9 @@
   "bundle": {
     "resources": {
       "../lib/slopfab/slopfab.dll": "slopfab.dll",
-      "../lib/slopfab/slopus_sheetsage.dll": "slopus_sheetsage.dll",
+      "../lib/slopfab/slopus_audio.dll": "slopus_audio.dll",
+      "../lib/slopfab/HTDemucs-LICENSE.txt": "HTDemucs-LICENSE.txt",
+      "../lib/slopfab/Whisper-LICENSE.txt": "Whisper-LICENSE.txt",
       "../lib/slopfab/SheetSage2-LICENSE.txt": "SheetSage2-LICENSE.txt",
       "../lib/slopfab/dstorage.dll": "dstorage.dll",
       "../lib/slopfab/dstoragecore.dll": "dstoragecore.dll",
