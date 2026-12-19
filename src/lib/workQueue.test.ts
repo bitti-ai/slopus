@@ -2065,6 +2065,66 @@ describe("application work queue", () => {
     expect(saveGeneratedScene).toHaveBeenCalledTimes(1);
   });
 
+  it("fills the first 8% over ten seconds even with repeated or silent loading updates", async () => {
+    const { queue, first } = setup();
+    queue.enqueue(first, [submission(first)]);
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+    const jobId = queue.getSnapshot()[0].id;
+    const loading = { jobId, stage: "starting", step: 0, totalSteps: 0 };
+    vi.useFakeTimers();
+    try {
+      emit("slopfab-progress", loading);
+      expect(queue.getSnapshot()[0].progress).toBe(0);
+      vi.advanceTimersByTime(2_000);
+      emit("slopfab-progress", { ...loading, stage: "transformerLoad" });
+      vi.advanceTimersByTime(3_000);
+      expect(queue.getSnapshot()[0].progress).toBeCloseTo(0.04, 5);
+      expect(first.getSnapshot().config.generationJobs[0].progress).toBeCloseTo(0.04, 5);
+      vi.advanceTimersByTime(5_000);
+      expect(queue.getSnapshot()[0].progress).toBe(0.08);
+      emit("slopfab-progress", loading);
+      vi.advanceTimersByTime(10_000);
+      expect(first.getSnapshot().config.generationJobs[0].progress).toBe(0.08);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+    await finish(queue, jobId);
+  });
+
+  it("immediately hands off startup progress to counted steps and never rewinds", async () => {
+    const { queue, first } = setup();
+    queue.enqueue(first, [submission(first)]);
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+    const jobId = queue.getSnapshot()[0].id;
+    vi.useFakeTimers();
+    try {
+      emit("slopfab-progress", { jobId, stage: "starting", step: 0, totalSteps: 0 });
+      vi.advanceTimersByTime(1_000);
+      emit("slopfab-progress", { jobId, stage: "denoising", step: 1, totalSteps: 10 });
+      expect(queue.getSnapshot()[0].progress).toBeCloseTo(0.196, 5);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(10_000);
+      expect(first.getSnapshot().config.generationJobs[0].progress).toBeCloseTo(0.196, 5);
+    } finally { vi.useRealTimers(); }
+    await finish(queue, jobId);
+  });
+
+  it("stops the startup clock when a generation is cancelled", async () => {
+    const { queue, first } = setup();
+    queue.enqueue(first, [submission(first)]);
+    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+    const jobId = queue.getSnapshot()[0].id;
+    vi.useFakeTimers();
+    try {
+      emit("slopfab-progress", { jobId, stage: "starting", step: 0, totalSteps: 0 });
+      vi.advanceTimersByTime(1_000);
+      await queue.cancel(jobId);
+      emit("slopfab-job", { jobId, state: "cancelled", detail: "Stopped" });
+      vi.advanceTimersByTime(10_000);
+      expect(queue.getSnapshot()[0]).toMatchObject({ status: "cancelled", progress: 0.008 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("preserves monotonic progress and clears the estimate when encoding begins", async () => {
     const { queue, first } = setup();
     queue.enqueue(first, [submission(first)]);

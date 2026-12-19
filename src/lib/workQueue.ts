@@ -42,6 +42,8 @@ export type WorkStatus = "queued" | "preparing" | "generating" | "encoding" | "c
 export interface GenerationSubmission { job: GenerationJob; request: SlopfabGenerationRequest; snapshot: string; template?: GeneratorTemplate; upscaleSource?: import("./project").SceneGenerationVersion }
 export const MAX_IMAGE_BATCH_COUNT = 100;
 export const MAX_MUSIC_BATCH_COUNT = 100;
+const STARTUP_PROGRESS = 0.08;
+const STARTUP_DURATION_MS = 10_000;
 
 function imageGenerationSeed(seed: number): number {
   if (seed !== -1) return seed;
@@ -125,6 +127,7 @@ export class WorkQueue {
   private items: readonly WorkItem[] = [];
   private listeners = new Set<() => void>();
   private pumping = false;
+  private startup?: { id: string; timer: number };
   private timing = new GenerationTimingEstimator();
   private connections = 0;
   private disconnect: (() => void) | null = null;
@@ -157,6 +160,8 @@ export class WorkQueue {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish() { this.listeners.forEach((listener) => listener()); }
   private patch(id: string, patch: Partial<WorkItem>) {
+    if (this.startup?.id === id && (patch.cancelling || (patch.status && patch.status !== "generating")
+      || (patch.progress ?? 0) >= STARTUP_PROGRESS)) this.stopProgressRamp();
     if (patch.cancelling || (patch.status && ["completed", "failed", "cancelled"].includes(patch.status))) patch = { ...patch, preview: undefined };
     this.items = this.items.map((item) => item.id === id ? { ...item, ...patch } : item);
     this.publish();
@@ -237,7 +242,7 @@ export class WorkQueue {
         subscribe<JobEvent>("slopfab-job", (event) => this.event(event)),
       ]).then(() => undefined);
       void this.ready.catch((reason) => writeDiagnostic("error", "work-queue", "subscription.failed", describeDiagnosticError(reason), {}));
-      this.disconnect = () => { disposed = true; stops.forEach((stop) => stop()); };
+      this.disconnect = () => { disposed = true; this.stopProgressRamp(); stops.forEach((stop) => stop()); };
     }
     return () => {
       this.connections -= 1;
@@ -846,6 +851,23 @@ export class WorkQueue {
     if (!item.kind) work.lastPreview = event;
     this.patch(work.id, { preview: event });
   }
+  private stopProgressRamp() {
+    if (this.startup) window.clearInterval(this.startup.timer);
+    this.startup = undefined;
+  }
+  private startProgressRamp(work: PendingWork, initial: number) {
+    // The FIFO runs one generation at a time. Loading can be silent for
+    // seconds or send many callbacks, so use one clock independent of events.
+    if (this.startup || work.cancelled) return;
+    const start = performance.now();
+    const timer = window.setInterval(() => {
+      const elapsed = performance.now() - start;
+      const progress = Math.min(STARTUP_PROGRESS, initial + STARTUP_PROGRESS * elapsed / STARTUP_DURATION_MS);
+      this.patch(work.id, { progress });
+      if (!work.music) this.updateScene(work, { progress }, false);
+    }, 200);
+    this.startup = { id: work.id, timer };
+  }
   private progress(event: GenerationTimingProgress) {
     if (this.icons.progressEvent(event)) return;
     const work = this.nativeWork(event.jobId);
@@ -876,7 +898,10 @@ export class WorkQueue {
         completionAt: null, detail: item.cancelling ? "Cancelling generation" : composing ? "Composing music (1 of 2)" : "Rendering music (2 of 2)" });
       return;
     }
-    const progress = Math.max(item.progress, event.totalSteps > 0 ? Math.min(0.88, 0.12 + Math.max(0, event.step) / event.totalSteps * 0.76) : event.stage === "delivering" ? 0.88 : 0.08);
+    const reported = event.totalSteps > 0 ? Math.min(0.88, 0.12 + Math.max(0, event.step) / event.totalSteps * 0.76)
+      : event.stage === "delivering" ? 0.88 : 0;
+    if (!reported && item.progress < STARTUP_PROGRESS) this.startProgressRamp(work, item.progress);
+    const progress = Math.max(item.progress, reported);
     this.patch(work.id, { status: "generating", progress, completionAt: this.timing.update(event), detail: item.cancelling ? "Cancelling generation" : event.stage === "singleShotEnding" ? "Generating ending (1 of 2)" : event.stage === "singleShotFull" ? "Generating full shot (2 of 2)" : event.stage === "upscaling" ? "Upscaling video latents" : work.request.imageEdit ? `Applying image edits (${Math.min(work.request.imageEdit.edits.length, Math.floor(event.step / Math.max(1, event.totalSteps) * work.request.imageEdit.edits.length) + 1)} of ${work.request.imageEdit.edits.length})` : work.music ? "Generating music" : event.stage === "starting" || event.stage === "transformerLoad" ? "Loading MiniMax H3" : work.image ? "Generating image" : "Generating video" });
     this.updateScene(work, { status: "generating", stage: event.stage === "starting" || event.stage === "transformerLoad" ? "preparing" : "generating", progress }, false);
   }
