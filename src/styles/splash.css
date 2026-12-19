@@ -11,7 +11,7 @@
 
 .splash__poster {
   position: relative;
-  width: min(90vw, 140vh, 480px);
+  width: min(90vw, 140vh, 720px);
   aspect-ratio: 5 / 3;
   container-type: inline-size;
   overflow: hidden;

@@ -3,8 +3,8 @@ use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::watch;
 
 pub(crate) const LABEL: &str = "splash";
-const WIDTH: f64 = 480.0;
-const HEIGHT: f64 = 288.0;
+const WIDTH: f64 = 720.0;
+const HEIGHT: f64 = 432.0;
 
 // Keep the 5:3 illustration within the monitor's usable area at high DPI.
 fn size(work_width: u32, work_height: u32, scale: f64) -> (f64, f64) {
@@ -81,9 +81,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn small_poster_keeps_its_aspect_ratio_and_fits_the_work_area() {
-        assert_eq!(size(1920, 1040, 1.5), (480.0, 288.0));
-        assert_eq!(size(3840, 2100, 1.0), (480.0, 288.0));
+    fn poster_keeps_its_aspect_ratio_and_fits_the_work_area() {
+        assert_eq!(size(1920, 1040, 1.5), (720.0, 432.0));
+        assert_eq!(size(3840, 2100, 1.0), (720.0, 432.0));
         assert_eq!(size(800, 600, 2.0), (360.0, 216.0));
         assert_eq!(size(960, 480, 2.0), (360.0, 216.0));
     }
