@@ -25,6 +25,24 @@ const pitchName = (pitch: number) => ["C","C♯","D","E♭","E","F","F♯","G","
 const barsPerPage = 4;
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
+// A render can cut off mid-bar. End that page at the audio boundary and
+// keep the remaining written bars on separate pages for manual browsing.
+interface ScorePage { first: number; after: number; end: number; lastAudible: boolean }
+function scorePages(score: MusicScore, seconds: number, duration: number) {
+  const pages: ScorePage[] = [];
+  const cutoff = duration > 0 ? score.bars.findIndex(bar => bar.start * seconds >= duration) : -1;
+  const audible = cutoff < 0 ? score.bars.length : cutoff;
+  for (let first = 0; first < score.bars.length;) {
+    const after = Math.min(first + barsPerPage, first < audible ? audible : score.bars.length);
+    const lastAudible = after === audible;
+    const writtenEnd = score.bars[after]?.start ?? score.duration;
+    const end = lastAudible && duration > 0 ? Math.min(writtenEnd, duration / seconds) : writtenEnd;
+    pages.push({ first, after, end, lastAudible });
+    first = after;
+  }
+  return pages;
+}
+
 // Parse model output off the UI thread. A broken or expensive score can
 // fall back to its source without interrupting playback.
 function useScore(abc: string) {
@@ -105,7 +123,7 @@ function sharedPitches(notes: ScoreNote[]) {
 }
 
 const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, duration, audio, playing }: Pick<Props, "audio" | "playing"> & {
-  score: MusicScore; page: number; cursor: number; seconds: number; duration: number; onSeek: Props["onSeek"];
+  score: MusicScore; page: ScorePage; cursor: number; seconds: number; duration: number; onSeek: Props["onSeek"];
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 800, height: 320 });
@@ -115,10 +133,11 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
     return () => observer.disconnect();
   }, []);
   const { width, height } = size;
-  const first = page * barsPerPage;
-  const start = score.bars[first].start, end = score.bars[first + barsPerPage]?.start ?? score.duration;
-  const lastPage = end === score.duration;
-  const playhead = usePlayhead(audio, playing, start * seconds, lastPage && duration ? duration : end * seconds);
+  const { first, after, end, lastAudible } = page;
+  const start = score.bars[first].start;
+  const playable = start * seconds < duration;
+  const endTime = lastAudible && duration ? Math.min(duration, score.duration * seconds) : end * seconds;
+  const playhead = usePlayhead(audio, playing, start * seconds, endTime);
   const layout = useMemo(() => {
     const notes = score.notes.filter(note => note.start < end && note.end > start);
     const pitches = notes.map(note => note.pitch);
@@ -136,11 +155,13 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
         {label && <text x={-9} y={cy} dy=".34em" textAnchor="end" fill="var(--text-secondary)">{pitchName(pitch)}</text>}
       </g>);
     }
-    const bars = score.bars.slice(first, first + barsPerPage).map((bar, i) => {
-      const left = x(bar.start), span = x(score.bars[first + i + 1]?.start ?? end) - left;
+    const bars = score.bars.slice(first, after).map((bar, i) => {
+      const barEnd = score.bars[first + i + 1]?.start ?? score.duration;
+      const left = x(bar.start), span = x(barEnd) - left;
+      const beatWidth = (barEnd - bar.start) * width / (end - start) / 4;
       return <g key={i} transform={"translate(" + left + " 0)"}>
         <line y1={-36} y2={height} stroke="var(--line)" />
-        {[1,2,3].map(beat => <line key={beat} x1={span * beat / 4} x2={span * beat / 4} y2={height} stroke="var(--line)" opacity={0.45} />)}
+        {[1,2,3].map(beat => beatWidth * beat < span && <line key={beat} x1={beatWidth * beat} x2={beatWidth * beat} y2={height} stroke="var(--line)" opacity={0.45} />)}
         {span > 24 && <text x={8} y={-13} fill="var(--text-secondary)">{first + i + 1}</text>}
         {bar.chord && span > 40 + bar.chord.length * 7 && <text className="score-chord" x={34} y={-13}>{bar.chord}</text>}
       </g>;
@@ -173,20 +194,20 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
       return { note, rect };
     });
     return { drawing: <>{rows}{bars}{connections}{blocks}</>, boxes };
-  }, [score, start, end, first, width, height]);
+  }, [score, start, end, first, after, width, height]);
 
   return <div className="score-grid" ref={container}>
     <svg role="img" aria-label="ABC melody" width="100%" height="100%"
       onClick={event => {
         const fraction = (event.clientX - event.currentTarget.getBoundingClientRect().left) / width;
         const target = (start + (end - start) * clamp(fraction)) * seconds;
-        if (fraction >= 0 && duration > 0) onSeek(Math.min(target, duration));
+        if (fraction >= 0 && playable) onSeek(Math.min(target, duration));
       }}>
       {layout.drawing}
-      {layout.boxes.map(({ note, rect }, i) => duration > 0 && cursor >= note.start && cursor < note.end &&
+      {layout.boxes.map(({ note, rect }, i) => playable && cursor >= note.start && cursor < note.end &&
         <rect key={i} {...rect} className="score-active-note" />)}
     </svg>
-    <i className="score-cursor" ref={playhead.cursor} hidden={!duration || cursor < start || (!lastPage && cursor >= end)} />
+    <i className="score-cursor" ref={playhead.cursor} hidden={!playable || cursor < start || (!lastAudible && cursor >= end)} />
   </div>;
 });
 
@@ -197,26 +218,29 @@ export function MusicScorePreview(props: Props) {
   // Parse drafts when switching to Melody, never on every keystroke.
   const score = useScore(editing && !asset ? "" : abc);
   const source = editing || !abc || score === null;
-  // The rendered recording can be shorter or longer than the written tempo
-  // implies. Use one scale for notes, section jumps, seeking and playback.
+  // abcjs already accounts for tempo changes. Fitting the score to the
+  // recording shifts every vocal entrance when a render has a cut or tail.
   const recordingLength = duration || (asset?.durationMs ?? 0) / 1000;
-  const seconds = score && recordingLength > 0 ? recordingLength / score.duration
-    : score?.secondsPerWhole ?? song.settings.duration / (score?.duration ?? 1);
+  const seconds = score?.secondsPerWhole ?? (recordingLength || song.settings.duration) / (score?.duration ?? 1);
+  const pages = useMemo(() => score ? scorePages(score, seconds, recordingLength) : [], [score, seconds, recordingLength]);
   const [position, syncCursor] = useScoreCursor(score, seconds, props.audio, props.playing);
   const cursor = asset ? position : 0;
-  const bar = score ? score.bars.reduce((index, bar, i) => cursor >= bar.start ? i : index, 0) : 0;
-  const page = Math.floor(bar / barsPerPage);
+  const page = pages.findIndex(item => cursor < item.end || item.lastAudible);
+  const activePage = pages[page];
+  let bar = activePage?.first ?? 0;
+  while (score && bar + 1 < activePage.after && score.bars[bar + 1].start <= cursor) bar++;
   const [browsing, setBrowsing] = useState<number>();
   const shownBar = browsing != null && score?.bars[browsing] ? browsing : bar;
-  const shown = Math.floor(shownBar / barsPerPage);
+  const shown = browsing == null ? page : pages.findIndex(item => shownBar < item.after);
+  const shownPage = pages[shown];
   const seek = useCallback((value: number) => {
     setBrowsing(undefined);
     onSeek(value);
     syncCursor();
   }, [onSeek, syncCursor]);
   useEffect(() => { setBrowsing(undefined); }, [props.playing, page]);
-  const current = !source || !asset ? undefined : (score?.notes.find(note => !note.guideChord && note.start <= cursor && cursor < note.end)
-    ?? score?.rests.find(rest => rest.start <= cursor && cursor < rest.end));
+  const current = !source || !asset || !score || cursor >= score.duration ? undefined : (score.notes.find(note => !note.guideChord && note.start <= cursor && cursor < note.end)
+    ?? score.rests.find(rest => rest.start <= cursor && cursor < rest.end));
   const section = useMemo(() => score?.bars.slice(0, bar + 1).reverse().find(item => item.section)?.section, [score, bar]);
   const mark = useRef<HTMLElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -241,12 +265,12 @@ export function MusicScorePreview(props: Props) {
           title={name === "Chord guide" ? "Estimated accompaniment from ABC chord symbols where instrument notes are absent" : undefined}>
           <i style={{ background: voiceColor(i) }} />{name}</span>)}</div>
         <span className="score-position" title="Estimated position in the composition">{!source && (!asset || shown !== page)
-          ? "Bars " + (shown * barsPerPage + 1) + "–" + Math.min(score.bars.length, (shown + 1) * barsPerPage)
+          ? "Bars " + (shownPage.first + 1) + "–" + shownPage.after
           : cursor >= score.duration ? "Score ended" :
           (section ? section + " · " : "") + "Bar " + (bar + 1) + " of " + score.bars.length}</span>
-        {!source && score.bars.length > barsPerPage && <>
-          <button type="button" className="icon-button" aria-label="Previous bars" disabled={shown === 0} onClick={() => setBrowsing((shown - 1) * barsPerPage)}><ChevronLeft16 /></button>
-          <button type="button" className="icon-button" aria-label="Next bars" disabled={(shown + 1) * barsPerPage >= score.bars.length} onClick={() => setBrowsing((shown + 1) * barsPerPage)}><ChevronRight16 /></button>
+        {!source && pages.length > 1 && <>
+          <button type="button" className="icon-button" aria-label="Previous bars" disabled={shown === 0} onClick={() => setBrowsing(pages[shown - 1].first)}><ChevronLeft16 /></button>
+          <button type="button" className="icon-button" aria-label="Next bars" disabled={shown === pages.length - 1} onClick={() => setBrowsing(pages[shown + 1].first)}><ChevronRight16 /></button>
         </>}
       </div>}
       {!abc && !props.onEditAbc ? <p>No ABC score was saved for this song.</p>
@@ -263,7 +287,7 @@ export function MusicScorePreview(props: Props) {
               onChange={event => { setEditing(true); props.onEditAbc?.(event.target.value); }} />
           </div>
         </> : !score ? <p>Loading score…</p>
-        : <NoteGrid audio={props.audio} playing={props.playing} score={score} page={shown} cursor={cursor} onSeek={seek} seconds={seconds} duration={duration} />}
+        : <NoteGrid audio={props.audio} playing={props.playing} score={score} page={shownPage} cursor={cursor} onSeek={seek} seconds={seconds} duration={duration} />}
     </div>
     {asset && <SongWaveform asset={asset} folderPath={folderPath} duration={duration} audio={props.audio} playing={props.playing} onSeek={seek} />}
   </section>;

@@ -739,12 +739,15 @@ G4|Z|`;
   fireEvent.loadedMetadata(audio);
   audio.currentTime = 6.25;
   fireEvent.timeUpdate(audio);
-  expect(screen.getByText("Bar 2 of 6")).toBeVisible();
+  expect(screen.getByText("Bar 4 of 6")).toBeVisible();
   expect(screen.getByRole("slider", { name: "Song playback position" })).toHaveValue("6.25");
   expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveValue("6.25");
   expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveAttribute("aria-valuetext", "0:06 of 0:30");
   fireEvent.change(screen.getByRole("slider", { name: "Seek waveform" }), { target: { value: 22.5 } });
   expect(audio.currentTime).toBe(22.5);
+  expect(screen.getByText("Score ended")).toBeVisible();
+  expect(container.querySelector(".score-active-note")).toBeNull();
+  fireEvent.change(screen.getByRole("slider", { name: "Seek waveform" }), { target: { value: 8.5 } });
   expect(screen.getByText("Bar 5 of 6")).toBeVisible();
   expect(container.querySelector(".score-active-note")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "ABC source" }));
@@ -763,8 +766,18 @@ G4|Z|`;
   // partial page with a vocal and three sustained chord tones.
   Object.defineProperty(audio, "duration", { value: 21 });
   fireEvent.loadedMetadata(audio);
+  // Four bars of introduction at 60 BPM still take 16 seconds. Shortening
+  // the last bar must not bring the vocal or its chord guide in early.
+  fireEvent.change(screen.getByRole("slider", { name: "Seek waveform" }), { target: { value: 15.9 } });
+  expect(screen.getByText("intro · Bar 4 of 6")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /verse/i }));
-  expect(audio.currentTime).toBe(14);
+  expect(audio.currentTime).toBe(16);
+  expect(screen.getByText("verse · Bar 5 of 6")).toBeVisible();
+  audio.currentTime = 19.9;
+  fireEvent.timeUpdate(audio);
+  fireEvent.click(screen.getByRole("button", { name: "ABC source" }));
+  expect(container.querySelector("mark")).toHaveTextContent("G4");
+  fireEvent.click(screen.getByRole("button", { name: "Melody" }));
   audio.currentTime = 20.9;
   fireEvent.timeUpdate(audio);
   expect(container.querySelectorAll(".score-active-note")).toHaveLength(4);
@@ -778,6 +791,39 @@ G4|Z|`;
   expect(screen.getByText(/Bar 1 of 6/)).toBeVisible();
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.getByRole("button", { name: "Select Second" })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("ends the playhead on a cut vocal page and keeps later bars available for browsing", async () => {
+  stubScorePreview();
+  const song = { ...newSong(), title: "Short render", assetId: "short" };
+  song.settings.abc = "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV: Vocal\nK:C\n% Verse\nC4|D4|E4|F4|G4|A4|\n% Chorus\nB4|c4|B4|A4|";
+  const { container } = render(<Harness initial={{ ...createConfig(), musicSongs: [song], assets: [
+    { id: song.assetId, name: song.title, kind: "audio", mimeType: "audio/wav", relativePath: "media/short.wav",
+      durationMs: 11000, createdAt: song.createdAt },
+  ] }} />);
+  const audio = container.querySelector("audio")!;
+  fireEvent.click(screen.getByRole("button", { name: "Select Short render" }));
+  Object.defineProperty(audio, "duration", { value: 11 });
+  fireEvent.loadedMetadata(audio);
+  const grid = await screen.findByRole("img", { name: "ABC melody" });
+  audio.currentTime = 10.9;
+  fireEvent.timeUpdate(audio);
+  expect(screen.getByText("Verse · Bar 6 of 10")).toBeVisible();
+  expect(screen.getByRole("button", { name: /Chorus/ })).toBeDisabled();
+  expect(within(grid).queryByText("7")).toBeNull();
+  // The last page spans 8–11 seconds, including only the audible half of bar 6.
+  fireEvent.click(grid, { clientX: 400 });
+  expect(audio.currentTime).toBe(9.5);
+  audio.currentTime = 11;
+  fireEvent.ended(audio);
+  expect(screen.getByText("Score ended")).toBeVisible();
+  expect(container.querySelector(".score-grid .score-cursor")).toBeVisible();
+  expect(container.querySelector(".score-active-note")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Next bars" }));
+  expect(container.querySelector(".score-position")).toHaveTextContent("Bars 7–10");
+  expect(container.querySelector(".score-grid .score-cursor")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Previous bars" }));
+  expect(screen.getByText("Score ended")).toBeVisible();
 });
 
 it("keeps the active song's card in sync with pause, resume and track changes", async () => {
