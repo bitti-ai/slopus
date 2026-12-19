@@ -29,7 +29,10 @@ describe("music projects", () => {
     const config = createProjectConfig({ name: "Music", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 30 });
     expect(parseProjectConfig(JSON.parse(JSON.stringify(config))).musicSongs).toBeUndefined();
     const song = { ...newSong(), style: "Jazz", coverRelativePath: "media/generated/cover.jpg", settings: { ...musicSettingsSchema.parse({}), lyrics: "[Verse]\nHome again" } };
-    expect(parseProjectConfig(JSON.parse(JSON.stringify({ ...config, musicSongs: [song] })))).toMatchObject({ musicSongs: [song] });
+    const generation = { generatorId: "studio-yue", composerName: "Studio YuE2", rendererId: "studio-ace", rendererName: "Studio ACE",
+      seed: Number.MAX_SAFE_INTEGER, style: song.style, settings: song.settings, steps: 16 };
+    const generated = { ...song, status: "completed", generation };
+    expect(parseProjectConfig(JSON.parse(JSON.stringify({ ...config, musicSongs: [song, generated] })))).toMatchObject({ musicSongs: [song, generated] });
   });
   it("builds covers from the recorded song and uses the H3 prompt format only for H3", () => {
     const song = { ...newSong(), title: "Evening", style: "Changed draft", generation: { generatorId: "music", style: "Soft jazz", settings: musicSettingsSchema.parse({ lyrics: "Home again" }), steps: 32, seed: 42 } };

@@ -41,6 +41,7 @@ export const musicSongSchema = z.object({
   assetId: z.string().nullish(), error: z.string().nullish(),
   coverRelativePath: z.string().min(1).nullish(),
   generation: z.object({ generatorId: z.string(), rendererId: z.string().min(1).optional(), style: z.string(), settings: musicSettingsSchema,
+    composerName: z.string().optional(), rendererName: z.string().optional(),
     abc: z.string().max(30000).optional(),
     steps: z.number().int().min(2).max(100), seed: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).nullish(),
   createdAt: z.string(),

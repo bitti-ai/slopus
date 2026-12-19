@@ -81,7 +81,7 @@ interface PendingWork {
   generatorName?: string;
   albumCoverSongId?: string;
   upscaleSource?: import("./project").SceneGenerationVersion;
-  music?: MusicSong;
+  music?: Pick<MusicSong, "id" | "title"> & { generation: NonNullable<MusicSong["generation"]> };
   sceneInput?: SceneInput;
   extend?: { sourceId: string; name: string; options: ExtendOptions };
   characterSheet?: {
@@ -339,6 +339,7 @@ export class WorkQueue {
     const rendererId = rendererOverride === template.id ? undefined : rendererOverride ?? source.rendererId;
     const slopfab = musicProviderSetting(template, current.providerSettings.slopfab, rendererId);
     const rendererType = rendererId ? String(slopfab.options.musicRenderer) : template.modelType;
+    const rendererName = rendererId ? loadGeneratorTemplateSettings().templates.find(item => item.id === rendererId)?.name : template.name;
     const songs = [...(current.musicSongs ?? [])];
     const entries: MusicSong[] = [];
     for (let index = 0; index < count; index++) {
@@ -351,13 +352,15 @@ export class WorkQueue {
     for (const song of entries) {
       const songId = song.id;
       const id = `music-${crypto.randomUUID()}`;
-      const captured = { ...structuredClone(song), generatorId: template.id, rendererId, seed, settings: musicSettingsForModel(song.settings, template.modelType, rendererType) };
+      const captured = { generatorId: template.id, rendererId, composerName: template.name, rendererName,
+        style: song.style, steps: song.steps, seed, settings: musicSettingsForModel(song.settings, template.modelType, rendererType) };
       const config = structuredClone({ ...current, providerSettings: { ...current.providerSettings, slopfab } });
       const request: SlopfabGenerationRequest = { jobId: id, prompt: song.style, steps: song.steps, seed: captured.seed,
         music: captured.settings, frames: 0, canvasWidth: 0, canvasHeight: 0, referencePaths: [] };
       let finish!: () => void;
       const done = new Promise<void>((resolve) => { finish = resolve; });
-      this.work.set(id, { id, music: captured, session, sceneId: songId, request, config, snapshot: JSON.stringify(captured), cancelled: false, submitted: false, done, finish });
+      this.work.set(id, { id, music: { id: songId, title: song.title, generation: captured }, session, sceneId: songId,
+        request, config, snapshot: JSON.stringify(captured), cancelled: false, submitted: false, done, finish });
       items.push({ id, kind: "music", projectKey, folderPath: session.record.folderPath, projectName: current.name,
         sceneId: songId, title: song.title, submittedAt: new Date().toISOString(), status: "queued", progress: 0,
         detail: "Waiting to generate music", error: null, completionAt: null, cancelling: false, needsSave: false,
@@ -1051,7 +1054,7 @@ export class WorkQueue {
       const abc = typeof musicAbc === "string" && musicAbc.length <= 30000 && !musicAbc.includes("\0") ? musicAbc.trim() || undefined : undefined;
       const asset: ProjectAsset = { id, kind: "audio", name: song.title, ...saved, mimeType: "audio/wav", hasAudio: true, createdAt: new Date().toISOString() };
       work.session.update((current) => ({ ...updateSong(current, song.id, { status: "completed", assetId: id, error: null,
-        generation: { generatorId: song.generatorId, rendererId: song.rendererId, style: work.request.prompt, settings: work.request.music!, abc, steps: work.request.steps, seed: work.request.seed } }), assets: [...current.assets.filter((item) => item.id !== id), asset] }));
+        generation: { ...song.generation, abc } }), assets: [...current.assets.filter((item) => item.id !== id), asset] }));
       try {
         await work.session.save();
         this.patch(id, { status: "completed", progress: 1, detail: "Music saved" });

@@ -458,7 +458,7 @@ it.each(["failed", "cancelled"])("keeps the original Take usable when upscaling 
 it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue2", "dpmpp_2m"]])(
   "queues %s composition and %s rendering as one job", async (composer, renderer, flow) => {
     const { queue, first } = setup();
-    const templates = musicTemplates().map(template => ({ ...template, sources: {},
+    const templates = musicTemplates().map(template => ({ ...template, name: "Studio " + template.name, sources: {},
       paths: { ...template.paths, transformer: `C:/weights/${template.modelType}.safetensors` } }));
     saveGeneratorTemplateSettings({ templates, defaultTemplateId: composer });
     const song = { ...newSong(composer), style: "Folk", rendererId: renderer, steps: 12, seed: 33 };
@@ -466,6 +466,7 @@ it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue
     first.update(config => ({ ...config, musicSongs: [song] }));
     vi.mocked(invoke).mockResolvedValue({ relativePath: "media/generated/song.wav", durationMs: 30000 });
     queue.enqueueMusic(first, song.id, templates.find(item => item.id === composer)!);
+    saveGeneratorTemplateSettings({ templates: templates.map(item => ({ ...item, name: "Renamed " + item.name })), defaultTemplateId: renderer });
     await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
     const [request, config] = vi.mocked(enqueueSlopfabGeneration).mock.calls[0];
     expect(config.providerSettings.slopfab.options).toMatchObject({ modelType: composer, transformer: `C:/weights/${composer}.safetensors`,
@@ -477,7 +478,8 @@ it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue
     expect(queue.getSnapshot()[0].detail).toBe("Rendering music (2 of 2)");
     expect(queue.getSnapshot()[0].progress).toBeGreaterThan(0.5);
     await finish(queue, queue.getSnapshot()[0].id);
-    expect(first.getSnapshot().config.musicSongs![0].generation).toMatchObject({ generatorId: composer, rendererId: renderer, steps: 12 });
+    expect(first.getSnapshot().config.musicSongs![0].generation).toMatchObject({ generatorId: composer, rendererId: renderer,
+      composerName: templates.find(item => item.id === composer)!.name, rendererName: templates.find(item => item.id === renderer)!.name, steps: 12, seed: 33 });
     expect(first.getSnapshot().config.providerSettings.slopfab?.options.musicRendererTransformer).toBeUndefined();
   });
 
@@ -500,7 +502,7 @@ it("queues an immutable music request and saves its audio into timeline media", 
   await finish(queue, id);
   expect(invoke).toHaveBeenCalledWith("save_generated_music", { folderPath: first.record.folderPath, jobId: id });
   expect(first.getSnapshot().config.musicSongs![0]).toMatchObject({ status: "completed", assetId: id, style: "Changed later",
-    generation: { style: "Soft jazz", seed: 42, steps: 6, generatorId: template.id, settings: { lyrics: "", duration: 30, flow_sampler: "dpmpp_2m" } } });
+    generation: { style: "Soft jazz", seed: 42, steps: 6, generatorId: template.id, composerName: template.name, rendererName: template.name, settings: { lyrics: "", duration: 30, flow_sampler: "dpmpp_2m" } } });
   expect(first.getSnapshot().config.assets).toContainEqual(expect.objectContaining({ id, kind: "audio", name: "Evening", relativePath: "media/generated/song.wav", durationMs: 30000 }));
   expect(saved).toHaveBeenCalled();
   expect(releaseRendered).toHaveBeenCalledWith(id);
