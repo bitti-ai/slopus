@@ -2,9 +2,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MusicSong } from "../../lib/music";
 import type { ProjectAsset } from "../../lib/project";
 import type { MusicScore } from "../../lib/musicScore";
-import { audioWaveformSegment, loadAudioWaveform } from "../../lib/audioWaveform";
+import { SongWaveform } from "./SongWaveform";
 import { Back16, ChevronLeft16, ChevronRight16 } from "../ui/icons";
-import { useAudioPosition, usePlayhead, useScoreCursor, type MusicAudio } from "./musicPlayback";
+import { usePlayhead, useScoreCursor, type MusicAudio } from "./musicPlayback";
 
 interface Props {
   song: MusicSong;
@@ -46,42 +46,6 @@ function useScore(abc: string) {
   }, [abc]);
   return score;
 }
-
-const Waveform = memo(function Waveform({ asset, folderPath, duration, onSeek, audio, playing }:
-  Pick<Props, "asset" | "folderPath" | "duration" | "onSeek" | "audio" | "playing">) {
-  const time = useAudioPosition(audio);
-  const { cursor, clip, tint } = usePlayhead(audio, playing, 0, duration);
-  const [path, setPath] = useState<string | null>();
-  useEffect(() => {
-    if (!asset) return;
-    let disposed = false;
-    void loadAudioWaveform(folderPath, asset, asset.id).then(overview => {
-      if (disposed) return;
-      const levels = audioWaveformSegment(overview, 0, overview.durationSeconds, 640);
-      setPath(levels.map((level, i) => {
-        const height = Math.max(1, Math.round(level ** 2 * 47));
-        return "M" + (i + 0.5) + " " + (50 - height) + "v" + height * 2;
-      }).join(""));
-    }).catch(() => { if (!disposed) setPath(null); });
-    return () => { disposed = true; };
-  }, [asset?.id, asset?.relativePath, folderPath]);
-  return <div className="score-wave">
-    <svg viewBox="0 0 640 100" preserveAspectRatio="none" aria-hidden="true">
-      {path && <path d={path} stroke="currentColor" />}
-    </svg>
-    <div className="score-wave__clip" ref={clip}>
-      <svg ref={tint} viewBox="0 0 640 100" preserveAspectRatio="none" aria-hidden="true">
-        {path && <path d={path} stroke="var(--audio)" />}
-      </svg>
-    </div>
-    {!path && <span>{asset && path !== null ? "Loading waveform…" : "Waveform unavailable"}</span>}
-    {duration > 0 && <>
-      <i className="score-cursor" ref={cursor} />
-      <input type="range" min={0} max={duration} step="0.01" value={Math.min(time, duration)} aria-label="Seek waveform"
-        onChange={event => onSeek(event.currentTarget.valueAsNumber)} />
-    </>}
-  </div>;
-});
 
 const Sections = memo(function Sections({ score, bar, seconds, duration, onSeek }: {
   score: MusicScore; bar: number; seconds: number; duration: number; onSeek: Props["onSeek"];
@@ -249,6 +213,6 @@ export function MusicScorePreview(props: Props) {
           ? <>{abc.slice(0, current.startChar)}<mark ref={mark}>{abc.slice(current.startChar, current.endChar)}</mark>{abc.slice(current.endChar)}</> : abc}</pre>
         : <NoteGrid audio={props.audio} playing={props.playing} score={score} page={shown} cursor={cursor} onSeek={seek} seconds={seconds} duration={duration} />}
     </div>
-    <Waveform asset={asset} folderPath={folderPath} duration={duration} audio={props.audio} playing={props.playing} onSeek={seek} />
+    <SongWaveform asset={asset} folderPath={folderPath} duration={duration} audio={props.audio} playing={props.playing} onSeek={seek} />
   </section>;
 }

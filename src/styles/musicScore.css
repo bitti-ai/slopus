@@ -1,7 +1,8 @@
 .music-score {
+  --wave-height: clamp(74px, 14%, 122px);
   grid-area: 1 / 1;
   display: grid;
-  grid-template-rows: auto auto minmax(210px, 1fr) clamp(56px, 12%, 110px);
+  grid-template-rows: auto auto minmax(210px, 1fr) var(--wave-height);
   min-width: 0;
   min-height: 0;
   padding: var(--space-4);
@@ -9,7 +10,7 @@
   overflow: auto;
   container-type: inline-size;
 }
-.music-score:not(:has(.score-sections)) { grid-template-rows: auto minmax(210px, 1fr) clamp(56px, 12%, 110px); }
+.music-score:not(:has(.score-sections)) { grid-template-rows: auto minmax(210px, 1fr) var(--wave-height); }
 .music-score header, .score-controls, .score-voices, .score-voices span {
   display: flex;
   align-items: center;
@@ -29,7 +30,7 @@
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
-.score-panel, .score-wave {
+.score-panel, .score-wave-panel {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -116,12 +117,93 @@
   border: 5px solid transparent;
   border-top: 8px solid var(--text-primary);
 }
-.score-wave { position: relative; display: grid; place-items: center; min-width: 0; }
-.score-wave svg, .score-wave__clip { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.score-wave-panel {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--audio) 6%, transparent), transparent 60%),
+    var(--surface-pane);
+  padding: 5px 14px 0;
+}
+.score-wave {
+  --ruler-height: 21px;
+  position: relative;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding-bottom: var(--ruler-height);
+  min-width: 0;
+}
+.score-wave svg, .score-wave__clip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: calc(100% - var(--ruler-height));
+  pointer-events: none;
+}
+.score-wave__upcoming {
+  --wave-core: color-mix(in srgb, var(--text-muted) 85%, var(--score-harmony));
+  --wave-tip: color-mix(in srgb, var(--wave-core) 60%, var(--surface-pane));
+}
 .score-wave__clip { overflow: hidden; transform: translateX(-100%); }
+.score-wave__clip svg {
+  height: 100%;
+  --wave-core: color-mix(in srgb, var(--audio) 76%, var(--text-primary));
+  --wave-tip: color-mix(in srgb, var(--score-instrument) 65%, var(--audio));
+}
+.score-wave .score-cursor { bottom: var(--ruler-height); }
+.score-wave .score-cursor::after { border-radius: 2px; box-shadow: 0 0 0 1px var(--surface-pane); }
+.score-wave .score-cursor::before {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  left: -4px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  box-shadow: 0 0 0 2px var(--surface-pane);
+  z-index: 1;
+}
+.score-wave__ruler {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: var(--ruler-height);
+  color: var(--text-muted);
+  font: 10px/var(--ruler-height) var(--font-mono);
+  pointer-events: none;
+}
+.score-wave__ruler span { position: absolute; transform: translateX(-50%); }
+.score-wave__ruler span:first-child { left: 0; transform: none; }
+.score-wave__ruler span:last-child { right: 0; transform: none; }
+.score-wave__ruler span:not(:first-child, :last-child)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 3px;
+  border-left: 1px solid var(--text-faint);
+}
+.score-wave__hover {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.score-wave__hover i {
+  position: absolute;
+  inset-block: 0 var(--ruler-height);
+  border-left: 1px dashed var(--text-secondary);
+}
+.score-wave__hover span {
+  position: absolute;
+  bottom: 2px;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  color: var(--surface-pane);
+  background: var(--text-primary);
+  font: 11px/17px var(--font-mono);
+}
 .score-wave input[type="range"]::-webkit-slider-thumb { appearance: none; width: 1px; height: 100%; }
 .score-wave input[type="range"] { appearance: none; opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: ew-resize; }
-.score-wave:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.score-wave-panel:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 @container (max-width: 480px) {
   .score-info { display: none; }
   .score-voices { gap: var(--space-2); }

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { MusicView } from "./MusicView";
+import { SongWaveform } from "./SongWaveform";
 import { choose, comboValue } from "./comboTestUtils";
 import { createProjectConfig, type ProjectConfig } from "../../lib/project";
 import { newMusicFolder, newSong, newSongVariation } from "../../lib/music";
@@ -544,6 +545,36 @@ it("keeps the original audio playing when editing creates a draft", async () => 
   expect(latest.musicSongs![0]).toEqual(original);
 });
 
+it("resizes both waveform layers and previews seek times without reloading audio", async () => {
+  let resize: (width: number) => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(update: ResizeObserverCallback) {
+      resize = width => update([{ contentRect: { width } } as ResizeObserverEntry], this as ResizeObserver);
+    }
+    observe() { resize(480); }
+    unobserve() {}
+    disconnect() {}
+  });
+  const asset = { id: "song", kind: "audio" as const, name: "Song", relativePath: "media/song.wav",
+    durationMs: 30000, mimeType: "audio/wav", createdAt: newSong().createdAt };
+  const onSeek = vi.fn();
+  const { container } = render(<SongWaveform asset={asset} folderPath="C:/Music" duration={30}
+    audio={{ current: document.createElement("audio") }} playing={false} onSeek={onSeek} />);
+  const bars = () => container.querySelector(".score-wave__upcoming path")?.getAttribute("d");
+  await waitFor(() => expect(bars()?.match(/M/g)).toHaveLength(120));
+  act(() => resize(960));
+  expect(bars()?.match(/M/g)).toHaveLength(240);
+  expect(container.querySelector(".score-wave__played path")).toHaveAttribute("d", bars());
+  const slider = screen.getByRole("slider", { name: "Seek waveform" });
+  vi.spyOn(slider, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 0, 960, 80));
+  fireEvent(slider, new MouseEvent("pointermove", { bubbles: true, clientX: 500 }));
+  expect(container.querySelector(".score-wave__hover")).toHaveTextContent("0:15");
+  expect(onSeek).not.toHaveBeenCalled();
+  fireEvent.pointerLeave(slider);
+  expect(container.querySelector(".score-wave__hover")).toBeNull();
+  expect(loadAudioWaveform).toHaveBeenCalledOnce();
+});
+
 it.each(["Grid", "List"])("opens a generated score from %s and follows playback and waveform seeks", async view => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("Worker", class {
@@ -571,6 +602,7 @@ it.each(["Grid", "List"])("opens a generated score from %s and follows playback 
   expect(screen.getByText("Bar 2 of 6")).toBeVisible();
   expect(screen.getByRole("slider", { name: "Song playback position" })).toHaveValue("2.5");
   expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveValue("2.5");
+  expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveAttribute("aria-valuetext", "0:02 of 0:30");
   fireEvent.change(screen.getByRole("slider", { name: "Seek waveform" }), { target: { value: 9 } });
   expect(audio.currentTime).toBe(9);
   expect(screen.getByText("Bar 5 of 6")).toBeVisible();
