@@ -82,7 +82,9 @@ it("creates nested folders and videos, moves cards to a folder, and opens only t
   expect(view.config().videos!.find((item) => item.id === video.id)?.sceneIds).toEqual(["added"]);
   expect(view.config().generationJobs.map((scene) => scene.id)).toEqual(["legacy", "added"]);
   fireEvent.click(screen.getByRole("button", { name: "Back to Video" }));
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Video path" })).getByRole("button", { name: "Video" }));
+  const path = within(screen.getByRole("navigation", { name: "Video path" }));
+  expect(path.getByRole("heading", { name: "Video > Album" })).toBeVisible();
+  fireEvent.click(path.getByRole("button", { name: "Video" }));
   const dataTransfer = { types: ["application/x-slopus-video"], getData: () => JSON.stringify({ projectId: config.id, videoId: "video-default" }), dropEffect: "" };
   fireEvent.drop(screen.getByRole("button", { name: "Open Album" }).closest('[role="listitem"]')!, { dataTransfer });
   expect(view.config().videos!.find((item) => item.id === "video-default")?.folderId).toBe(video.folderId);
