@@ -125,3 +125,23 @@ standalone sounds with one counter in insertion order, so enabled soundtracks
 take the low numbers and standalone sounds follow. The prompt defines each
 sound with the user's description and marks it as a `reference`, not a copy,
 in `retention_analysis`.
+
+## Lipsync references
+
+Download **HTDemucs** and **Whisper Small** in **Settings → Generators → Other → Other weights**.
+You can also select local copies of both models there.
+
+In **References**, select a sound or a video with an audio track. Set the clip
+range, then click **Generate Lipsync** at the bottom of the inspector. For a
+video, the **Include sound** checkbox only affects scene generation.
+
+Slopus runs both models locally. HTDemucs isolates vocals and Whisper
+transcribes the isolated track. You can cancel the job in the queue.
+The original reference stays unchanged. The new Lipsync reference stores a
+stereo WAV in the project's `references/` folder and timed text in the project
+file. Timestamps start at zero on the extracted track. Click a word to play
+from its timestamp.
+
+You can cite the vocals as a sound reference within the same duration limits
+as other sounds. The transcript stays in the inspector until you choose to
+copy it into a prompt.

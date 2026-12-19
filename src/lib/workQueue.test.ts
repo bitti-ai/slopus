@@ -13,7 +13,7 @@ import { cancelSlopfabGeneration, enqueueSlopfabGeneration, resolveSlopfabPlan }
 import { saveEngineSettings, saveGeneratorTemplateSettings, loadGeneratorTemplateSettings, EMPTY_ENGINE_SETTINGS, type GeneratorTemplate } from "./settings";
 import { generateAgentImage, generateAgentScene, generateAgentMusic, generateAgentMedia } from "./agentGeneration";
 import { applyImageDraftCommand } from "./imageDraftCommands";
-import { LATENT_UPSCALER_URL, saveLocalOtherWeightPaths, SHEETSAGE } from "./upscalers";
+import { LATENT_UPSCALER_URL, OTHER_WEIGHT_TEMPLATES, saveLocalOtherWeightPaths, SHEETSAGE } from "./upscalers";
 import { WorkQueue, type GenerationSubmission } from "./workQueue";
 import { saveAlbumCoverGeneratorId, saveReferenceIconGeneratorId } from "./referenceIconSettings";
 import { saveGenerationPreviewsEnabled } from "./generationPreviewSettings";
@@ -482,6 +482,73 @@ it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue
       composerName: templates.find(item => item.id === composer)!.name, rendererName: templates.find(item => item.id === renderer)!.name, steps: 12, seed: 33 });
     expect(first.getSnapshot().config.providerSettings.slopfab?.options.musicRendererTransformer).toBeUndefined();
   });
+
+describe("Lipsync", () => {
+  beforeEach(() => {
+    saveLocalOtherWeightPaths(Object.fromEntries(OTHER_WEIGHT_TEMPLATES.filter(t => t.id === "htdemucs" || t.id === "whisper")
+      .map(t => [t.files[0].url, "D:/my weights/" + t.id])));
+    vi.stubGlobal("OfflineAudioContext", class {
+      constructor(_channels: number, _frames: number, readonly sampleRate: number) {}
+      async decodeAudioData() {
+        const channel = new Float32Array(this.sampleRate * 4);
+        channel.set([0.25, 0.5], this.sampleRate);
+        return { sampleRate: this.sampleRate, numberOfChannels: 1, length: channel.length, getChannelData: () => channel };
+      }
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["audio", "video"] as const)("extracts the selected %s clip and saves an independent reference", async kind => {
+    const { queue, first, saved } = setup();
+    const range = { startSeconds: 1, durationSeconds: 2 };
+    const source = { id: "original", name: "Original", description: "", intendedUse: [], createdAt: new Date().toISOString(), kind,
+      ...(kind === "video" ? { sourcePath: "D:/movie.mp4", video: { ...range, includeAudio: false } }
+        : { relativePath: "media/generated/song.wav", audio: range }) };
+    first.update(current => ({ ...current, references: [source] }));
+    const lipsync = { durationSeconds: 2, text: "Hello", language: "en", cues: [{ startSeconds: 0.2, endSeconds: 0.4, text: "Hello" }] };
+    vi.mocked(invoke).mockImplementation(async (command, bytes, options) => {
+      if (command === (kind === "video" ? "read_external_media_file" : "read_project_file")) return new ArrayBuffer(16);
+      if (command !== "generate_lipsync") return;
+      const samples = new Float32Array((bytes as Uint8Array).buffer);
+      expect(samples.length).toBe(44100 * 2 * 2);
+      expect([...samples.slice(0, 4)]).toEqual([0.25, 0.25, 0.5, 0.5]);
+      expect(options?.headers).toMatchObject({ "x-generated-job": id, "x-demucs": encodeURIComponent("D:/my weights/htdemucs"),
+        "x-whisper": encodeURIComponent("D:/my weights/whisper") });
+      return { relativePath: "references/" + id + ".wav", lipsync };
+    });
+    const id = queue.enqueueLipsync(first, source.id);
+    expect(() => queue.enqueueLipsync(first, source.id)).toThrow(/already queued/);
+    await waitFor(() => expect(queue.getSnapshot()[0]).toMatchObject({ status: "completed", kind: "lipsync", sceneId: id }));
+    const config = parseProjectConfig(first.getSnapshot().config);
+    expect(config.references).toHaveLength(2);
+    expect(config.references[0]).toMatchObject({ id, name: "Original Lipsync", kind: "lipsync", lipsync, relativePath: "references/" + id + ".wav" });
+    expect(config.references[1]).toMatchObject(source);
+    expect(saved.mock.calls.at(-1)?.[0].config.references[0].id).toBe(id);
+    expect(enqueueSlopfabGeneration).not.toHaveBeenCalled();
+  });
+
+  it.each(["cancel", "fail"])("does not leave an empty reference on %s", async outcome => {
+    const { queue, first } = setup();
+    first.update(current => ({ ...current, references: [{ id: "voice", name: "V", kind: "audio", description: "",
+      intendedUse: [], createdAt: current.createdAt, sourcePath: "D:/voice.wav" }] }));
+    let reject!: (reason: Error) => void;
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === "read_external_media_file") return new ArrayBuffer(16);
+      if (command === "generate_lipsync") return new Promise((_, no) => { reject = no; });
+    });
+    const id = queue.enqueueLipsync(first, "voice");
+    await waitFor(() => expect(reject).toBeDefined());
+    emit("progress-" + id, 0.7);
+    expect(queue.getSnapshot()[0].detail).toContain("Whisper");
+    if (outcome === "cancel") {
+      await queue.cancel(id);
+      expect((await import("@tauri-apps/api/event")).emit).toHaveBeenCalledWith("cancel-" + id);
+    }
+    reject(new Error("No speech"));
+    await waitFor(() => expect(queue.getSnapshot()[0].status).toBe(outcome === "cancel" ? "cancelled" : "failed"));
+    expect(first.getSnapshot().config.references.map(ref => ref.id)).toEqual(["voice"]);
+  });
+});
 
 describe("song import", () => {
   const file = { arrayBuffer: async () => new ArrayBuffer(16) } as File;

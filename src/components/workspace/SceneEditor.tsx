@@ -144,7 +144,7 @@ export function ShotInspector({ job, shots, shot, index, endsAt, duration, refer
     const number = numbered.findIndex((item) => item.id === reference.id) + 1;
     return {
       id: reference.id, name: reference.name, mediaTypes: referenceMediaTypes(reference), detail: `${number > 0 ? `Reference ${number}` : "Not in this scene yet"} · ${referenceTypeLabel(reference)}`,
-      icon: <ReferenceIcon reference={reference} folderPath={folderPath} fallback={isVideoReference(reference) ? <Video16 /> : reference.kind === "audio" ? <Audio16 /> : referenceImages(reference).length ? <Image16 /> : <Text16 />} />,
+      icon: <ReferenceIcon reference={reference} folderPath={folderPath} fallback={isVideoReference(reference) ? <Video16 /> : isAudioReference(reference) ? <Audio16 /> : referenceImages(reference).length ? <Image16 /> : <Text16 />} />,
     };
   }), [citable, numbered, folderPath]);
   const dangling = useMemo(() => danglingReferenceTokens(shots, references), [shots, references]);
@@ -203,7 +203,7 @@ export function ShotInspector({ job, shots, shot, index, endsAt, duration, refer
       <PromptTextField
         id={`shot-speech-${shot.id}`}
         value={shot.speech ?? ""}
-        references={pickable.filter((reference) => referenceById.get(reference.id)?.kind === "audio")}
+        references={pickable.filter((reference) => reference.mediaTypes.includes("audio"))}
         referenceButtonLabel="Voice reference"
         missingLabel={(referenceId) => referenceById.get(referenceId)?.name ?? "Deleted reference"}
         missingTooltip="Speech references must be sound clips — click to replace or remove"

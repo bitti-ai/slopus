@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { referenceTypeLabel, type ProjectReference } from "../../lib/project";
+import { isAudioReference, referenceTypeLabel, type ProjectReference } from "../../lib/project";
 import { referenceMediaTypes, selectReferences, type ReferenceMediaType } from "../../lib/referenceSelection";
 import { Audio16, ChevronDown14, Image16, Text16, Video16 } from "../ui/icons";
 import { ReferenceIcon } from "./ReferenceIcon";
@@ -17,7 +17,7 @@ export function ReferenceSelector({ id, value, references, accept, folderPath, d
   const name = selected?.name ?? (value ? references.find((reference) => reference.id === value)?.name ?? "Unavailable reference" : "None");
   const choose = (next: string) => { anchor?.focus(); setAnchor(null); onChange(next); };
   const icon = (reference: ProjectReference) => <ReferenceIcon reference={reference} folderPath={folderPath}
-    fallback={reference.kind === "audio" ? <Audio16 /> : reference.kind === "video" ? <Video16 /> : referenceMediaTypes(reference).includes("image") ? <Image16 /> : <Text16 />} />;
+    fallback={isAudioReference(reference) ? <Audio16 /> : reference.kind === "video" ? <Video16 /> : referenceMediaTypes(reference).includes("image") ? <Image16 /> : <Text16 />} />;
   return <>
     <button id={id} type="button" className={`reference-selector${value && !selected ? " reference-selector--missing" : ""}`} aria-label={label} aria-haspopup="dialog"
       aria-expanded={!disabled && Boolean(anchor)} disabled={disabled} data-value={value}

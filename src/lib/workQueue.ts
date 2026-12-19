@@ -1,6 +1,7 @@
 import { effectiveLoras, loraSnapshot } from "./loras";
 import { importSong } from "./songImport";
-import { sheetSagePaths } from "./upscalers";
+import { generateLipsync } from "./lipsync";
+import { lipsyncPaths, sheetSagePaths } from "./upscalers";
 import { completeSceneGeneration, sceneInput } from "./sceneHistory";
 import { generatedFilePaths } from "./generationCleanup";
 import { albumCoverPrompt, musicSongSchema, musicSettingsForModel, newSongVariation, songSettings, updateSong, type MusicSong } from "./music";
@@ -59,7 +60,7 @@ export interface WorkItem {
   sourceWorkIds?: string[];
   imageAssetId?: string | null;
   imageDraftId?: string;
-  kind?: "reference-icons" | "image" | "refmod" | "music" | "album-cover";
+  kind?: "reference-icons" | "lipsync" | "image" | "refmod" | "music" | "album-cover";
   id: string;
   projectKey: string;
   folderPath: string;
@@ -78,7 +79,9 @@ export interface WorkItem {
   settings: { frames: number; steps: number; audioSteps?: number; videoSigmaShift?: number; audioSigmaShift?: number; latentUpscale?: boolean; seed: number; canvasWidth: number; canvasHeight: number };
 }
 interface PendingWork {
-  songImport?: { file: File; controller: AbortController };
+  audioJob?: AbortController;
+  songImport?: File;
+  lipsync?: ProjectConfig["references"][number];
   lastPreview?: GenerationPreview;
   cancellation?: Promise<void>;
   generatorName?: string;
@@ -389,6 +392,31 @@ export class WorkQueue {
     this.publish(); void this.pump();
     return entries[0].id;
   }
+  enqueueLipsync(session: ProjectSession, referenceId: string) {
+    if (!isTauri()) throw new Error("Lipsync requires the desktop app.");
+    const config = session.getSnapshot().config;
+    const source = config.references.find(reference => reference.id === referenceId);
+    if (!source || (source.kind !== "video" && source.kind !== "audio") || !(source.relativePath || source.sourcePath)) {
+      throw new Error("Choose an audio reference or a video with an audio track.");
+    }
+    const projectKey = projectQueueKey(session.record);
+    if (this.items.some(item => item.kind === "lipsync" && item.projectKey === projectKey && item.sceneId === referenceId && isWorkActive(item))) {
+      throw new Error("Lipsync is already queued for this reference.");
+    }
+    lipsyncPaths();
+    const id = "lipsync-" + crypto.randomUUID();
+    const settings = { frames: 0, steps: 0, seed: 0, canvasWidth: 0, canvasHeight: 0 };
+    let finish!: () => void;
+    const done = new Promise<void>(resolve => { finish = resolve; });
+    this.work.set(id, { id, session, sceneId: referenceId, config, lipsync: structuredClone(source), audioJob: new AbortController(),
+      request: { jobId: id, ...settings, prompt: "", referencePaths: [] }, snapshot: "", cancelled: false, submitted: false, done, finish });
+    this.items = [...this.items, { id, kind: "lipsync", projectKey, folderPath: session.record.folderPath, projectName: config.name,
+      sceneId: referenceId, title: "Lipsync · " + source.name, submittedAt: new Date().toISOString(), status: "queued", progress: 0,
+      detail: "Waiting to generate Lipsync", error: null, completionAt: null, cancelling: false, needsSave: false, settings }];
+    this.publish(); this.icons.yieldToVideo(); void this.pump();
+    return id;
+  }
+
   enqueueSongImport(session: ProjectSession, song: MusicSong, file: File) {
     if (!isTauri()) throw new Error("Song import requires the desktop app.");
     sheetSagePaths();
@@ -398,7 +426,7 @@ export class WorkQueue {
     let finish!: () => void;
     const done = new Promise<void>(resolve => { finish = resolve; });
     session.update(current => ({ ...current, musicSongs: [...(current.musicSongs ?? []), { ...song, status: "queued" }] }));
-    this.work.set(id, { id, session, sceneId: song.id, config, songImport: { file, controller: new AbortController() },
+    this.work.set(id, { id, session, sceneId: song.id, config, songImport: file, audioJob: new AbortController(),
       request: { jobId: id, ...settings, prompt: "", referencePaths: [] }, snapshot: "", cancelled: false, submitted: false, done, finish });
     this.items = [...this.items, { id, kind: "music", projectKey: projectQueueKey(session.record),
       folderPath: session.record.folderPath, projectName: config.name, sceneId: song.id, title: song.title,
@@ -637,7 +665,7 @@ export class WorkQueue {
       work.session.update((current) => updateSong(current, id, { ...(status ? { status } : {}), ...(patch.error !== undefined ? { error: patch.error } : {}) }), dirty);
       return;
     }
-    if (work.image || work.refmod) return;
+    if (work.image || work.refmod || work.lipsync) return;
     // The undo replay log retains this callback. Do not retain the submitted
     // project snapshot with every progress update.
     work.session.update(sceneUpdate(work.sceneId, patch), dirty);
@@ -663,6 +691,7 @@ export class WorkQueue {
           // background result can be attached to this project.
           await work.session.save();
           if (work.cancelled) continue;
+          if (work.lipsync) { await this.createLipsync(work, work.lipsync); continue; }
           if (work.songImport) { await this.importMusic(work, work.songImport); continue; }
           if (work.characterSheet) { await this.generateCharacterSheet(work); continue; }
           if (work.extend) {
@@ -807,12 +836,12 @@ export class WorkQueue {
       await this.cancelled(work);
       if (item.status === "queued") this.work.delete(id);
       // Stops files that are still being sent to a LAN worker for this job.
-      if (item.status === "preparing" && !work.songImport && remoteWorkerSelected()) void cancelSlopfabGeneration(work.request.jobId).catch(() => undefined);
+      if (item.status === "preparing" && !work.audioJob && remoteWorkerSelected()) void cancelSlopfabGeneration(work.request.jobId).catch(() => undefined);
       return;
     }
-    if (work.songImport) {
-      this.patch(id, { cancelling: true, detail: "Cancelling song import" });
-      work.songImport.controller.abort();
+    if (work.audioJob) {
+      this.patch(id, { cancelling: true, detail: work.lipsync ? "Cancelling Lipsync" : "Cancelling song import" });
+      work.audioJob.abort();
       return;
     }
     this.patch(id, { cancelling: true, detail: "Cancelling generation" });
@@ -872,7 +901,7 @@ export class WorkQueue {
         writeDiagnostic("error", "work-queue", "preview.save_failed", detail, { workId: work.id, sceneId: work.sceneId });
       } finally { work.finish(); }
     }
-    this.patch(work.id, { status: "cancelled", detail, cancelling: false, completionAt: null });
+    this.patch(work.id, { status: "cancelled", detail: work.lipsync ? "Lipsync cancelled" : detail, cancelling: false, completionAt: null });
     this.updateScene(work, work.upscaleSource ? { status: "completed", stage: "completed", progress: 1, error: detail } : { status: "cancelled", stage: "failed", error: detail });
     void work.session.save().catch(() => undefined);
     work.finish();
@@ -884,7 +913,7 @@ export class WorkQueue {
     }
     const detail = describeDiagnosticError(reason);
     this.timing.clear(work.id);
-    this.patch(work.id, { status: "failed", detail: work.songImport ? "Song import failed" : work.refmod ? "Refmod export failed" : "Generation failed", error: detail, completionAt: null, cancelling: false });
+    this.patch(work.id, { status: "failed", detail: work.lipsync ? "Lipsync failed" : work.songImport ? "Song import failed" : work.refmod ? "Refmod export failed" : "Generation failed", error: detail, completionAt: null, cancelling: false });
     this.updateScene(work, work.upscaleSource ? { status: "completed", stage: "completed", progress: 1, error: detail } : { status: "failed", stage: "failed", error: detail });
     writeDiagnostic("error", "work-queue", "generation.failed", detail, { workId: work.id, sceneId: work.sceneId, folderPath: work.session.record.folderPath });
     void work.session.save().catch(() => undefined);
@@ -1100,14 +1129,36 @@ export class WorkQueue {
     const item = this.items.find((candidate) => candidate.id === id);
     const session = item && this.projects.get(item.projectKey);
     if (!item?.needsSave || !session) return;
-    try { await session.save(); this.patch(id, { status: item.status === "cancelled" ? "cancelled" : "completed", needsSave: false, error: null, detail: item.status === "cancelled" ? "Cancelled; preview saved as Take" : item.kind === "music" ? "Music saved" : item.kind === "album-cover" ? "Album cover saved" : item.kind === "image" ? "Image saved" : "Video saved" }); }
+    try { await session.save(); this.patch(id, { status: item.status === "cancelled" ? "cancelled" : "completed", needsSave: false, error: null, detail: item.status === "cancelled" ? "Cancelled; preview saved as Take" : item.kind === "lipsync" ? "Lipsync reference saved" : item.kind === "music" ? "Music saved" : item.kind === "album-cover" ? "Album cover saved" : item.kind === "image" ? "Image saved" : "Video saved" }); }
     catch (reason) { this.patch(id, { error: describeDiagnosticError(reason) }); }
   }
-  private async importMusic(work: PendingWork, { file, controller }: NonNullable<PendingWork["songImport"]>) {
+  private async createLipsync(work: PendingWork, source: NonNullable<PendingWork["lipsync"]>) {
+    const { id, session } = work;
+    this.patch(id, { status: "generating", detail: "Decoding reference audio" });
+    const track = await generateLipsync(source, session.record.folderPath, id, work.audioJob!.signal, fraction => {
+      if (!work.cancelled) this.patch(id, { detail: fraction < 0.65 ? "Separating vocals with HTDemucs" : "Transcribing with Whisper",
+        progress: 0.05 + fraction * 0.9 });
+    });
+    if (work.cancelled) return this.cancelled(work);
+    this.patch(id, { status: "encoding", detail: "Saving Lipsync reference", sceneId: id });
+    session.update(current => ({ ...current, references: [{
+      id, kind: "lipsync", name: source.name + " Lipsync", description: "", intendedUse: ["audio"],
+      createdAt: new Date().toISOString(), ...track,
+    }, ...current.references] }));
+    try {
+      await session.save();
+      this.patch(id, { status: "completed", progress: 1, detail: "Lipsync reference created" });
+    } catch (reason) {
+      this.patch(id, { status: "failed", progress: 1, needsSave: true, detail: "Lipsync created but project save failed", error: describeDiagnosticError(reason) });
+    }
+    work.finish();
+  }
+
+  private async importMusic(work: PendingWork, file: File) {
     const { id, sceneId, session } = work;
     this.patch(id, { status: "generating", detail: "Decoding song" });
     this.updateScene(work, { status: "generating" }, false);
-    const { abc, durationMs, relativePath } = await importSong(file, session.record.folderPath, id, controller.signal,
+    const { abc, durationMs, relativePath } = await importSong(file, session.record.folderPath, id, work.audioJob!.signal,
       fraction => this.patch(id, { detail: "Transcribing with SheetSage2", progress: 0.05 + fraction * 0.9 }));
     this.patch(id, { status: "encoding", detail: "Saving song and ABC", cancelling: false });
     const createdAt = new Date().toISOString();

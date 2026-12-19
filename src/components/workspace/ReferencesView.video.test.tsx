@@ -155,3 +155,47 @@ it("imports a video, edits its saved trim and soundtrack, then removes its attac
   expect(latest.references[0].sourcePath).toBeNull();
   expect(screen.queryByRole("img", { name: "Frame from Uncategorized" })).not.toBeInTheDocument();
 });
+
+it.each([true, false])("offers Lipsync according to the actual video audio track (%s)", hasAudio => {
+  const config = createProjectConfig({ name: "Video", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 10 });
+  const sourcePath = "C:/clip.mp4";
+  config.references = [{ id: "ref", name: "Movie", kind: "video", sourcePath, description: "", intendedUse: [], createdAt: config.createdAt,
+    video: { startSeconds: 1, durationSeconds: 3, includeAudio: !hasAudio } }];
+  config.assets = [{ id: "asset", name: "Clip", kind: "video", mimeType: "video/mp4", sourcePath, hasAudio, createdAt: config.createdAt }];
+  const submit = vi.fn(() => "lipsync-1");
+  render(<ReferencesView folderPath="C:/project" config={config} onChange={vi.fn()} onGenerateLipsync={submit} />);
+  const button = screen.queryByRole("button", { name: "Generate Lipsync" });
+  if (!hasAudio) return expect(button).toBeNull();
+  expect(button).toHaveClass("primary-button", "image-generate-button");
+  expect(button?.closest(".inspector-actions")).toBe(document.querySelector("#reference-inspector")?.lastElementChild);
+  fireEvent.click(button!);
+  expect(submit).toHaveBeenCalledWith("ref");
+});
+
+it("generates Lipsync from audio, opens the result and seeks through its timed transcript", async () => {
+  const config = createProjectConfig({ name: "Speech", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 10 });
+  config.references = [{ id: "sound", name: "Song", kind: "audio", sourcePath: "C:/song.wav", description: "", intendedUse: [], createdAt: config.createdAt }];
+  const submit = vi.fn(() => "lipsync-1");
+  const props = { folderPath: "C:/project", onChange: vi.fn(), onGenerateLipsync: submit };
+  const { rerender, unmount } = render(<ReferencesView {...props} config={config} />);
+  fireEvent.click(screen.getByRole("button", { name: "Generate Lipsync" }));
+  expect(submit).toHaveBeenCalledWith("sound");
+  const output = parseProjectConfig({ ...config, references: [{ id: "lipsync-1", kind: "lipsync", name: "Song Lipsync", description: "",
+    createdAt: config.createdAt, intendedUse: ["audio"], relativePath: "references/lipsync-1.wav",
+    lipsync: { language: "en", text: "Hello world", durationSeconds: 4, cues: [
+      { startSeconds: 0.1, endSeconds: 0.8, text: "Hello" }, { startSeconds: 1.25, endSeconds: 2, text: "world" },
+    ] } }, ...config.references] });
+  rerender(<ReferencesView {...props} config={output} workItems={[{ id: "lipsync-1", sceneId: "lipsync-1", status: "completed" } as import("../../lib/workQueue").WorkItem]} />);
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  const word = await screen.findByRole("button", { name: /world/ });
+  await waitFor(() => expect(word).toBeEnabled());
+  expect(screen.getByText("Hello world")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Generate Lipsync" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Add file" })).toBeDisabled();
+  fireEvent.click(word);
+  expect(play).toHaveBeenCalledOnce();
+  expect(document.querySelector("audio")?.currentTime).toBe(1.25);
+  expect(word).toHaveAttribute("aria-current", "true");
+  unmount();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:reference");
+});

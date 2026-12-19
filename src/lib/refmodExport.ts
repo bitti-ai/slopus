@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { isAudioReference, isVideoReference, projectItemPath, referenceImages, type ProjectConfig, type ProjectReference } from "./project";
+import { lipsyncLengthBlocker, isAudioReference, isVideoReference, projectItemPath, referenceImages, type ProjectConfig, type ProjectReference } from "./project";
 import type { SlopfabGenerationRequest } from "./runtime";
 
 export interface RefmodExportTarget { outputPath: string; name: string; description: string }
@@ -15,7 +15,7 @@ export function refmodExportBlocker(reference: ProjectReference): string | null 
   if (!images && !(isVideoReference(reference) && hasFile(reference)) && !isAudioReference(reference)) {
     return "Add an image, video or sound to export a refmod.";
   }
-  return null;
+  return lipsyncLengthBlocker(reference);
 }
 
 /** The reference's own media in SlopFab's order: images, then its clip or sound. */
@@ -28,7 +28,7 @@ export function refmodExportRequest(folderPath: string, reference: ProjectRefere
       ...file, startSeconds: reference.video?.startSeconds ?? 0, durationSeconds: reference.video?.durationSeconds ?? 2, includeAudio: reference.video?.includeAudio ?? true,
     }] } : {}),
     ...(isAudioReference(reference) ? { referenceAudios: [{
-      ...file, startSeconds: reference.audio?.startSeconds ?? 0, durationSeconds: reference.audio?.durationSeconds ?? 15,
+      ...file, startSeconds: reference.audio?.startSeconds ?? 0, durationSeconds: reference.audio?.durationSeconds ?? reference.lipsync?.durationSeconds ?? 15,
     }] } : {}),
   };
 }

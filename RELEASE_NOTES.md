@@ -2,6 +2,7 @@
 
 ## 0.4.4
 
+- Generate a separate Lipsync reference from a sound or video clip with audio. HTDemucs isolates vocals and Whisper Small creates a transcript with clickable word timestamps. Both models are available under Other weights.
 - Slopus now opens with a small, centered splash window and a loading bar for at least two seconds. The workspace then opens at its saved size and position.
 - Slopus checks common model folders and local file indexes first, then scans remaining folders in parallel. It verifies renamed weights with SHA-256.
 - The search runs once and retries on the next launch if cancelled. Run another search from Settings → Generators → Find local weights. Removing a linked weight leaves the original file in place.

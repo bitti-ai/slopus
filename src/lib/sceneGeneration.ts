@@ -77,7 +77,7 @@ export function sceneGenerationRequest(job: GenerationJob, config: ProjectConfig
     referenceAudios: usableAudioReferences(bound).map((reference) => ({
       name: reference.name, relativePath: reference.relativePath, sourcePath: reference.sourcePath,
       startSeconds: reference.audio?.startSeconds ?? 0,
-      durationSeconds: reference.audio?.durationSeconds ?? 15,
+      durationSeconds: reference.audio?.durationSeconds ?? reference.lipsync?.durationSeconds ?? 15,
     })),
   };
 }

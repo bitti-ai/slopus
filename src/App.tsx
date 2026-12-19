@@ -245,7 +245,7 @@ function App({ initialLibrary }: { initialLibrary?: ProjectLibrary }) {
         navigation = { view: "editor", imageId: imageId ?? undefined };
       } else if (item.kind === "music" || item.kind === "album-cover") {
         navigation = { view: "music", songId: item.sceneId };
-      } else if (item.kind === "refmod" || item.kind === "reference-icons") {
+      } else if (item.kind === "refmod" || item.kind === "lipsync" || item.kind === "reference-icons") {
         navigation = { view: "references", referenceId: item.sceneId };
       } else navigation = { view: "generator", sceneId: item.sceneId };
     }

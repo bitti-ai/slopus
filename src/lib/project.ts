@@ -368,7 +368,7 @@ export const projectReferenceSchema = z.object({
   id: idSchema,
   // `image` remains readable for legacy projects. New pictures live in
   // `images`, alongside a text definition rather than replacing it.
-  kind: z.enum(["text", "image", "video", "audio"]),
+  kind: z.enum(["text", "image", "video", "audio", "lipsync"]),
   name: z.string().min(1),
   // May be empty: a reference can exist before the user has described it, and
   // pre-filling it with instruction text would feed that text to the model.
@@ -398,6 +398,17 @@ export const projectReferenceSchema = z.object({
     startSeconds: z.number().finite().min(0),
     durationSeconds: z.number().finite().min(2).max(15),
   }).optional(),
+  lipsync: z.object({
+    durationSeconds: z.number().finite().positive(),
+    language: z.string(),
+    text: z.string().trim().min(1),
+    cues: z.array(z.object({
+      startSeconds: z.number().finite().nonnegative(),
+      endSeconds: z.number().finite().nonnegative(),
+      text: z.string().trim().min(1),
+    })).min(1),
+  }).refine(data => data.cues.every(cue => cue.startSeconds <= cue.endSeconds && cue.endSeconds <= data.durationSeconds),
+    "Lipsync timestamps must be within the vocal track.").optional(),
   intendedUse: z.array(z.enum(["character", "animal", "clothing", "accessory", "product", "location", "style", "audio"])).default([]),
   subcategory: z.string().optional(),
   // Generated library artwork is not an image conditioning attachment.
@@ -407,6 +418,9 @@ export const projectReferenceSchema = z.object({
   checkOneLocation(reference, context, `Reference '${reference.id}'`);
   if (reference.video && reference.kind !== "video") {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["video"], message: "Clip settings require a video reference." });
+  }
+  if ((reference.kind === "lipsync") !== Boolean(reference.lipsync) || (reference.lipsync && !reference.relativePath)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["lipsync"], message: "Lipsync requires a project vocal track and timed text." });
   }
   if (reference.audio && reference.kind !== "audio") {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["audio"], message: "Sound settings require a sound reference." });
@@ -881,7 +895,7 @@ export function isReferenceUsable(reference: ProjectReference): boolean {
 
 /** A standalone sound file. It is cited as <Audio N>, never as a subject. */
 export function isAudioReference(reference: ProjectReference): boolean {
-  return reference.kind === "audio" && Boolean(reference.sourcePath || reference.relativePath);
+  return (reference.kind === "audio" || reference.kind === "lipsync") && Boolean(reference.sourcePath || reference.relativePath);
 }
 
 export const activeReferenceRefmods = (reference: ProjectReference): ProjectReferenceRefmod[] =>
@@ -907,15 +921,16 @@ export const referenceRefmodInputs = (folderPath: string, references: ProjectRef
  *  no tag at all, is visible content as before. */
 /** The kind a picker names a reference by. A refmod reference steers the
  *  model with its encoded conditioning, whatever else it holds. */
-export function referenceTypeLabel(reference: ProjectReference): "Refmod" | "Video" | "Audio" | "Image" | "Text" {
+export function referenceTypeLabel(reference: ProjectReference): "Refmod" | "Video" | "Audio" | "Lipsync" | "Image" | "Text" {
   if (reference.refmods?.length) return "Refmod";
   if (isVideoReference(reference)) return "Video";
+  if (reference.kind === "lipsync") return "Lipsync";
   if (reference.kind === "audio") return "Audio";
   return reference.kind === "image" || referenceImages(reference).length ? "Image" : "Text";
 }
 
 export function isVisualReference(reference: ProjectReference): boolean {
-  if (reference.kind === "audio") return false;
+  if (isAudioReference(reference)) return false;
   return reference.kind === "video" || reference.intendedUse.length === 0 || reference.intendedUse.some((use) => use !== "audio");
 }
 
@@ -1029,13 +1044,20 @@ export function referenceAudioNumbers(references: ProjectReference[], soundtrack
   return new Map(usableAudioReferences(references).map((reference, index) => [reference.id, tracks + index + 1]));
 }
 
+export function lipsyncLengthBlocker(reference: ProjectReference) {
+  const duration = reference.lipsync?.durationSeconds;
+  return duration != null && (duration < 2 || duration > 15) ? "Use a Lipsync track lasting 2 to 15 seconds for sound conditioning." : null;
+}
+
 /** Standalone sounds condition the target audio only alongside a picture,
  * a video, a refmod or a continued scene; SlopFab refuses them otherwise. */
 export function audioReferenceBlocker(job: GenerationJob, bound: ProjectReference[]): string | null {
   const sounds = usableAudioReferences(bound);
   if (!sounds.length) return null;
   if (sounds.length > 3) return "Use at most three sound references per scene.";
-  if (sounds.reduce((total, reference) => total + (reference.audio?.durationSeconds ?? 15), 0) > 15) return "Sound references must total no more than 15 seconds. Shorten them in References.";
+  const lengthError = sounds.map(lipsyncLengthBlocker).find(Boolean);
+  if (lengthError) return lengthError;
+  if (sounds.reduce((total, reference) => total + (reference.audio?.durationSeconds ?? reference.lipsync?.durationSeconds ?? 15), 0) > 15) return "Sound references must total no more than 15 seconds. Shorten them in References.";
   const anchored = usableReferenceImages(bound).length > 0 || usableVideoReferences(bound).length > 0
     || bound.some((reference) => activeReferenceRefmods(reference).length > 0) || job.sceneType === "continue" || Boolean(job.usePreviousSceneLastFrame);
   return anchored ? null : "Sound references need an image or video reference in the same scene.";

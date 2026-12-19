@@ -1,7 +1,7 @@
 import { FIBO_MODEL_TYPE, MOSS_MODEL_TYPE, KREA_MODEL_TYPE, generatorModel } from "./settings";
 import { imageSettings } from "./imageSettings";
 import { createImageScene, imageScenePromptParts, imageScenePromptText } from "./imageScene";
-import { actionReferenceIds, activeReferenceRefmods, isVideoReference, referenceDefinition, referenceImages, splitActionText, type ProjectConfig } from "./project";
+import { actionReferenceIds, activeReferenceRefmods, isAudioReference, isVideoReference, referenceDefinition, referenceImages, splitActionText, type ProjectConfig } from "./project";
 import { SHOT_TAG_GROUPS } from "./shot-tags";
 import { ideogramPrompt } from "./ideogramPrompt";
 
@@ -13,7 +13,7 @@ export function compileImagePrompt(config: ProjectConfig, options: { modelType?:
   const references = actionReferenceIds(imageScenePromptText(scene)).map((id) => {
     const reference = config.references.find((candidate) => candidate.id === id);
     if (!reference) throw new Error("The prompt cites a reference that no longer exists. Swap or remove it before generating.");
-    if (isVideoReference(reference) || reference.kind === "audio") throw new Error(`Still images accept image and text references; the prompt cites the ${reference.kind} reference '${reference.name}'.`);
+    if (isVideoReference(reference) || isAudioReference(reference)) throw new Error(`Still images accept image and text references; the prompt cites the ${reference.kind} reference '${reference.name}'.`);
     return reference;
   });
   const model = generatorModel(options.modelType);

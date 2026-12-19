@@ -143,3 +143,13 @@ it("uses the latest joined decode for both the opening poster and uninterrupted 
   expect(keys.get("video-preview-a")).toBe(keys.get("video-preview-b"));
   expect(config).toEqual(original);
 });
+
+it("uses the complete vocal track as a video audio source", () => {
+  const config = project();
+  config.references = [{ id: "vocals", name: "Voice", description: "", kind: "lipsync", relativePath: "references/vocals.wav",
+    intendedUse: ["audio"], createdAt: config.createdAt, lipsync: { language: "en", text: "Hi", durationSeconds: 3.5,
+      cues: [{ startSeconds: 0, endSeconds: 1, text: "Hi" }] } }];
+  const source = { kind: "reference" as const, id: "vocals" };
+  expect(resolveVideoSource(source, config, "audio")).toMatchObject({ startSeconds: 0, durationSeconds: 3.5, relativePath: "references/vocals.wav" });
+  expect(resolveVideoSource(source, config, "video")).toBeUndefined();
+});

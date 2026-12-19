@@ -15,7 +15,7 @@ import { imageSettings, imageGenerationDimensions, imageGenerationSizeError } fr
 import { compileImagePrompt } from "../../lib/imagePrompt";
 import { createEmptyImage, imageFamily, imageFamilyRoot, makeImagePrimary, removeImageAsset, restoreGeneratedImage, saveImageDraft } from "../../lib/imageHistory";
 import { isTauri } from "../../lib/persistence";
-import { createDraftGenerationJob, isVideoReference, PROJECT_RESOLUTIONS, referenceTypeLabel, type ProjectConfig, type ProjectReference } from "../../lib/project";
+import { createDraftGenerationJob, isAudioReference, isVideoReference, PROJECT_RESOLUTIONS, referenceTypeLabel, type ProjectConfig, type ProjectReference } from "../../lib/project";
 import { defaultGeneratorTemplate, selectedImageGeneratorTemplate, generationStepsForTemplate, loadDebugOptionsEnabled, loadGeneratorTemplateSettings, MINIMAX_H3_MODEL_TYPE, generatorModel, templateSupportsImages, templateSupportsEditing, templateSupportsOutpainting, subscribeDebugOptions, subscribeGeneratorTemplates, templateUsable, type GeneratorTemplate } from "../../lib/settings";
 import { loadActiveGeneratorId, saveActiveGeneratorId, subscribeActiveGenerators } from "../../lib/settings";
 import { UsedSeed, UsedGenerator } from "./UsedGeneration";
@@ -671,7 +671,7 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
   };
   const rootField = (field: string) => `${editorId}-${field}`;
   const promptLabel = imageRoot ? "Edit prompt" : selected.kind === "root" ? "Prompt (high-level description)" : "Description";
-  const promptReferences = config.references.filter((reference) => reference.kind !== "audio" && !isVideoReference(reference))
+  const promptReferences = config.references.filter((reference) => !isAudioReference(reference) && !isVideoReference(reference))
     .map((reference) => ({ id: reference.id, name: reference.name, mediaTypes: referenceMediaTypes(reference), detail: referenceTypeLabel(reference), icon: <ReferenceIcon reference={reference} folderPath={folderPath} fallback={reference.kind === "image" ? <Image16 /> : <Text16 />} /> }));
   // A chip for a video or audio reference names it; one deleted says so.
   const missingReference = (id: string) => config.references.find((reference) => reference.id === id)?.name ?? "Deleted reference";

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type DragEvent } from "react";
-import { PROJECT_RESOLUTIONS, referenceTypeLabel, sceneDurationSeconds, sceneGenerationPending, type AspectRatio, type Resolution, type ProjectConfig, type ProjectVideo, type VideoSource } from "../../lib/project";
+import { PROJECT_RESOLUTIONS, isAudioReference, referenceTypeLabel, sceneDurationSeconds, sceneGenerationPending, type AspectRatio, type Resolution, type ProjectConfig, type ProjectVideo, type VideoSource } from "../../lib/project";
 import { outputDimensions } from "../../lib/export";
 import { SHOT_TAG_GROUPS } from "../../lib/shot-tags";
 import { useShortcut } from "../../lib/commands";
@@ -98,7 +98,7 @@ export function VideoLibraryView(props: ComponentProps<typeof GeneratorView> & {
   const sourceOptions = (kind: "audio" | "video") => [
     { value: "", label: "None" },
     ...config.assets.filter((asset) => (asset.kind === kind || kind === "video" && asset.kind === "generated") && (asset.relativePath || asset.sourcePath)).map((asset) => ({ value: `asset:${asset.id}`, label: config.musicSongs?.find((song) => song.assetId === asset.id)?.title ?? asset.name })),
-    ...config.references.filter((reference) => reference.kind === kind && (reference.relativePath || reference.sourcePath)).map((reference) => ({ value: `reference:${reference.id}`, label: `${reference.name} (reference range)` })),
+    ...config.references.filter((reference) => kind === "audio" ? isAudioReference(reference) : reference.kind === "video" && (reference.relativePath || reference.sourcePath)).map((reference) => ({ value: `reference:${reference.id}`, label: `${reference.name} (reference range)` })),
   ];
   if (open) return <div className="video-scenes">
     <GeneratorView {...props} key={open.id} config={{ ...config, videos }} sceneIds={open.sceneIds} selectedJobId={open.sceneIds.includes(props.selectedJobId ?? "") ? props.selectedJobId : undefined}

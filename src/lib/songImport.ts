@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { emit, listen } from "@tauri-apps/api/event";
+import { invokeAudioJob } from "./audioJob";
 import { sheetSagePaths } from "./upscalers";
 
 export const SONG_FILE_TYPES = ".wav,.mp3,.flac,.m4a,.aac,.ogg,.oga,.opus,.webm";
@@ -37,26 +36,8 @@ async function decodeSong(file: File, signal: AbortSignal) {
 export async function importSong(file: File, folderPath: string, id: string, signal: AbortSignal, progress: (fraction: number) => void) {
   const weights = sheetSagePaths();
   const { samples, channels } = await decodeSong(file, signal);
-  const cancel = () => { void emit("cancel-" + id); };
-  const unlisten = await listen<number>("progress-" + id, ({ payload }) => {
-    // A cancellation can race the initial IPC transfer of a long recording.
-    if (signal.aborted) cancel();
-    else progress(payload);
+  return invokeAudioJob<ImportedSong>("import_song", samples, folderPath, id, signal, progress, {
+    "x-channels": String(channels),
+    "x-sheetsage-weights": encodeURIComponent(JSON.stringify(weights)),
   });
-  try {
-    signal.throwIfAborted();
-    signal.addEventListener("abort", cancel);
-    progress(0);
-    return await invoke<ImportedSong>("import_song", new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), {
-      headers: {
-        "x-generated-folder": encodeURIComponent(folderPath),
-        "x-generated-job": id,
-        "x-channels": String(channels),
-        "x-sheetsage-weights": encodeURIComponent(JSON.stringify(weights)),
-      },
-    });
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    unlisten();
-  }
 }

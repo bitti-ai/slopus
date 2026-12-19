@@ -6,13 +6,25 @@ import {
 import { referenceAudioPcm, referenceAudioRange } from "./referenceAudio";
 
 const extension = { video: "mp4", audio: "wav", image: "png", text: "" } as const;
-const reference = (id: string, kind: ProjectReference["kind"], description = ""): ProjectReference => ({
+const reference = (id: string, kind: keyof typeof extension, description = ""): ProjectReference => ({
   id, kind, name: id, description, intendedUse: [], createdAt: "2026-10-03T00:00:00.000Z",
   ...(kind !== "text" ? { sourcePath: `C:/references/${id}.${extension[kind]}` } : {}),
   ...(kind === "audio" ? { audio: { startSeconds: 0, durationSeconds: 5 } } : {}),
 });
 const compile = (action: string, references: ProjectReference[]) =>
   compileScenePromptSegments({ shots: [{ id: "shot", startSeconds: 0, action, settings: null }] }, references).map((segment) => segment.value).join("");
+
+it("treats a timed Lipsync track as audio and rejects missing or out-of-range timestamps", () => {
+  const track = { ...reference("vocals", "text"), kind: "lipsync", relativePath: "references/vocals.wav",
+    lipsync: { language: "en", text: "Hello", durationSeconds: 2, cues: [{ startSeconds: 0.1, endSeconds: 1.2, text: "Hello" }] } };
+  const voice = projectReferenceSchema.parse(track);
+  expect(usableAudioReferences([voice])).toEqual([voice]);
+  expect(usableReferenceImages([voice])).toEqual([]);
+  expect(compileMiniMaxH3Prompt("Hello.", [voice])).toContain("<Audio 1>");
+  expect(projectReferenceSchema.safeParse({ ...track, lipsync: undefined }).success).toBe(false);
+  expect(projectReferenceSchema.safeParse({ ...track, lipsync: { ...track.lipsync, durationSeconds: 1 } }).success).toBe(false);
+  expect(projectReferenceSchema.safeParse({ ...track, kind: "text" }).success).toBe(false);
+});
 
 it("numbers standalone sounds after enabled video soundtracks", () => {
   const withSound = { ...reference("talk", "video"), video: { startSeconds: 0, durationSeconds: 4, includeAudio: true } };

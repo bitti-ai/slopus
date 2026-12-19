@@ -1,4 +1,4 @@
-import { createDraftGenerationJob, sceneDurationSeconds, sceneShots, type GenerationJob, type ProjectConfig, type ProjectReference, type ProjectVideo, type VideoSource } from "./project";
+import { createDraftGenerationJob, isAudioReference, sceneDurationSeconds, sceneShots, type GenerationJob, type ProjectConfig, type ProjectReference, type ProjectVideo, type VideoSource } from "./project";
 import { sceneMediaDurationMs, sceneMediaStartSeconds } from "./continuationMedia";
 
 /** Older projects and scenes added by external tools remain visible. */
@@ -34,10 +34,10 @@ export function resolveVideoSource(source: VideoSource | null | undefined, confi
     return asset ? { name: asset.name, relativePath: asset.relativePath, sourcePath: asset.sourcePath, startSeconds: kind === "video" ? sceneMediaStartSeconds(asset) : 0,
       durationSeconds: (kind === "video" ? sceneMediaDurationMs(asset) : asset.durationMs) != null ? (kind === "video" ? sceneMediaDurationMs(asset)! : asset.durationMs!) / 1000 : undefined } : undefined;
   }
-  const reference = config.references.find((reference) => reference.id === source.id && reference.kind === kind && (reference.relativePath || reference.sourcePath));
+  const reference = config.references.find((reference) => reference.id === source.id && (kind === "audio" ? isAudioReference(reference) : reference.kind === "video" && (reference.relativePath || reference.sourcePath)));
   const range = kind === "audio" ? reference?.audio : reference?.video;
   return reference ? { name: reference.name, relativePath: reference.relativePath, sourcePath: reference.sourcePath,
-    startSeconds: range?.startSeconds ?? 0, durationSeconds: range?.durationSeconds ?? undefined } : undefined;
+    startSeconds: range?.startSeconds ?? 0, durationSeconds: range?.durationSeconds ?? reference.lipsync?.durationSeconds } : undefined;
 }
 export function videoSceneOffset(video: ProjectVideo, job: GenerationJob, config: ProjectConfig): number {
   const scenes = videoScenes(video, config), index = scenes.findIndex((scene) => scene.id === job.id);

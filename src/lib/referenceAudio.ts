@@ -10,8 +10,8 @@ export const MAX_REFERENCE_AUDIO_SECONDS = 15;
 
 /** The webview decodes; SlopFab takes interleaved float PCM and resamples it.
  * Surround sources are folded to stereo by the audio graph's standard downmix. */
-export async function decodeReferenceAudio(bytes: ArrayBuffer): Promise<AudioBuffer> {
-  const decoded = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(bytes.slice(0));
+export async function decodeReferenceAudio(bytes: ArrayBuffer, sampleRate = 48_000): Promise<AudioBuffer> {
+  const decoded = await new OfflineAudioContext(2, 1, sampleRate).decodeAudioData(bytes.slice(0));
   if (decoded.numberOfChannels <= 2) return decoded;
   const context = new OfflineAudioContext(2, decoded.length, decoded.sampleRate);
   const source = context.createBufferSource();
@@ -34,14 +34,15 @@ export function referenceAudioRange(input: AudioInput, sourceDuration: number) {
 }
 
 /** Interleaved samples of the selected range, clamped to SlopFab's [-1, 1]. */
-export function referenceAudioPcm(buffer: AudioBuffer, start: number, duration: number): Float32Array {
-  const channels = buffer.numberOfChannels;
+export function referenceAudioPcm(buffer: AudioBuffer, start: number, duration: number, target: "conditioning" | "lipsync" = "conditioning"): Float32Array {
+  const channels = target === "lipsync" ? 2 : buffer.numberOfChannels;
   const offset = Math.round(start * buffer.sampleRate);
   const length = Math.min(Math.round(duration * buffer.sampleRate), buffer.length - offset);
-  if (length < MIN_REFERENCE_AUDIO_SECONDS * buffer.sampleRate) throw new Error("The selected sound range is shorter than 2 seconds.");
+  if (length <= 0) throw new Error("The selected clip has no audio.");
+  if (target === "conditioning" && length < MIN_REFERENCE_AUDIO_SECONDS * buffer.sampleRate) throw new Error("The selected sound range is shorter than 2 seconds.");
   const pcm = new Float32Array(length * channels);
   for (let channel = 0; channel < channels; channel++) {
-    const samples = buffer.getChannelData(channel);
+    const samples = buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1));
     for (let index = 0; index < length; index++) {
       const value = samples[offset + index];
       pcm[index * channels + channel] = Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
