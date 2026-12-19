@@ -9,11 +9,13 @@ fn music_settings_survive_project_validation_and_reopen() {
     config.music_songs.push(serde_json::from_value(serde_json::json!({
         "id": "song-1", "title": "Evening", "style": "Quiet jazz", "generatorId": "yue2", "rendererId": "studio-ace",
         "settings": { "lyrics": "[Verse]\nHome again", "duration": 30 }, "steps": 32, "seed": -1,
+        "generation": { "generatorId": "yue2", "style": "Quiet jazz", "settings": {}, "steps": 32, "seed": 12, "abc": "K:C\nCDEF|" },
         "status": "draft", "folderId": "piano", "createdAt": "2026-10-25T00:00:00Z"
     })).unwrap());
     let saved = validate_and_normalize_config(config).unwrap();
     let reopened: ProjectConfig = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
     assert_eq!(reopened.music_songs, saved.music_songs);
+    assert_eq!(reopened.music_songs[0].generation.as_ref().unwrap().abc.as_deref(), Some("K:C\nCDEF|"));
     assert_eq!(reopened.music_songs[0].renderer_id.as_deref(), Some("studio-ace"));
     assert_eq!(reopened.music_folders, saved.music_folders);
     assert_eq!(reopened.music_songs[0].settings.lyrics, "[Verse]\nHome again");

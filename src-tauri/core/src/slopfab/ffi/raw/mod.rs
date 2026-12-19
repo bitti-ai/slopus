@@ -718,9 +718,9 @@ impl Api {
         self.set_music_dump.zip(self.set_music_composition).map(|_| ())
             .ok_or_else(|| "Separate music rendering requires SlopFab API 1.56. Update the app or worker.".into())
     }
-    pub fn compose_music(&self, r: *mut Request, path: &Path) -> Result<(), String> {
+    pub fn set_music_dump(&self, r: *mut Request, path: &Path, compose_only: bool) -> Result<(), String> {
         let set = self.set_music_dump.ok_or("Music composition is unavailable.")?;
-        self.error(unsafe { set(r, path_cstring(path)?.as_ptr(), 1) })
+        self.error(unsafe { set(r, path_cstring(path)?.as_ptr(), i32::from(compose_only)) })
     }
     pub fn set_music_composition(&self, r: *mut Request, path: &Path) -> Result<(), String> {
         let set = self.set_music_composition.ok_or("Music rendering is unavailable.")?;

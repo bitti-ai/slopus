@@ -108,7 +108,7 @@ interface PendingWork {
   done: Promise<void>;
   finish: () => void;
 }
-interface JobEvent { jobId: string; state: string; detail: string; output?: CompletedGenerationTiming | null }
+interface JobEvent { jobId: string; state: string; detail: string; output?: (CompletedGenerationTiming & { musicAbc?: string }) | null }
 
 export const isWorkActive = (work: WorkItem) => !["completed", "failed", "cancelled"].includes(work.status);
 export const projectQueueKey = (record: ProjectRecord) => {
@@ -905,7 +905,7 @@ export class WorkQueue {
       if (event.output) this.timing.record(event.output);
       this.timing.clear(work.id);
       if (work.cancelled) { void releaseRendered(work.id).then(() => this.cancelled(work)); return; }
-      void this.encode(work);
+      void this.encode(work, event.output?.musicAbc);
     } else if (event.state === "failed") void this.fail(work, event.detail);
     else if (event.state === "cancelled") void this.cancelled(work, event.detail);
     // A queued acknowledgement can arrive after progress. It must not rewind it.
@@ -964,8 +964,8 @@ export class WorkQueue {
       work.finish();
     }
   }
-  private async encode(work: PendingWork) {
-    if (work.music) { await this.saveMusic(work); return; }
+  private async encode(work: PendingWork, musicAbc?: string) {
+    if (work.music) { await this.saveMusic(work, musicAbc); return; }
     if (work.image) { await this.saveImage(work); return; }
     this.patch(work.id, { status: "encoding", progress: 0.9, detail: "Saving video", completionAt: null });
     this.updateScene(work, { status: "ready", stage: "encoding", progress: 0.9, error: null }, false);
@@ -1018,14 +1018,15 @@ export class WorkQueue {
     try { await session.save(); this.patch(id, { status: item.status === "cancelled" ? "cancelled" : "completed", needsSave: false, error: null, detail: item.status === "cancelled" ? "Cancelled; preview saved as Take" : item.kind === "music" ? "Music saved" : item.kind === "album-cover" ? "Album cover saved" : item.kind === "image" ? "Image saved" : "Video saved" }); }
     catch (reason) { this.patch(id, { error: describeDiagnosticError(reason) }); }
   }
-  private async saveMusic(work: PendingWork) {
+  private async saveMusic(work: PendingWork, musicAbc?: string) {
     this.patch(work.id, { status: "encoding", progress: 0.9, detail: "Saving music", completionAt: null });
     try {
       const saved = await invoke<{ relativePath: string; durationMs: number }>("save_generated_music", { folderPath: work.session.record.folderPath, jobId: work.id });
       const song = work.music!, id = work.id;
+      const abc = typeof musicAbc === "string" && musicAbc.length <= 30000 && !musicAbc.includes("\0") ? musicAbc.trim() || undefined : undefined;
       const asset: ProjectAsset = { id, kind: "audio", name: song.title, ...saved, mimeType: "audio/wav", hasAudio: true, createdAt: new Date().toISOString() };
       work.session.update((current) => ({ ...updateSong(current, song.id, { status: "completed", assetId: id, error: null,
-        generation: { generatorId: song.generatorId, rendererId: song.rendererId, style: work.request.prompt, settings: work.request.music!, steps: work.request.steps, seed: work.request.seed } }), assets: [...current.assets.filter((item) => item.id !== id), asset] }));
+        generation: { generatorId: song.generatorId, rendererId: song.rendererId, style: work.request.prompt, settings: work.request.music!, abc, steps: work.request.steps, seed: work.request.seed } }), assets: [...current.assets.filter((item) => item.id !== id), asset] }));
       try {
         await work.session.save();
         this.patch(id, { status: "completed", progress: 1, detail: "Music saved" });

@@ -272,6 +272,8 @@ pub struct JobEvent {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct OutputMetadata {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) music_abc: Option<String>,
     pub(super) frames: i32,
     pub(super) width: i32,
     pub(super) height: i32,

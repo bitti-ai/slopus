@@ -258,6 +258,11 @@ fn run_single_generation(
     )?;
     let mut composition_seconds = 0.0;
     let mut events = item.events.clone();
+    let mut music_abc = None;
+    let mut score_dir = None;
+    let capture_score = item.request.music.as_ref().is_some_and(|music|
+        music.planning != "off" && music.abc.is_empty()
+        && matches!(item.configuration.model_type.as_str(), "ace_music_v1_flash" | "yue2"));
     let request = if let Some(renderer) = &item.configuration.music_renderer {
         let render = renderer.request(&api, &item.request, platform)?;
         api.resolve(&render)?;
@@ -266,7 +271,7 @@ fn run_single_generation(
         // and remove it as soon as the second request owns its snapshot.
         let directory = tempfile::tempdir().map_err(|e| format!("Cannot prepare music composition: {e}"))?;
         let path = directory.path().join("composition.safetensors");
-        api.compose_music(&request, &path)?;
+        api.set_music_dump(&request, &path, true)?;
         api.resolve(&request)?;
         let context = CallbackContext {
             events: music_stage(item, "musicCompose", 0.0),
@@ -281,10 +286,21 @@ fn run_single_generation(
         drop(wait_for_generation(composer, item)?);
         if item.cancel.load(Ordering::Acquire) { return Err("Music composition cancelled.".into()); }
         api.set_music_composition(&render, &path)?;
+        if capture_score {
+            music_abc = super::music_score::read(&path, &item.configuration);
+        }
         composition_seconds = started.elapsed().as_secs_f64();
         events = music_stage(item, "musicRender", composition_seconds);
         render
-    } else { request };
+    } else {
+        // A normal render can also write its score. Older runtimes can still produce audio.
+        if capture_score {
+            score_dir = tempfile::tempdir().ok().filter(|dir| {
+                api.set_music_dump(&request, &dir.path().join("score.safetensors"), false).is_ok()
+            });
+        }
+        request
+    };
     let effects_active = super::lcs::prepare(&api, &request, item, platform)?;
     let plan = api.resolve(&request)?;
     if effects_active {
@@ -320,6 +336,9 @@ fn run_single_generation(
         serde_json::json!({ "jobId": item.request.job_id }),
     );
     let generation = wait_for_generation(generation, item)?;
+    if let Some(dir) = score_dir {
+        music_abc = super::music_score::read(&dir.path().join("score.safetensors"), &item.configuration);
+    }
     let mut output = generation.output()?;
     output.seconds_total += composition_seconds;
     output.seconds_conditioning += composition_seconds;
@@ -334,7 +353,9 @@ fn run_single_generation(
         Err(error) => diagnostics::warn("slopfab", "generation.decode_timing_unavailable", &error, serde_json::json!({ "jobId": item.request.job_id })),
     }
     let source = Box::new(FrameSource { generation });
-    collect_output(item, output, source, timing_profile)
+    let (mut metadata, rendered) = collect_output(item, output, source, timing_profile)?;
+    metadata.music_abc = music_abc;
+    Ok((metadata, rendered))
 }
 
 fn run_latent_upscale(item: &QueueItem) -> Result<(OutputMetadata, rendered::RenderedVideo), String> {
@@ -370,6 +391,7 @@ fn collect_output(item: &QueueItem, output: ffi::Output, source: Box<dyn rendere
     // output, including the source-side pixels and soundtrack near the join.
     let audio = output.audio;
     let metadata = OutputMetadata {
+        music_abc: None,
         frames, width: output.width, height: output.height, fps: output.fps,
         audio_channels: output.audio_channels, audio_sample_rate: output.audio_sample_rate,
         audio_samples: audio.len(),

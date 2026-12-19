@@ -71,8 +71,8 @@ const setup = () => {
   return { queue, saved, first: queue.project(project("First")), second: queue.project(project("Second")) };
 };
 const emit = (name: string, payload: unknown) => handlers.get(name)?.({ payload });
-const finish = async (queue: WorkQueue, id: string) => {
-  emit("slopfab-job", { jobId: id, state: "framesReady", detail: "Frames ready" });
+const finish = async (queue: WorkQueue, id: string, musicAbc?: string) => {
+  emit("slopfab-job", { jobId: id, state: "framesReady", detail: "Frames ready", output: musicAbc ? { musicAbc } : undefined });
   await waitFor(() => expect(queue.getSnapshot().find((item) => item.id === id)?.status).toBe("completed"));
 };
 
@@ -536,9 +536,10 @@ it.each(["draft", "completed"] as const)("queues distinct music variations from 
   for (let index = 0; index < items.length; index++) {
     await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledTimes(index + 1));
     expect(vi.mocked(enqueueSlopfabGeneration).mock.calls[index][0]).toMatchObject({ prompt: "Soft jazz", steps: 24, seed: items[index].settings!.seed, music: source.settings });
-    await finish(queue, items[index].id);
+    const abc = "K:C\nCDEF|";
+    await finish(queue, items[index].id, abc);
     expect(first.getSnapshot().config.musicSongs!.find((song) => song.id === items[index].sceneId)).toMatchObject({ status: "completed", assetId: items[index].id,
-      generation: { seed: items[index].settings!.seed, style: "Soft jazz", settings: source.settings } });
+      generation: { abc, seed: items[index].settings!.seed, style: "Soft jazz", settings: source.settings } });
   }
   expect(first.getSnapshot().config.assets).toHaveLength(3);
   if (status === "completed") expect(first.getSnapshot().config.musicSongs![0]).toEqual(source);

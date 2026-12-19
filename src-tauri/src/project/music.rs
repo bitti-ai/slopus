@@ -28,6 +28,8 @@ pub(crate) struct MusicSong {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MusicGeneration {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abc: Option<String>,
     pub generator_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub renderer_id: Option<String>,
@@ -74,6 +76,7 @@ pub(crate) fn validate(config: &mut super::ProjectConfig) -> Result<(), String> 
         if let Some(generation) = &song.generation {
             generation.settings.validate()?;
             if !(2..=100).contains(&generation.steps) || !(0..=9_007_199_254_740_991).contains(&generation.seed)
+                || generation.abc.as_ref().is_some_and(|s| s.len() > 30000 || s.contains('\0'))
                 || generation.style.chars().count() > 10000 { return Err("Invalid recorded music generation.".into()); }
         }
     }

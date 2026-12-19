@@ -21,6 +21,7 @@ mod lcs;
 mod lcs_fingerprint;
 mod h3;
 pub mod music;
+mod music_score;
 mod icons;
 mod planning;
 mod platform;

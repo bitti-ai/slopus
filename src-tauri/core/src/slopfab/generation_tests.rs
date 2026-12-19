@@ -91,7 +91,7 @@ fn music_renderer_gpu_smoke() {
         let settings = std::collections::BTreeMap::from([("slopfab".into(), ProviderSetting { enabled: true, model: None, options })]);
         let request = GenerationRequest { job_id: "music-renderer".into(), prompt: "Quiet solo piano, instrumental".into(),
             steps: 4, seed: 42, music: Some(crate::slopfab::music::MusicSettings {
-                duration: 2.0, planning: "off".into(),
+                duration: 2.0, planning: "full".into(),
                 flow_sampler: if renderer == yue { "dpmpp_2m" } else { "midpoint" }.into(), ..Default::default()
             }), ..Default::default() };
         let stages = Arc::new(Mutex::new(Vec::new()));
@@ -114,6 +114,7 @@ fn music_renderer_gpu_smoke() {
             continue;
         }
         let (metadata, output) = result.unwrap();
+        assert!(metadata.music_abc.as_deref().is_some_and(|score| score.contains("K:")));
         assert!(stages.contains(&"musicCompose") && stages.contains(&"musicRender"));
         assert_eq!((metadata.frames, metadata.audio_channels, metadata.audio_sample_rate), (0, 2, 48000));
         assert!((1.9..=2.1).contains(&metadata.duration_seconds));
@@ -139,11 +140,16 @@ fn music_gpu_smoke() {
         for (key, file) in paths { options.insert(key.into(), ProviderOption::String(root.join(file).to_string_lossy().into_owned())); }
         let settings = std::collections::BTreeMap::from([("slopfab".into(), ProviderSetting { enabled: true, model: None, options })]);
         let request = GenerationRequest { job_id: format!("smoke-{family}"), prompt: "Quiet solo piano, instrumental".into(), steps: if family == "ace_music_v1_flash" { 16 } else { 2 }, seed: 42,
-            music: Some(crate::slopfab::music::MusicSettings { duration: 2.0, planning: if family == "yue2" { "off" } else { "full" }.into(), ..Default::default() }), ..Default::default() };
+            music: Some(crate::slopfab::music::MusicSettings { duration: 2.0, planning: "full".into(), abc_max_tokens: if family == "yue2" { 512 } else { 4096 }, ..Default::default() }), ..Default::default() };
         let item = QueueItem { request, configuration: Configuration::from_settings(&settings), references: ReferenceVideos::default(),
             events: Arc::new(|_| {}), cancel: Arc::new(AtomicBool::new(false)) };
         let (metadata, output) = run_generation(&item).unwrap();
         assert_eq!(metadata.frames, 0);
+        if family != "minimax_music3" {
+            assert!(metadata.music_abc.as_deref().is_some_and(|score| score.contains("K:")));
+        } else {
+            assert!(metadata.music_abc.is_none());
+        }
         assert_eq!(metadata.audio_channels, 2);
         if family == "ace_music_v1_flash" { assert_eq!(metadata.audio_sample_rate, 48000); }
         println!("{family}: {} seconds, {} Hz stereo", metadata.duration_seconds, metadata.audio_sample_rate);
@@ -181,7 +187,7 @@ fn continuation_handoff_keeps_every_joined_frame_and_audio_sample() {
     assert_eq!(video.audio_bytes(), expected_audio);
 }
 fn result(value: u8) -> (OutputMetadata, rendered::RenderedVideo) {
-    let metadata = OutputMetadata { frames: 1, width: 1, height: 1, fps: 1.0, audio_channels: 0, audio_sample_rate: 0, audio_samples: 0,
+    let metadata = OutputMetadata { music_abc: None, frames: 1, width: 1, height: 1, fps: 1.0, audio_channels: 0, audio_sample_rate: 0, audio_samples: 0,
         reference_count: 0, timing_profile: "test".into(), seconds_conditioning: 0.0, seconds_denoise: 1.0, seconds_video_decode: 0.0,
         seconds_audio_decode: 0.0, seconds_total: 1.0, steps_computed: 2, steps_skipped: 0, duration_seconds: 1.0, boundary: "test" };
     (metadata, rendered::from_source("edit", Box::new(Pixels(value)), vec![], 1, 1, 1, 3, 3, 1.0, 0, 0).unwrap())

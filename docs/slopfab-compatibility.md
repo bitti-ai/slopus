@@ -32,7 +32,11 @@ in compose-only mode and loads the result into a new request with
 `slopfab_request_set_music_composition`. This preserves the saved seed and
 actual duration. The composition contains readable lyrics and stays in a
 temporary directory on the machine running the job. Slopus removes it after
-the renderer takes its snapshot. Only the finished audio is saved to the project.
+the renderer takes its snapshot. Slopus saves the finished audio and, when available,
+the composer's ABC score for playback preview. For single-template planned songs
+Slopus also requests a temporary composition to recover the score. YuE2 scores
+are decoded using the composer's embedded vocabulary. Generated scores are
+stored separately from the input settings so they do not constrain variations.
 
 The Windows CUDA smoke test generated 48 kHz stereo in both directions
 with the ACE Music Flash and YuE2 INT8 ConvRot checkpoints. YuE2 composition
