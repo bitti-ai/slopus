@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { stageWindowsRuntime } from './stage-windows-runtime.mjs';
 
-const files = ['DirectStorage-LICENSE.txt', 'DirectStorage-NOTICES.txt', 'dstorage.dll', 'dstoragecore.dll', 'slopfab.dll'];
+const workerFiles = ['DirectStorage-LICENSE.txt', 'DirectStorage-NOTICES.txt', 'dstorage.dll', 'dstoragecore.dll', 'slopfab.dll'];
+const files = [...workerFiles, 'SheetSage2-LICENSE.txt', 'slopus_sheetsage.dll'].sort();
 let root, destination;
 
 beforeEach(() => {
@@ -30,4 +31,9 @@ it('stages the installer runtime and DirectStorage notices beside the executable
 it('rejects an unhydrated DirectStorage DLL', () => {
   writeFileSync(join(root, 'lib/slopfab/dstoragecore.dll'), 'version https://git-lfs.github.com/spec/v1');
   expect(() => stageWindowsRuntime(destination, root)).toThrow('Invalid dstoragecore.dll');
+});
+
+it('keeps the song importer local to the desktop app', () => {
+  stageWindowsRuntime(destination, root, true);
+  expect(readdirSync(destination).sort()).toEqual(workerFiles);
 });

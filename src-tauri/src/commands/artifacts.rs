@@ -162,7 +162,7 @@ pub(crate) async fn save_generated_music(folder_path: String, job_id: String) ->
     }).await.map_err(|e| e.to_string())?
 }
 
-fn music_wav(samples: &[u8], channels: u32, rate: u32) -> Result<Vec<u8>, String> {
+pub(super) fn music_wav(samples: &[u8], channels: u32, rate: u32) -> Result<Vec<u8>, String> {
     if !(1..=2).contains(&channels) || !(8000..=192000).contains(&rate) || samples.is_empty()
         || samples.len() % (4 * channels as usize) != 0 { return Err("Invalid generated audio format.".into()); }
     let size = u32::try_from(samples.len() / 4 * 3).map_err(|_| "Generated audio is too large.")?;

@@ -151,7 +151,7 @@ if exist "%WORKER_DIR%" (
 )
 mkdir "%WORKER_DIR%" || exit /b 1
 copy /Y "%WORKER_EXE%" "%WORKER_DIR%\slopus-worker.exe" >nul || exit /b 1
-node scripts\stage-windows-runtime.mjs "%WORKER_DIR%" || exit /b 1
+node scripts\stage-windows-runtime.mjs "%WORKER_DIR%" --worker || exit /b 1
 > "%WORKER_DIR%\README.txt" echo Slopus worker %APP_VERSION% ^(windows-%PACKAGE_ARCH%^)
 >>"%WORKER_DIR%\README.txt" echo.
 >>"%WORKER_DIR%\README.txt" echo Run "slopus-worker.exe" to let Slopus generate on this computer over the local network.
