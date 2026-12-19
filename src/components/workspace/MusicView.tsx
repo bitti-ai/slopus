@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { loadActiveGeneratorId, saveActiveGeneratorId, selectedGeneratorTemplate, subscribeActiveGenerators } from "../../lib/settings";
 import type { ProjectAsset, ProjectConfig } from "../../lib/project";
 import { isTauri, readMediaFileUrl } from "../../lib/persistence";
@@ -8,6 +8,7 @@ import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/wo
 import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing, PropRow, PropSection, Splitter, useContextMenu, usePaneSize, type MenuEntry } from "../ui";
 import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, ListView16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
 import { MusicPlaybackControls } from "./MusicPlaybackControls";
+import { useAudioPosition, type MusicAudio } from "./musicPlayback";
 import { MusicScorePreview } from "./MusicScorePreview";
 import { UsedGenerator, UsedSeed } from "./UsedGeneration";
 import { generatorOptions } from "../generatorOptions";
@@ -20,6 +21,11 @@ import { ReferenceImage } from "./ReferenceImage";
 
 const time = (seconds: number) => `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
 const SONG_DRAG_TYPE = "application/x-slopus-music-song";
+
+function LivePlaybackControls({ audio, ...controls }: Omit<React.ComponentProps<typeof MusicPlaybackControls>, "position"> & { audio: MusicAudio }) {
+  const position = useAudioPosition(audio);
+  return <MusicPlaybackControls {...controls} position={position} />;
+}
 
 export function MusicView({ config, folderPath, onChange, onGenerate, onGenerateCover, onCancel, workItems, openSong, onSongOpened, active = true, onPlayingChange }: {
   active?: boolean; onPlayingChange?: (playing: boolean) => void;
@@ -196,7 +202,6 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   }, [active, preview?.id]);
   const [url, setUrl] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [position, setPosition] = useState(0);
   const [length, setLength] = useState(0);
   const [volume, setVolume] = useState(0.8);
   const playWhenReady = useRef(false);
@@ -232,7 +237,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   }) : visiblePlayable;
   useEffect(() => {
     let disposed = false, owned: string | null = null;
-    audio.current?.pause(); setPlaying(false); setPosition(0); setLength(0); setUrl(null); setPlaybackError(null);
+    audio.current?.pause(); setPlaying(false); setLength(0); setUrl(null); setPlaybackError(null);
     if (playerAsset) void readMediaFileUrl(folderPath, playerAsset, "audio/wav").then((value) => {
       if (disposed) { if (value) URL.revokeObjectURL(value); return; }
       owned = value; setUrl(value);
@@ -268,10 +273,9 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     if (asset && playing) playAsset(asset);
     else { playWhenReady.current = false; setPlayerId(asset?.id ?? null); }
   };
-  const seek = (value: number) => {
+  const seek = useCallback((value: number) => {
     if (audio.current) audio.current.currentTime = value;
-    setPosition(value);
-  };
+  }, []);
   const move = (direction: number) => {
     if (!playable.length) return;
     if (!playlist.length) setPlaylist(visiblePlayable.map((item) => item.asset.id));
@@ -326,7 +330,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     </div>
     <div className="music-body">
       {preview && <MusicScorePreview key={preview.id} song={preview} folderPath={folderPath} asset={playerAsset}
-        audio={audio} playing={playing && active} position={position} duration={length} onSeek={seek} onBack={closePreview} />}
+        audio={audio} playing={playing && active} duration={length} onSeek={seek} onBack={closePreview} />}
       <div className="music-library" hidden={Boolean(preview)} tabIndex={0} aria-label="Music library"
         onClick={(event) => { if (!(event.target as Element).closest(".music-song, button, form")) setSelectedId(null); }}
         onContextMenu={(event) => { if (!(event.target as HTMLElement).closest("input, textarea")) folderContext(event, currentFolderId); }}
@@ -455,7 +459,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         {selected?.error && <span>{selected.error}</span>}
       </div>}
       <div className="music-player" aria-label="Music player">
-        <MusicPlaybackControls title={playerAsset?.name} folderPath={folderPath} coverRelativePath={playerSong?.coverRelativePath} playing={playing} position={position} duration={length} volume={volume}
+        <LivePlaybackControls audio={audio} title={playerAsset?.name} folderPath={folderPath} coverRelativePath={playerSong?.coverRelativePath} playing={playing} duration={length} volume={volume}
           canPlay={Boolean(playable.length || playerAsset)} canNavigate={Boolean(playable.length)} canSeek={Boolean(url && length)}
           onToggle={toggle} onPrevious={() => move(-1)} onNext={() => move(1)} onVolume={setVolume}
           onSeek={seek} />
@@ -463,7 +467,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         <audio ref={audio} src={url ?? undefined} preload="metadata" onPlay={() => { if (interrupted.current) audio.current?.pause(); else setPlaying(true); }} onPause={() => setPlaying(false)}
           onLoadedMetadata={(event) => { const duration = event.currentTarget.duration; setLength(Number.isFinite(duration) ? duration : 0); }}
           onCanPlay={() => { if (playWhenReady.current) { playWhenReady.current = false; void play(); } }}
-          onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)} onEnded={() => { setPlaying(false); if (interrupted.current) return; const index = playable.findIndex(({ asset }) => asset.id === playerId); if (index >= 0 && index + 1 < playable.length) playAsset(playable[index + 1].asset); }}
+          onEnded={() => { setPlaying(false); if (interrupted.current) return; const index = playable.findIndex(({ asset }) => asset.id === playerId); if (index >= 0 && index + 1 < playable.length) playAsset(playable[index + 1].asset); }}
           onError={() => { if (url) { playWhenReady.current = false; setPlaying(false); setPlaybackError("This song could not be played."); } }} />
       </div>
     </div>

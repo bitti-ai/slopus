@@ -97,22 +97,28 @@
 .score-active-note { stroke: var(--text-primary); stroke-width: 2; fill: var(--text-primary); fill-opacity: .18; pointer-events: none; }
 .score-cursor {
   position: absolute;
-  inset-block: 0;
-  width: 2px;
+  inset: 0;
   pointer-events: none;
+}
+.score-cursor::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: -1px;
+  width: 2px;
   background: var(--text-primary);
-  transform: translateX(-1px);
 }
 .score-grid .score-cursor::before {
   content: "";
   position: absolute;
-  left: -4px;
+  left: -5px;
   top: -4px;
   border: 5px solid transparent;
   border-top: 8px solid var(--text-primary);
 }
 .score-wave { position: relative; display: grid; place-items: center; min-width: 0; }
-.score-wave svg { width: 100%; height: 100%; position: absolute; }
+.score-wave svg, .score-wave__clip { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.score-wave__clip { overflow: hidden; transform: translateX(-100%); }
 .score-wave input[type="range"]::-webkit-slider-thumb { appearance: none; width: 1px; height: 100%; }
 .score-wave input[type="range"] { appearance: none; opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: ew-resize; }
 .score-wave:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }

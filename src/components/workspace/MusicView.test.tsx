@@ -569,6 +569,8 @@ it.each(["Grid", "List"])("opens a generated score from %s and follows playback 
   audio.currentTime = 2.5;
   fireEvent.timeUpdate(audio);
   expect(screen.getByText("Bar 2 of 6")).toBeVisible();
+  expect(screen.getByRole("slider", { name: "Song playback position" })).toHaveValue("2.5");
+  expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveValue("2.5");
   fireEvent.change(screen.getByRole("slider", { name: "Seek waveform" }), { target: { value: 9 } });
   expect(audio.currentTime).toBe(9);
   expect(screen.getByText("Bar 5 of 6")).toBeVisible();

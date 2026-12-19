@@ -1,17 +1,17 @@
-import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MusicSong } from "../../lib/music";
 import type { ProjectAsset } from "../../lib/project";
 import type { MusicScore } from "../../lib/musicScore";
 import { audioWaveformSegment, loadAudioWaveform } from "../../lib/audioWaveform";
 import { Back16, ChevronLeft16, ChevronRight16 } from "../ui/icons";
+import { useAudioPosition, usePlayhead, useScoreCursor, type MusicAudio } from "./musicPlayback";
 
 interface Props {
   song: MusicSong;
   asset?: ProjectAsset;
   folderPath: string;
-  audio: RefObject<HTMLAudioElement | null>;
+  audio: MusicAudio;
   playing: boolean;
-  position: number;
   duration: number;
   onSeek: (seconds: number) => void;
   onBack: () => void;
@@ -47,22 +47,10 @@ function useScore(abc: string) {
   return score;
 }
 
-function usePlaybackTime({ audio, playing, position }: Props) {
-  const [clock, setClock] = useState(position);
-  useEffect(() => {
-    if (!playing) return;
-    let frame: number;
-    const update = () => {
-      if (audio.current) setClock(audio.current.currentTime);
-      frame = requestAnimationFrame(update);
-    };
-    update();
-    return () => cancelAnimationFrame(frame);
-  }, [audio, playing]);
-  return playing ? clock : position;
-}
-
-function Waveform({ asset, folderPath, duration, onSeek, time }: Pick<Props, "asset" | "folderPath" | "duration" | "onSeek"> & { time: number }) {
+const Waveform = memo(function Waveform({ asset, folderPath, duration, onSeek, audio, playing }:
+  Pick<Props, "asset" | "folderPath" | "duration" | "onSeek" | "audio" | "playing">) {
+  const time = useAudioPosition(audio);
+  const { cursor, clip, tint } = usePlayhead(audio, playing, 0, duration);
   const [path, setPath] = useState<string | null>();
   useEffect(() => {
     if (!asset) return;
@@ -77,21 +65,25 @@ function Waveform({ asset, folderPath, duration, onSeek, time }: Pick<Props, "as
     }).catch(() => { if (!disposed) setPath(null); });
     return () => { disposed = true; };
   }, [asset?.id, asset?.relativePath, folderPath]);
-  const percent = duration > 0 ? 100 * clamp(time / duration) : 0;
   return <div className="score-wave">
-    {path ? <svg viewBox="0 0 640 100" preserveAspectRatio="none" aria-hidden="true">
-      <path d={path} stroke="currentColor" />
-      <path d={path} stroke="var(--audio)" style={{ clipPath: "inset(0 " + (100 - percent) + "% 0 0)" }} />
-    </svg> : <span>{asset && path !== null ? "Loading waveform…" : "Waveform unavailable"}</span>}
+    <svg viewBox="0 0 640 100" preserveAspectRatio="none" aria-hidden="true">
+      {path && <path d={path} stroke="currentColor" />}
+    </svg>
+    <div className="score-wave__clip" ref={clip}>
+      <svg ref={tint} viewBox="0 0 640 100" preserveAspectRatio="none" aria-hidden="true">
+        {path && <path d={path} stroke="var(--audio)" />}
+      </svg>
+    </div>
+    {!path && <span>{asset && path !== null ? "Loading waveform…" : "Waveform unavailable"}</span>}
     {duration > 0 && <>
-      <i className="score-cursor" style={{ left: percent + "%" }} />
+      <i className="score-cursor" ref={cursor} />
       <input type="range" min={0} max={duration} step="0.01" value={Math.min(time, duration)} aria-label="Seek waveform"
         onChange={event => onSeek(event.currentTarget.valueAsNumber)} />
     </>}
   </div>;
-}
+});
 
-function Sections({ score, bar, seconds, duration, onSeek }: {
+const Sections = memo(function Sections({ score, bar, seconds, duration, onSeek }: {
   score: MusicScore; bar: number; seconds: number; duration: number; onSeek: Props["onSeek"];
 }) {
   const active = useRef<HTMLButtonElement>(null);
@@ -126,9 +118,9 @@ function Sections({ score, bar, seconds, duration, onSeek }: {
       <span>{score.bars[first].section}<small>Bars {first + 1}–{last}</small></span>{graph}
     </button>)}
   </nav>;
-}
+});
 
-const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, duration }: {
+const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, duration, audio, playing }: Pick<Props, "audio" | "playing"> & {
   score: MusicScore; page: number; cursor: number; seconds: number; duration: number; onSeek: Props["onSeek"];
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -141,6 +133,7 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
   const { width, height } = size;
   const first = page * barsPerPage;
   const start = score.bars[first].start, end = score.bars[first + barsPerPage]?.start ?? score.duration;
+  const playhead = usePlayhead(audio, playing, start * seconds, end * seconds);
   const layout = useMemo(() => {
     const notes = score.notes.filter(note => note.start < end && note.end > start);
     const pitches = notes.map(note => note.pitch);
@@ -189,7 +182,7 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
       </g>);
       return { note, rect };
     });
-    return { drawing: <>{rows}{bars}{connections}{blocks}</>, boxes, x };
+    return { drawing: <>{rows}{bars}{connections}{blocks}</>, boxes };
   }, [score, start, end, first, width, height]);
 
   return <div className="score-grid" ref={container}>
@@ -203,7 +196,7 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
       {layout.boxes.map(({ note, rect }, i) => cursor >= note.start && cursor < note.end &&
         <rect key={i} {...rect} className="score-active-note" />)}
     </svg>
-    {cursor >= start && cursor <= end && <i className="score-cursor" style={{ left: layout.x(cursor) }} />}
+    <i className="score-cursor" ref={playhead.cursor} hidden={cursor < start || cursor >= end} />
   </div>;
 });
 
@@ -212,14 +205,17 @@ export function MusicScorePreview(props: Props) {
   const abc = (song.generation?.abc ?? song.generation?.settings.abc ?? song.settings.abc).trim().replace(/\r\n?/g, "\n");
   const score = useScore(abc);
   const [source, setSource] = useState(false);
-  const time = usePlaybackTime(props);
   const seconds = score?.secondsPerWhole ?? (duration || (asset?.durationMs ?? 0) / 1000 || song.settings.duration) / (score?.duration ?? 1);
-  const cursor = time / seconds;
+  const [cursor, syncCursor] = useScoreCursor(score, seconds, props.audio, props.playing);
   const bar = score ? score.bars.reduce((index, bar, i) => cursor >= bar.start ? i : index, 0) : 0;
   const page = Math.floor(bar / barsPerPage);
   const [browsing, setBrowsing] = useState<number>();
   const shown = browsing ?? page;
-  const seek = (value: number) => { setBrowsing(undefined); onSeek(value); };
+  const seek = useCallback((value: number) => {
+    setBrowsing(undefined);
+    onSeek(value);
+    syncCursor();
+  }, [onSeek, syncCursor]);
   useEffect(() => { setBrowsing(undefined); }, [props.playing, page]);
   const current = !source ? undefined : (score?.notes.find(note => note.start <= cursor && cursor < note.end)
     ?? score?.rests.find(rest => rest.start <= cursor && cursor < rest.end));
@@ -251,8 +247,8 @@ export function MusicScorePreview(props: Props) {
         : score === undefined ? <p>Loading score…</p>
         : !score || source ? <pre aria-label="ABC source">{current && current.startChar >= 0
           ? <>{abc.slice(0, current.startChar)}<mark ref={mark}>{abc.slice(current.startChar, current.endChar)}</mark>{abc.slice(current.endChar)}</> : abc}</pre>
-        : <NoteGrid score={score} page={shown} cursor={cursor} onSeek={seek} seconds={seconds} duration={duration} />}
+        : <NoteGrid audio={props.audio} playing={props.playing} score={score} page={shown} cursor={cursor} onSeek={seek} seconds={seconds} duration={duration} />}
     </div>
-    <Waveform asset={asset} folderPath={folderPath} duration={duration} time={time} onSeek={seek} />
+    <Waveform asset={asset} folderPath={folderPath} duration={duration} audio={props.audio} playing={props.playing} onSeek={seek} />
   </section>;
 }
