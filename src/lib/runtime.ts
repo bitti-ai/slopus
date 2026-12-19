@@ -109,6 +109,7 @@ export interface SlopfabGenerationRequest {
   keystoneRelativePath?: string;
   singleShot?: { endingPrompt: string };
   music?: import("./music").MusicSettings;
+  musicAbcOnly?: boolean;
   jobId: string;
   videoTransition?: "extend" | "bridge";
   latentBridge?: import("./project").SceneGenerationInput["latentBridge"];

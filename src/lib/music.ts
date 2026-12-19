@@ -70,8 +70,14 @@ export function newSong(generatorId = "yue2", steps = musicDefaultSteps(generato
     ...(folderId ? { folderId } : {}), createdAt: new Date().toISOString() });
 }
 
+// Older renders stored generated ABC only on the immutable generation record.
+export function songSettings(song: MusicSong): MusicSettings {
+  const abc = song.settings.abc || song.generation?.abc || song.generation?.settings.abc;
+  return abc && !song.settings.abc ? { ...song.settings, abc, planning: song.settings.planning === "off" ? "full" : song.settings.planning } : song.settings;
+}
+
 export function duplicateSong(source: MusicSong): MusicSong {
-  return { ...structuredClone(source), id: `song-${crypto.randomUUID()}`,
+  return { ...structuredClone(source), settings: { ...songSettings(source) }, id: `song-${crypto.randomUUID()}`,
     status: "draft", assetId: null, error: null, generation: null, createdAt: new Date().toISOString() };
 }
 

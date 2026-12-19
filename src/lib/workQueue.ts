@@ -1,7 +1,7 @@
 import { effectiveLoras, loraSnapshot } from "./loras";
 import { completeSceneGeneration, sceneInput } from "./sceneHistory";
 import { generatedFilePaths } from "./generationCleanup";
-import { albumCoverPrompt, musicSongSchema, musicSettingsForModel, newSongVariation, updateSong, type MusicSong } from "./music";
+import { albumCoverPrompt, musicSongSchema, musicSettingsForModel, newSongVariation, songSettings, updateSong, type MusicSong } from "./music";
 import { albumCoverGenerator } from "./referenceIconSettings";
 import { musicProviderSetting, templateSupportsMusic } from "./settings";
 import { imageCfgScale } from "./generatorModels";
@@ -328,6 +328,13 @@ export class WorkQueue {
   }
 
   enqueueMusic(session: ProjectSession, songId: string, template: GeneratorTemplate, count = 1, rendererOverride?: string) {
+    return this.queueMusic(session, songId, template, count, false, rendererOverride);
+  }
+  enqueueMusicAbc(session: ProjectSession, songId: string, template: GeneratorTemplate) {
+    if (!["yue2", "ace_music_v1_flash"].includes(template.modelType)) throw new Error("Generate ABC requires YuE2 or ACE Music Flash.");
+    return this.queueMusic(session, songId, template, 1, true);
+  }
+  private queueMusic(session: ProjectSession, songId: string, template: GeneratorTemplate, count: number, abcOnly: boolean, rendererOverride?: string) {
     if (!Number.isInteger(count) || count < 1 || count > MAX_MUSIC_BATCH_COUNT) throw new Error(`Count must be a whole number from 1 to ${MAX_MUSIC_BATCH_COUNT}.`);
     if (!isTauri()) throw new Error("Music generation requires the desktop app and model weights.");
     if (!templateSupportsMusic(template)) throw new Error("Choose a music generator.");
@@ -336,7 +343,7 @@ export class WorkQueue {
     if (!source.style.trim()) throw new Error("Describe the song's style before generating.");
     const projectKey = projectQueueKey(session.record);
     if (this.items.some((item) => item.projectKey === projectKey && item.kind === "music" && item.sceneId === songId && isWorkActive(item))) return songId;
-    const rendererId = rendererOverride === template.id ? undefined : rendererOverride ?? source.rendererId;
+    const rendererId = abcOnly || rendererOverride === template.id ? undefined : rendererOverride ?? source.rendererId;
     const slopfab = musicProviderSetting(template, current.providerSettings.slopfab, rendererId);
     const rendererType = rendererId ? String(slopfab.options.musicRenderer) : template.modelType;
     const rendererName = rendererId ? loadGeneratorTemplateSettings().templates.find(item => item.id === rendererId)?.name : template.name;
@@ -352,24 +359,29 @@ export class WorkQueue {
     for (const song of entries) {
       const songId = song.id;
       const id = `music-${crypto.randomUUID()}`;
+      const settings = musicSettingsForModel(songSettings(song), template.modelType, rendererType);
+      if (abcOnly) {
+        settings.abc = "";
+        if (settings.planning === "off") settings.planning = "full";
+      } else if (!settings.abc.trim()) settings.abc = "";
       const captured = { generatorId: template.id, rendererId, composerName: template.name, rendererName,
-        style: song.style, steps: song.steps, seed, settings: musicSettingsForModel(song.settings, template.modelType, rendererType) };
+        style: song.style, steps: song.steps, seed, settings };
       const config = structuredClone({ ...current, providerSettings: { ...current.providerSettings, slopfab } });
       const request: SlopfabGenerationRequest = { jobId: id, prompt: song.style, steps: song.steps, seed: captured.seed,
-        music: captured.settings, frames: 0, canvasWidth: 0, canvasHeight: 0, referencePaths: [] };
+        music: captured.settings, ...(abcOnly ? { musicAbcOnly: true } : {}), frames: 0, canvasWidth: 0, canvasHeight: 0, referencePaths: [] };
       let finish!: () => void;
       const done = new Promise<void>((resolve) => { finish = resolve; });
       this.work.set(id, { id, music: { id: songId, title: song.title, generation: captured }, session, sceneId: songId,
         request, config, snapshot: JSON.stringify(captured), cancelled: false, submitted: false, done, finish });
       items.push({ id, kind: "music", projectKey, folderPath: session.record.folderPath, projectName: current.name,
         sceneId: songId, title: song.title, submittedAt: new Date().toISOString(), status: "queued", progress: 0,
-        detail: "Waiting to generate music", error: null, completionAt: null, cancelling: false, needsSave: false,
+        detail: abcOnly ? "Waiting to generate ABC" : "Waiting to generate music", error: null, completionAt: null, cancelling: false, needsSave: false,
         settings: { frames: 0, steps: song.steps, seed: captured.seed, canvasWidth: 0, canvasHeight: 0 } });
       seed = seed === Number.MAX_SAFE_INTEGER ? 0 : seed + 1;
     }
     const queuedIds = new Set(entries.map((song) => song.id));
     session.update((value) => ({ ...value, musicSongs: [...(value.musicSongs ?? []), ...entries.filter((song) => song.id !== source.id)]
-      .map((song) => queuedIds.has(song.id) ? { ...song, status: "queued", error: null, generatorId: template.id, rendererId } : song) }));
+      .map((song) => queuedIds.has(song.id) ? { ...song, status: "queued", error: null, generatorId: template.id, rendererId: abcOnly ? song.rendererId : rendererId } : song) }));
     this.items = [...this.items, ...items];
     this.publish(); void this.pump();
     return entries[0].id;
@@ -699,7 +711,7 @@ export class WorkQueue {
           const plan = await resolveSlopfabPlan(work.request, work.config, next.folderPath);
           if (work.cancelled) continue;
           work.outputFrames = plan.alignedFrames;
-          this.patch(work.id, { status: "generating", detail: work.upscaleSource ? `Upscaling to ${plan.canvasWidth} × ${plan.canvasHeight}` : work.music ? "Generating music" : `Generating ${work.image ? "image" : `${plan.alignedFrames} frames`} at ${plan.canvasWidth} × ${plan.canvasHeight}`,
+          this.patch(work.id, { status: "generating", detail: work.upscaleSource ? `Upscaling to ${plan.canvasWidth} × ${plan.canvasHeight}` : work.request.musicAbcOnly ? "Generating ABC" : work.music ? "Generating music" : `Generating ${work.image ? "image" : `${plan.alignedFrames} frames`} at ${plan.canvasWidth} × ${plan.canvasHeight}`,
             ...(work.upscaleSource ? { settings: { ...next.settings, frames: plan.alignedFrames, canvasWidth: plan.canvasWidth, canvasHeight: plan.canvasHeight } } : {}) });
           this.updateScene(work, { status: "generating", stage: "preparing" }, false);
           await enqueueSlopfabGeneration(work.request, work.config, next.folderPath);
@@ -894,6 +906,12 @@ export class WorkQueue {
         detail: item.cancelling ? "Cancelling generation" : `Character sheet ${sheet.index + 1}/${sheet.order.length} · ${CHARACTER_SHEET_VIEWS[sheet.order[sheet.index]].label}` });
       return;
     }
+    if (work.request.musicAbcOnly) {
+      const fraction = event.totalSteps > 0 ? Math.min(1, event.step / event.totalSteps) : 0;
+      this.patch(work.id, { status: "generating", progress: Math.max(item.progress, 0.12 + fraction * 0.76),
+        completionAt: null, detail: item.cancelling ? "Cancelling generation" : "Generating ABC" });
+      return;
+    }
     if (event.stage === "musicCompose" || event.stage === "musicRender") {
       const composing = event.stage === "musicCompose";
       const fraction = event.totalSteps > 0 ? Math.max(0, Math.min(1, event.step / event.totalSteps)) : 0;
@@ -929,7 +947,11 @@ export class WorkQueue {
       }
       return;
     }
-    if (event.state === "framesReady") {
+    if (event.state === "abcReady" && work.request.musicAbcOnly) {
+      this.timing.clear(work.id);
+      if (work.cancelled) void this.cancelled(work);
+      else void this.saveMusic(work, event.output?.musicAbc);
+    } else if (event.state === "framesReady") {
       if (event.output) this.timing.record(event.output);
       this.timing.clear(work.id);
       if (work.cancelled) { void releaseRendered(work.id).then(() => this.cancelled(work)); return; }
@@ -1047,22 +1069,34 @@ export class WorkQueue {
     catch (reason) { this.patch(id, { error: describeDiagnosticError(reason) }); }
   }
   private async saveMusic(work: PendingWork, musicAbc?: string) {
-    this.patch(work.id, { status: "encoding", progress: 0.9, detail: "Saving music", completionAt: null });
+    const abcOnly = work.request.musicAbcOnly;
+    const label = abcOnly ? "ABC" : "Music";
+    this.patch(work.id, { status: "encoding", progress: 0.9, detail: abcOnly ? "Saving ABC" : "Saving music", completionAt: null });
     try {
-      const saved = await invoke<{ relativePath: string; durationMs: number }>("save_generated_music", { folderPath: work.session.record.folderPath, jobId: work.id });
       const song = work.music!, id = work.id;
       const abc = typeof musicAbc === "string" && musicAbc.length <= 30000 && !musicAbc.includes("\0") ? musicAbc.trim() || undefined : undefined;
-      const asset: ProjectAsset = { id, kind: "audio", name: song.title, ...saved, mimeType: "audio/wav", hasAudio: true, createdAt: new Date().toISOString() };
-      work.session.update((current) => ({ ...updateSong(current, song.id, { status: "completed", assetId: id, error: null,
-        generation: { ...song.generation, abc } }), assets: [...current.assets.filter((item) => item.id !== id), asset] }));
+      if (abcOnly) {
+        if (!abc) throw new Error("The composer returned no ABC score.");
+        work.session.update(current => {
+          const draft = current.musicSongs?.find(item => item.id === song.id);
+          if (!draft) throw new Error("The song was removed before its score could be saved.");
+          return updateSong(current, song.id, { status: "draft", error: null,
+            settings: { ...draft.settings, planning: song.generation.settings.planning, abc } });
+        });
+      } else {
+        const saved = await invoke<{ relativePath: string; durationMs: number }>("save_generated_music", { folderPath: work.session.record.folderPath, jobId: id });
+        const asset: ProjectAsset = { id, kind: "audio", name: song.title, ...saved, mimeType: "audio/wav", hasAudio: true, createdAt: new Date().toISOString() };
+        work.session.update((current) => ({ ...updateSong(current, song.id, { status: "completed", assetId: id, error: null,
+          generation: { ...song.generation, abc } }), assets: [...current.assets.filter((item) => item.id !== id), asset] }));
+      }
       try {
         await work.session.save();
-        this.patch(id, { status: "completed", progress: 1, detail: "Music saved" });
+        this.patch(id, { status: "completed", progress: 1, detail: label + " saved" });
       } catch (reason) {
-        this.patch(id, { status: "failed", progress: 1, needsSave: true, detail: "Music created; project save failed", error: describeDiagnosticError(reason) });
+        this.patch(id, { status: "failed", progress: 1, needsSave: true, detail: label + " created but project save failed", error: describeDiagnosticError(reason) });
       }
     } catch (reason) { await this.fail(work, reason); }
-    finally { await releaseRendered(work.id); work.finish(); }
+    finally { if (!abcOnly) await releaseRendered(work.id); work.finish(); }
   }
   private async saveImage(work: PendingWork) {
     this.patch(work.id, { status: "encoding", progress: 0.9, detail: "Saving image", completionAt: null });

@@ -483,6 +483,67 @@ it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue
     expect(first.getSnapshot().config.providerSettings.slopfab?.options.musicRendererTransformer).toBeUndefined();
   });
 
+it.each(["yue2", "ace_music_v1_flash"])("composes only ABC with %s and reuses it on Generate", async model => {
+  const { queue, first, saved } = setup();
+  const song = { ...newSong(model), style: "Soft jazz", rendererId: "unavailable" };
+  song.settings.abc = "K:C\nCDEF|";
+  first.update(config => ({ ...config, musicSongs: [song] }));
+  const template = musicTemplates().find(item => item.modelType === model)!;
+  template.paths.transformer = "C:/weights/composer.safetensors"; template.sources = {};
+  expect(queue.enqueueMusicAbc(first, song.id, template)).toBe(song.id);
+  await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+  const [request, config] = vi.mocked(enqueueSlopfabGeneration).mock.calls[0];
+  expect(request).toMatchObject({ musicAbcOnly: true, music: { abc: "", planning: "full" } });
+  expect(config.providerSettings.slopfab?.options.musicRenderer).toBeUndefined();
+  expect(first.getSnapshot().config.musicSongs![0].settings.abc).toBe(song.settings.abc);
+  emit("slopfab-progress", { jobId: request.jobId, stage: "musicAbc", step: 10, totalSteps: 30 });
+  expect(queue.getSnapshot()[0].detail).toBe("Generating ABC");
+  const abc = "X:1\nK:D\nDEFG|";
+  emit("slopfab-job", { jobId: request.jobId, state: "abcReady", output: { musicAbc: abc } });
+  await waitFor(() => expect(queue.getSnapshot()[0].detail).toBe("ABC saved"));
+  expect(saved).toHaveBeenCalled();
+  expect(invoke).not.toHaveBeenCalledWith("save_generated_music", expect.anything());
+  expect(releaseRendered).not.toHaveBeenCalled();
+  const draft = first.getSnapshot().config.musicSongs![0];
+  expect(draft).toMatchObject({ status: "draft", rendererId: song.rendererId, settings: { abc } });
+  expect(draft.assetId).toBeFalsy();
+  expect(draft.generation).toBeFalsy();
+  expect(first.getSnapshot().config.assets).toHaveLength(0);
+  vi.mocked(invoke).mockResolvedValue({ relativePath: "media/generated/song.wav", durationMs: 30000 });
+  queue.enqueueMusic(first, song.id, template, 1, template.id);
+  await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledTimes(2));
+  const rendered = vi.mocked(enqueueSlopfabGeneration).mock.calls[1][0];
+  expect(rendered.musicAbcOnly).toBeUndefined();
+  expect(rendered.music?.abc).toBe(abc);
+  await finish(queue, rendered.jobId);
+  expect(first.getSnapshot().config.musicSongs![0].generation?.settings.abc).toBe(abc);
+});
+
+it("retains a rendered score across variations and an explicitly cancelled ABC replacement", async () => {
+  const { queue, first } = setup();
+  const song = { ...newSong(), style: "Piano", status: "completed" as const, assetId: "audio" };
+  const abc = "X:1\nK:C\nCDEF|";
+  song.generation = { generatorId: song.generatorId, style: song.style, settings: song.settings, steps: 6, seed: 1, abc };
+  first.update(config => ({ ...config, musicSongs: [song] }));
+  const template = musicTemplates()[0];
+  template.paths.transformer = "C:/weights/composer.safetensors"; template.sources = {};
+  const variation = queue.enqueueMusicAbc(first, song.id, template);
+  expect(variation).not.toBe(song.id);
+  await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+  const id = queue.getSnapshot()[0].id;
+  await queue.cancel(id);
+  emit("slopfab-job", { jobId: id, state: "cancelled", detail: "Cancelled" });
+  await waitFor(() => expect(queue.getSnapshot()[0].status).toBe("cancelled"));
+  expect(first.getSnapshot().config.musicSongs![0]).toEqual(song);
+  expect(first.getSnapshot().config.musicSongs![1].settings.abc).toBe(abc);
+  vi.mocked(invoke).mockResolvedValue({ relativePath: "media/generated/song.wav", durationMs: 30000 });
+  queue.enqueueMusic(first, song.id, template);
+  await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledTimes(2));
+  const request = vi.mocked(enqueueSlopfabGeneration).mock.calls[1][0];
+  expect(request.music?.abc).toBe(abc);
+  await finish(queue, request.jobId);
+});
+
 it("queues an immutable music request and saves its audio into timeline media", async () => {
   const { queue, first, saved } = setup();
   const song = { ...newSong(), title: "Evening", style: "Soft jazz", seed: 42 };
