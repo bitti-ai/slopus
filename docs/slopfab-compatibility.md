@@ -1,11 +1,11 @@
 # Slopfab compatibility
 
-## Bundled SlopFab f5b79e04 (API 1.56.0)
+## Bundled SlopFab 21e93db8 (API 1.56.0)
 
 Windows and Linux use SlopFab commit
-`f5b79e046ec5b9caf089e6a5e741f433aede8ce3`, 75 commits after v0.3.1,
+`21e93db8cb4115285aed3a012e021d15e982fee6`, 136 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
-Worker protocol 38 carries a separate music renderer checkpoint. Linux retains Ubuntu 22.04
+Worker protocol 39 supports score-only jobs and separate music renderers. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
 
 ACE Music Flash reuses projection inputs and softmax values during token
@@ -20,9 +20,9 @@ can reuse vision weights across passes. Sessions can still reuse completed
 prompt embeddings.
 
 SlopFab's unit, C API and embedded tokenizer suites passed on both platforms.
-All four Windows DirectStorage suites passed. A Windows CUDA test generated
-22 frames and audio with H3 reference caching both off and on, then released
-the video reference and exited cleanly.
+The Windows Vulkan DirectStorage test also passed. On Windows, both ACE
+Music Flash and YuE2 composed ABC without audio and rendered the saved score
+in a separate GPU request.
 
 ## Music composition and rendering
 
@@ -35,8 +35,15 @@ temporary directory on the machine running the job. Slopus removes it after
 the renderer takes its snapshot. Slopus saves the finished audio and, when available,
 the composer's ABC score for playback preview. For single-template planned songs
 Slopus also requests a temporary composition to recover the score. YuE2 scores
-are decoded using the composer's embedded vocabulary. Generated scores are
-stored separately from the input settings so they do not constrain variations.
+are decoded using the composer's embedded vocabulary. New variations inherit
+the score saved with the original render. An edited score replaces that input
+in the draft.
+
+**Generate ABC** runs the composer with planning enabled and an empty input
+score. The worker extracts the ABC, deletes the temporary archive and returns
+an `abcReady` event without audio. Slopus saves the score in the draft's
+settings. **Generate** sends any saved score directly to ACE Music Flash or
+YuE2. These paths also work on the local machine.
 
 The Windows CUDA smoke test generated 48 kHz stereo in both directions
 with the ACE Music Flash and YuE2 INT8 ConvRot checkpoints. YuE2 composition
@@ -113,8 +120,7 @@ ranges. The extracted DLLs matched the packaged pair.
 
 ## ACE Music Flash
 
-Worker protocol 37 requires workers that recognize `ace_music_v1_flash`.
-ACE uses CUDA and a single INT8 ConvRot transformer bundle. Its 16 midpoint
+ACE uses CUDA or Vulkan and a single INT8 ConvRot transformer bundle. Its 16 midpoint
 steps run 32 flow evaluations. It accepts full or disabled ABC planning and
 produces 48 kHz stereo audio. Duration sets an upper bound.
 

@@ -232,23 +232,28 @@ The following bundled weights specify minimum GPU memory for download selection.
 | H3 video VAE FP16 / INT8 | 6 / 3 |
 | Sol H3 VAE | 6 |
 | H3 audio VAE FP32 | 1 |
-| ACE Music Flash INT8 ConvRot bundle (CUDA only) | 6 |
+| ACE Music Flash INT8 ConvRot bundle (CUDA or Vulkan) | 6 |
 | MiniMax Music3 transformer INT8 / FP16 / FP32 | 3 / 5 / 10 |
 | MiniMax Music3 text encoder / audio VAE | 9 / 1 |
 
 **ACE Music Flash** uses the [single Comfy-Org checkpoint](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors)
 in the transformer slot. Select it in Music and describe the style. Leave lyrics
-blank for an instrumental. Under **Advanced**, full planning generates an ABC
-score or uses the one you enter. Choose **Off** to skip the score. The template
-defaults to 16 midpoint steps. The song may finish before the requested duration.
+blank for an instrumental. The template defaults to 16 midpoint steps.
+The song may finish before the requested duration.
+
+For ACE Music Flash or YuE2, open a song and edit **ABC source** to enter
+a score. Choose **Generate ABC** from the arrow beside **Generate** to
+compose a score without rendering audio. **Generate** uses the saved score
+when available. Editing a rendered song creates a draft variation.
+Under **Advanced**, turning planning **Off** clears the draft score.
 
 With ACE Music Flash and YuE2 both available, choose the composer in the
 **Music** toolbar and the **Renderer** in the song's **Generation** section.
 **Same as generator** is the default. The composer controls lyrics, planning
 and guidance. Changing the renderer sets its default flow sampler and steps.
 You can then adjust the steps, and YuE2 also offers a choice of flow sampler.
-Both combinations require CUDA. Rendering YuE2 compositions with ACE is
-experimental. For LAN generation, update the worker to protocol 38.
+Both combinations support CUDA and Vulkan. Rendering YuE2 compositions with ACE is
+experimental. For LAN generation, update the worker to protocol 39.
 
 MiniMax Music3 selects FP32 at 10 GB or more, FP16 at 5 GB or more, and INT8
 below 5 GB. Its text encoder still requires 9 GB; smaller GPUs receive the
