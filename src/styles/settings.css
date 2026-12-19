@@ -242,6 +242,11 @@ input.settings-field--number,
   pointer-events: auto;
 }
 
+.settings-weight-action {
+  flex: none;
+  width: 8.5em;
+}
+
 /* Download progress: a 3px bar under the row's description, never a tint
    behind the row. */
 .settings-progress {

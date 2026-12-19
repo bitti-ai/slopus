@@ -24,6 +24,8 @@ export function OtherWeightsSettings({ desktop }: { desktop: boolean }) {
       const ready = template.files.every((file) => paths[file.url]);
       const active = download?.active && download.otherWeightId === template.id;
       const waiting = queued.find((item) => item.otherWeightId === template.id);
+      const label = waiting || active ? "Cancel" : !ready ? "Download"
+        : template.files.some((file) => local[file.url]) ? "Available" : "Downloaded";
       return <OpenableCard key={template.id} icon={["sheetsage2", "htdemucs", "whisper"].includes(template.id) ? <Audio16 /> : <Image20 />} header={template.name}
         openLabel={`Edit ${template.name} weights`} onOpen={() => setEditing(template.id)}
         description={waiting ? "Queued for download" : active ? `Downloading ${download.currentFile ?? template.name}`
@@ -31,13 +33,13 @@ export function OtherWeightsSettings({ desktop }: { desktop: boolean }) {
           : template.id === "whisper" ? "Transcribe Lipsync vocals with word timestamps."
           : template.id === "sheetsage2" ? "Transcribe imported songs to ABC locally. Includes four Refined models for noncommercial use (CC BY-NC 4.0)."
           : ready ? template.id === "taeh3" ? "Preview VAE available" : template.id === "latent-upscale" ? "Ready for scene generation" : "Ready for image and video export" : template.files.map((file) => file.name).join(" · ")}
-        actions={<>
-        {waiting ? <button type="button" onClick={() => cancelQueuedWeightDownload(waiting.templateId)}>Cancel</button>
-          : active ? <><ProgressBar value={weightDownloadProgress(download)} aria-label={`Downloading ${template.name} weights`} />
-          <button type="button" onClick={() => void cancelWeightDownload().catch((reason) => setError(String(reason)))}>Cancel</button></>
-          : <button type="button" className="secondary-button" disabled={!desktop || ready}
-            onClick={() => void downloadOtherWeights(template.id)}>{ready ? template.files.some((file) => local[file.url]) ? "Available" : "Downloaded" : "Download"}</button>}
-        </>} />;
+        progress={active && <ProgressBar className="settings-progress" value={weightDownloadProgress(download)} aria-label={`Downloading ${template.name} weights`} />}
+        actions={<button type="button" className="secondary-button settings-weight-action" disabled={!waiting && !active && (!desktop || ready)}
+          onClick={() => {
+            if (waiting) cancelQueuedWeightDownload(waiting.templateId);
+            else if (active) void cancelWeightDownload().catch((reason) => setError(String(reason)));
+            else void downloadOtherWeights(template.id);
+          }}>{label}</button>} />;
     })}
     </div>
     {(error || (download?.otherWeightId && download.error)) && <InfoBar severity="error" title="Couldn’t download weights" message={error ?? download!.error!} />}

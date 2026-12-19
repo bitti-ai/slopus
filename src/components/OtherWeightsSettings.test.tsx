@@ -170,8 +170,12 @@ it("downloads the latent upscale checkpoint into Other weights", async () => {
   render(<OtherWeightsSettings desktop />);
   await waitFor(() => expect(invoke).toHaveBeenCalledWith("find_downloaded_weights", expect.anything()));
   const card = screen.getByText("Latent upscale").closest(".ui-settings-card") as HTMLElement;
-  fireEvent.click(within(card).getByRole("button", { name: "Download" }));
+  const action = within(card).getByRole("button", { name: "Download" });
+  expect(action).toHaveClass("settings-weight-action");
+  fireEvent.click(action);
+  expect(within(card).getByRole("button", { name: "Cancel" })).toBe(action);
   await waitFor(() => expect(within(card).getByRole("button", { name: "Downloaded" })).toBeDisabled());
+  expect(within(card).getByRole("button", { name: "Downloaded" })).toBe(action);
   expect(invoke).toHaveBeenCalledWith("download_weight", expect.objectContaining({ url }));
   expect(latentUpscalerPath()).toBe("C:/weights/latent-upscaler.safetensors");
   expect(within(card).getByText("Ready for scene generation")).toBeInTheDocument();
