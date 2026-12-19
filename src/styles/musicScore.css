@@ -11,6 +11,8 @@
   container-type: inline-size;
 }
 .music-score:not(:has(.score-sections)) { grid-template-rows: auto minmax(210px, 1fr) var(--wave-height); }
+.music-score:not(:has(.score-wave-panel)) { grid-template-rows: auto auto minmax(210px, 1fr); }
+.music-score:not(:has(.score-wave-panel, .score-sections)) { grid-template-rows: auto minmax(210px, 1fr); }
 .music-score header, .score-controls, .score-voices, .score-voices span {
   display: flex;
   align-items: center;
@@ -58,15 +60,38 @@
 .score-sections svg { width: 52%; flex-shrink: 0; max-height: 32px; }
 .score-panel { display: flex; flex-direction: column; min-width: 0; }
 .score-panel p { margin: auto; padding: 12px; }
-.score-panel pre {
+.score-source-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.score-source-heading span { font-size: var(--text-xs); font-weight: 400; color: var(--text-secondary); }
+.score-source { flex: 1; min-height: 0; position: relative; }
+.score-source textarea, .score-source pre {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  resize: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: 13px/1.65 var(--font-mono);
+  scrollbar-gutter: stable;
   padding: var(--space-4);
   overflow: auto;
   user-select: text;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 0;
-  line-height: 1.65;
 }
+.score-source textarea:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+.score-source:focus-within pre { visibility: hidden; }
+.score-source pre + textarea:not(:focus) { color: transparent; }
+.score-source textarea::placeholder { color: var(--text-secondary); }
 .score-panel mark { background: var(--accent); color: var(--on-accent); border-radius: 2px; }
 .score-controls {
   min-height: 42px;

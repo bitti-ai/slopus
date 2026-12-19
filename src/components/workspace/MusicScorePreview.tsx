@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MusicSong } from "../../lib/music";
+import { songSettings, type MusicSong } from "../../lib/music";
 import type { ProjectAsset } from "../../lib/project";
 import type { MusicScore, ScoreNote } from "../../lib/musicScore";
 import { SongWaveform } from "./SongWaveform";
@@ -15,6 +15,8 @@ interface Props {
   duration: number;
   onSeek: (seconds: number) => void;
   breadcrumb: React.ReactNode;
+  busy: boolean;
+  onEditAbc?: (abc: string) => void;
 }
 
 const colors = ["var(--score-vocal)", "var(--score-instrument)", "var(--score-harmony)", "var(--score-bass)"];
@@ -26,17 +28,17 @@ const clamp = (n: number) => Math.min(1, Math.max(0, n));
 // Parse model output off the UI thread. A broken or expensive score can
 // fall back to its source without interrupting playback.
 function useScore(abc: string) {
-  const [score, setScore] = useState<MusicScore | null>();
+  const [parsed, setParsed] = useState<{ abc: string; score: MusicScore | null }>();
   useEffect(() => {
     if (!abc) return;
     let worker: Worker;
     try {
       worker = new Worker(new URL("../../lib/musicScore.worker.ts", import.meta.url), { type: "module" });
-    } catch { setScore(null); return; }
+    } catch { setParsed({ abc, score: null }); return; }
     const finish = (result: MusicScore | null) => {
       clearTimeout(timer);
       worker.terminate();
-      setScore(result);
+      setParsed({ abc, score: result });
     };
     const timer = window.setTimeout(() => finish(null), 5000);
     worker.onmessage = event => finish(event.data);
@@ -44,11 +46,11 @@ function useScore(abc: string) {
     worker.postMessage(abc);
     return () => { clearTimeout(timer); worker.terminate(); };
   }, [abc]);
-  return score;
+  return parsed?.abc === abc ? parsed.score : undefined;
 }
 
-const Sections = memo(function Sections({ score, bar, seconds, duration, onSeek }: {
-  score: MusicScore; bar: number; seconds: number; duration: number; onSeek: Props["onSeek"];
+const Sections = memo(function Sections({ score, bar, seconds, duration, onSeek, onBrowse }: {
+  score: MusicScore; bar: number; seconds: number; duration: number; onSeek: Props["onSeek"]; onBrowse?: (bar: number) => void;
 }) {
   const active = useRef<HTMLButtonElement>(null);
   const sections = useMemo(() => {
@@ -78,7 +80,7 @@ const Sections = memo(function Sections({ score, bar, seconds, duration, onSeek 
   if (!sections.length) return null;
   return <nav className="score-sections" aria-label="Song sections">
     {sections.map(({ first, last, start, graph }, i) => <button key={first} type="button" ref={index === i ? active : undefined}
-      aria-current={index === i ? "true" : undefined} disabled={start * seconds >= duration} onClick={() => onSeek(start * seconds)}>
+      aria-current={index === i ? "true" : undefined} disabled={!onBrowse && start * seconds >= duration} onClick={() => onBrowse ? onBrowse(first) : onSeek(start * seconds)}>
       <span>{score.bars[first].section}<small>Bars {first + 1}–{last}</small></span>{graph}
     </button>)}
   </nav>;
@@ -180,63 +182,84 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
         if (fraction >= 0 && target <= duration) onSeek(target);
       }}>
       {layout.drawing}
-      {layout.boxes.map(({ note, rect }, i) => cursor >= note.start && cursor < note.end &&
+      {layout.boxes.map(({ note, rect }, i) => duration > 0 && cursor >= note.start && cursor < note.end &&
         <rect key={i} {...rect} className="score-active-note" />)}
     </svg>
-    <i className="score-cursor" ref={playhead.cursor} hidden={cursor < start || cursor >= end} />
+    <i className="score-cursor" ref={playhead.cursor} hidden={!duration || cursor < start || cursor >= end} />
   </div>;
 });
 
 export function MusicScorePreview(props: Props) {
   const { song, asset, folderPath, duration, onSeek, breadcrumb } = props;
-  const abc = (song.generation?.abc ?? song.generation?.settings.abc ?? song.settings.abc).trim().replace(/\r\n?/g, "\n");
-  const score = useScore(abc);
-  const [source, setSource] = useState(false);
+  const abc = songSettings(song).abc.replace(/\r\n?/g, "\n");
+  const [editing, setEditing] = useState(false);
+  // Parse drafts when switching to Melody, never on every keystroke.
+  const score = useScore(editing && !asset ? "" : abc);
+  const source = editing || !abc || score === null;
   const seconds = score?.secondsPerWhole ?? (duration || (asset?.durationMs ?? 0) / 1000 || song.settings.duration) / (score?.duration ?? 1);
-  const [cursor, syncCursor] = useScoreCursor(score, seconds, props.audio, props.playing);
+  const [position, syncCursor] = useScoreCursor(score, seconds, props.audio, props.playing);
+  const cursor = asset ? position : 0;
   const bar = score ? score.bars.reduce((index, bar, i) => cursor >= bar.start ? i : index, 0) : 0;
   const page = Math.floor(bar / barsPerPage);
   const [browsing, setBrowsing] = useState<number>();
-  const shown = browsing ?? page;
+  const shownBar = browsing != null && score?.bars[browsing] ? browsing : bar;
+  const shown = Math.floor(shownBar / barsPerPage);
   const seek = useCallback((value: number) => {
     setBrowsing(undefined);
     onSeek(value);
     syncCursor();
   }, [onSeek, syncCursor]);
   useEffect(() => { setBrowsing(undefined); }, [props.playing, page]);
-  const current = !source ? undefined : (score?.notes.find(note => !note.guideChord && note.start <= cursor && cursor < note.end)
+  const current = !source || !asset ? undefined : (score?.notes.find(note => !note.guideChord && note.start <= cursor && cursor < note.end)
     ?? score?.rests.find(rest => rest.start <= cursor && cursor < rest.end));
   const section = useMemo(() => score?.bars.slice(0, bar + 1).reverse().find(item => item.section)?.section, [score, bar]);
   const mark = useRef<HTMLElement>(null);
-  useEffect(() => { if (source) mark.current?.scrollIntoView?.({ block: "nearest" }); }, [source, current?.startChar]);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const field = editor.current, highlight = mark.current;
+    if (!field || !highlight || document.activeElement === field) return;
+    highlight.scrollIntoView?.({ block: "nearest" });
+    field.scrollTop = highlight.parentElement!.scrollTop;
+  }, [source, current?.startChar]);
 
   return <section className="music-score" aria-label="Song preview">
     <header>
       {breadcrumb}
       {score && <span className="score-info">{[score.key, score.meter, score.bpm && score.bpm + " BPM"].filter(Boolean).join("  ·  ")}</span>}
-      {score && <button type="button" className="secondary-button" onClick={() => setSource(!source)}>{source ? "Melody" : "ABC source"}</button>}
+      {(score || props.onEditAbc) && <button type="button" className="secondary-button"
+        disabled={!abc.trim() || score === null} onClick={() => setEditing(!source)}>{source ? "Melody" : "ABC source"}</button>}
     </header>
-    {score && !source && <Sections score={score} bar={bar} seconds={seconds} duration={duration} onSeek={seek} />}
+    {score && !source && <Sections score={score} bar={asset ? bar : shownBar} seconds={seconds} duration={duration} onSeek={seek} onBrowse={asset ? undefined : setBrowsing} />}
     <div className="score-panel">
       {score && <div className="score-controls">
         <div className="score-voices">{score.voices.map((name, i) => <span key={i}
           title={name === "Chord guide" ? "Estimated accompaniment from ABC chord symbols where instrument notes are absent" : undefined}>
           <i style={{ background: voiceColor(i) }} />{name}</span>)}</div>
-        <span className="score-position" title="Estimated position in the composition">{!source && shown !== page
+        <span className="score-position" title="Estimated position in the composition">{!source && (!asset || shown !== page)
           ? "Bars " + (shown * barsPerPage + 1) + "–" + Math.min(score.bars.length, (shown + 1) * barsPerPage)
           : cursor >= score.duration ? "Score ended" :
           (section ? section + " · " : "") + "Bar " + (bar + 1) + " of " + score.bars.length}</span>
         {!source && score.bars.length > barsPerPage && <>
-          <button type="button" className="icon-button" aria-label="Previous bars" disabled={shown === 0} onClick={() => setBrowsing(shown - 1)}><ChevronLeft16 /></button>
-          <button type="button" className="icon-button" aria-label="Next bars" disabled={(shown + 1) * barsPerPage >= score.bars.length} onClick={() => setBrowsing(shown + 1)}><ChevronRight16 /></button>
+          <button type="button" className="icon-button" aria-label="Previous bars" disabled={shown === 0} onClick={() => setBrowsing((shown - 1) * barsPerPage)}><ChevronLeft16 /></button>
+          <button type="button" className="icon-button" aria-label="Next bars" disabled={(shown + 1) * barsPerPage >= score.bars.length} onClick={() => setBrowsing((shown + 1) * barsPerPage)}><ChevronRight16 /></button>
         </>}
       </div>}
-      {!abc ? <p>No ABC score was saved for this song.</p>
-        : score === undefined ? <p>Loading score…</p>
-        : !score || source ? <pre aria-label="ABC source">{current && current.startChar >= 0
-          ? <>{abc.slice(0, current.startChar)}<mark ref={mark}>{abc.slice(current.startChar, current.endChar)}</mark>{abc.slice(current.endChar)}</> : abc}</pre>
+      {!abc && !props.onEditAbc ? <p>No ABC score was saved for this song.</p>
+        : source ? <>
+          <div className="score-source-heading">ABC source
+            {score === null && <span>Unable to preview this score. Check the ABC notation.</span>}
+          </div>
+          <div className="score-source">
+            {current && current.startChar >= 0 && <pre aria-hidden="true">{abc.slice(0, current.startChar)}<mark ref={mark}>{abc.slice(current.startChar, current.endChar)}</mark>{abc.slice(current.endChar)}</pre>}
+            <textarea ref={editor} aria-label="ABC source" spellCheck={false} maxLength={30000} value={abc}
+              placeholder="Write or paste ABC notation, or choose Generate ABC from the Generate menu."
+              readOnly={props.busy || !props.onEditAbc}
+              onScroll={event => { if (mark.current) mark.current.parentElement!.scrollTop = event.currentTarget.scrollTop; }}
+              onChange={event => { setEditing(true); props.onEditAbc?.(event.target.value); }} />
+          </div>
+        </> : !score ? <p>Loading score…</p>
         : <NoteGrid audio={props.audio} playing={props.playing} score={score} page={shown} cursor={cursor} onSeek={seek} seconds={seconds} duration={duration} />}
     </div>
-    <SongWaveform asset={asset} folderPath={folderPath} duration={duration} audio={props.audio} playing={props.playing} onSeek={seek} />
+    {asset && <SongWaveform asset={asset} folderPath={folderPath} duration={duration} audio={props.audio} playing={props.playing} onSeek={seek} />}
   </section>;
 }

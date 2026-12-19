@@ -3,7 +3,7 @@ import { loadActiveGeneratorId, saveActiveGeneratorId, selectedGeneratorTemplate
 import type { ProjectAsset, ProjectConfig } from "../../lib/project";
 import { isTauri, readMediaFileUrl } from "../../lib/persistence";
 import { loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
-import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSong, newSongVariation, removeMusicFolder, songReference, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
+import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSong, newSongVariation, removeMusicFolder, songReference, songSettings, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
 import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/workQueue";
 import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing, PropRow, PropSection, Splitter, useContextMenu, usePaneSize, type MenuEntry } from "../ui";
 import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, ListView16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
@@ -27,11 +27,12 @@ function LivePlaybackControls({ audio, ...controls }: Omit<React.ComponentProps<
   return <MusicPlaybackControls {...controls} position={position} />;
 }
 
-export function MusicView({ config, folderPath, onChange, onGenerate, onGenerateCover, onCancel, workItems, openSong, onSongOpened, active = true, onPlayingChange }: {
+export function MusicView({ config, folderPath, onChange, onGenerate, onGenerateAbc, onGenerateCover, onCancel, workItems, openSong, onSongOpened, active = true, onPlayingChange }: {
   active?: boolean; onPlayingChange?: (playing: boolean) => void;
   openSong?: { id: string }; onSongOpened?: () => void;
   config: ProjectConfig; folderPath: string; onChange: (update: ConfigUpdate, key?: string) => void;
   onGenerate: (songId: string, template: GeneratorTemplate, count: number) => string | void; onCancel: (id: string) => void;
+  onGenerateAbc?: (songId: string, template: GeneratorTemplate) => string;
   onGenerateCover?: (songId: string) => void;
   workItems: readonly WorkItem[];
 }) {
@@ -57,7 +58,9 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const [dropFolder, setDropFolder] = useState<string>();
   // null explicitly clears selection; undefined keeps the initial first-item fallback.
   const [selectedId, setSelectedId] = useState<string | null | undefined>(config.musicSongs?.[0]?.id);
-  const [previewId, setPreviewId] = useState<string>();
+  // Keep the editor mounted when the first edit forks a rendered song into a draft.
+  const [previewSession, setPreviewSession] = useState<{ id: string; key: string }>();
+  const setPreviewId = (id?: string) => setPreviewSession(id ? { id, key: id } : undefined);
   const closePreview = () => setPreviewId(undefined);
   useEffect(() => { if (openSong) { closePreview(); setFolderId(config.musicSongs?.find((song) => song.id === openSong.id)?.folderId ?? null); setSelectedId(openSong.id); onSongOpened?.(); } }, [openSong]);
   const selected = selectedId === null ? undefined : visibleSongs.find((song) => song.id === selectedId) ?? visibleSongs[0];
@@ -99,6 +102,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const rendererName = recorded?.rendererName ?? (used?.rendererId ? usedRenderer?.name ?? usedRendererId : composerName);
   const canUseRenderer = !busy && usedRenderer && composerReady && (usedRenderer.id === template.id || renderers.includes(usedRenderer));
   const ready = composerReady && !missingRenderer;
+  const canGenerateAbc = Boolean(supportsScore && onGenerateAbc && composerReady && isTauri() && selected?.style.trim());
   const generateDisabled = !ready || !isTauri() || !selected?.style.trim();
   const generatorStatus = !isTauri()
     ? { state: "demo", label: "Music generator unavailable", detail: "Generate music in the desktop app." }
@@ -106,21 +110,23 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     : !ready ? { state: "modelsMissing", label: "Model weights missing", detail: "Download or select music model weights in Settings → Generators." }
       : { state: "ready", label: "Music generator ready", detail: template.name };
   const edit = (patch: Partial<MusicSong>) => {
-    if (!selected || busy || Object.entries(patch).every(([key, value]) => JSON.stringify(value) === JSON.stringify(selected[key as keyof MusicSong]))) return;
+    if (!selected || busy || Object.entries(patch).every(([key, value]) => JSON.stringify(value) === JSON.stringify(key === "settings" ? songSettings(selected) : selected[key as keyof MusicSong]))) return;
     if (generatedSong) {
       const draft = { ...newSongVariation(selected, config.musicSongs ?? []), ...patch };
       onChange((current) => ({ ...current, musicSongs: current.musicSongs?.flatMap((song) => song.id === selected.id ? [song, draft] : [song]) }), `music:${draft.id}`);
       setSelectedId(draft.id);
+      setPreviewSession(current => current && { ...current, id: draft.id });
     } else {
       onChange((current) => updateSong(current, selected.id, patch), `music:${selected.id}`);
     }
   };
-  const setting = (patch: Partial<MusicSettings>) => { if (selected) edit({ settings: { ...selected.settings, ...patch } }); };
+  const setting = (patch: Partial<MusicSettings>) => { if (selected) edit({ settings: { ...songSettings(selected), ...patch } }); };
   const add = () => {
     const song = newSong(template?.id, Math.min(100, template?.defaultSteps ?? YUE2_DEFAULT_STEPS), currentFolderId);
     if (template) song.settings = musicSettingsForModel(song.settings, template.modelType);
     onChange((current) => ({ ...current, musicSongs: [...(current.musicSongs ?? []), song] }));
     setSelectedId(song.id); setError(null);
+    if (supportsScore) setPreviewId(song.id);
   };
   const beginFolder = () => { closePreview(); setCreatingFolder(true); setFolderName(""); };
   const newItems = (): MenuEntry[] => [
@@ -166,22 +172,25 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     const next = templates.find((item) => item.id === id);
     saveActiveGeneratorId("music", id);
     if (next && selected) edit({ generatorId: id, rendererId: undefined, steps: Math.min(100, next.defaultSteps),
-      settings: musicSettingsForModel(renderer?.modelType === next.modelType ? selected.settings : { ...selected.settings, flow_sampler: "default" }, next.modelType) });
+      settings: musicSettingsForModel(renderer?.modelType === next.modelType ? songSettings(selected) : { ...songSettings(selected), flow_sampler: "default" }, next.modelType) });
   };
   const chooseRenderer = (id: string) => {
     const next = id === template.id ? template : renderers.find(item => item.id === id);
     if (!selected || !next || renderer?.id === id) return;
     edit({ generatorId: template.id, rendererId: id === template.id ? undefined : id,
       steps: Math.min(100, next.defaultSteps),
-      settings: musicSettingsForModel({ ...selected.settings, flow_sampler: "default" }, template.modelType, next.modelType) });
+      settings: musicSettingsForModel({ ...songSettings(selected), flow_sampler: "default" }, template.modelType, next.modelType) });
   };
-  const generate = () => {
-    if (!selected || !template || !validCount) return;
+  const generate = (abcOnly = false) => {
+    if (!selected || !template || (abcOnly ? !canGenerateAbc : !validCount)) return;
     setError(null);
     try {
-      const id = onGenerate(selected.id, template, count);
+      const id = abcOnly ? onGenerateAbc?.(selected.id, template) : onGenerate(selected.id, template, count);
       setGenerationCount("1"); setGenerationOptionsOpen(false);
-      if (id) setSelectedId(id);
+      if (id) {
+        setSelectedId(id);
+        if (abcOnly || previewSession) setPreviewId(id);
+      }
     } catch (reason) { setError(String(reason)); }
   };
 
@@ -190,7 +199,16 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const [playlist, setPlaylist] = useState<string[]>([]);
   const playerAsset = config.assets.find((asset) => asset.id === playerId);
   const playerSong = playerAsset && config.musicSongs?.find((song) => song.assetId === playerAsset.id);
-  const preview = previewId && previewId === selected?.id ? selected : undefined;
+  const preview = previewSession && previewSession.id === selected?.id ? selected : undefined;
+  const noAudio = useRef<HTMLAudioElement>(null);
+  const previewAsset = preview?.assetId === playerAsset?.id ? playerAsset : undefined;
+  useEffect(() => {
+    if (preview?.assetId && preview.assetId !== playerId) {
+      playWhenReady.current = false;
+      setPlayerId(preview.assetId);
+      setPlaylist([]);
+    }
+  }, [preview?.assetId]);
   useEffect(() => {
     if (!preview) { closePreview(); return; }
     if (!active) return;
@@ -250,7 +268,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     try { await audio.current?.play(); } catch (reason) { if (!interrupted.current) { setPlaybackError(`Could not play song: ${String(reason)}`); setPlaying(false); } }
   };
   const playAsset = (asset: ProjectAsset) => {
-    if (preview) {
+    if (preview?.assetId) {
       const next = visibleSongs.find(song => song.assetId === asset.id);
       setPreviewId(next?.id);
       if (next) setSelectedId(next.id);
@@ -268,10 +286,11 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     setSelectedId(song.id);
     setPreviewId(song.id);
     setCreatingFolder(false);
+    if (!asset) return;
     setPlaylist(visiblePlayable.map(item => item.asset.id));
-    if (asset?.id === playerId) return;
-    if (asset && playing) playAsset(asset);
-    else { playWhenReady.current = false; setPlayerId(asset?.id ?? null); }
+    if (asset.id === playerId) return;
+    if (playing) playAsset(asset);
+    else { playWhenReady.current = false; setPlayerId(asset.id); }
   };
   const seek = useCallback((value: number) => {
     if (audio.current) audio.current.currentTime = value;
@@ -346,8 +365,10 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
       </div>
     </div>
     <div className="music-body">
-      {preview && <MusicScorePreview key={preview.id} song={preview} folderPath={folderPath} asset={playerAsset}
-        audio={audio} playing={playing && active} duration={length} onSeek={seek} breadcrumb={musicPath} />}
+      {preview && <MusicScorePreview key={previewSession?.key} song={preview} folderPath={folderPath} asset={previewAsset}
+        audio={previewAsset ? audio : noAudio} playing={Boolean(previewAsset && playing && active)} duration={previewAsset ? length : 0}
+        onSeek={seek} breadcrumb={musicPath} busy={busy} onEditAbc={supportsScore ? abc => setting({ abc,
+          planning: preview.settings.planning === "off" ? "full" : preview.settings.planning }) : undefined} />}
       <div className="music-library" hidden={Boolean(preview)} tabIndex={0} aria-label="Music library"
         onClick={(event) => { if (!(event.target as Element).closest(".music-song, button, form")) setSelectedId(null); }}
         onContextMenu={(event) => { if (!(event.target as HTMLElement).closest("input, textarea")) folderContext(event, currentFolderId); }}
@@ -380,7 +401,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
                 draggable onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData(SONG_DRAG_TYPE, JSON.stringify({ projectId: config.id, songId: song.id })); }} onDragEnd={() => setDropFolder(undefined)}
                 onContextMenu={(event) => context(event, song)}>
                 <button type="button" className="music-song__select" aria-label={`Select ${song.title}`} aria-pressed={selected?.id === song.id} aria-describedby={`music-status-${song.id}`}
-                  onClick={() => { if (generated) openPreview(song, asset); else setSelectedId(song.id); }}
+                  onClick={() => { if (generated || supportsScore) openPreview(song, asset); else setSelectedId(song.id); }}
                   onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") context(event, song); }}>
                   <span className="music-song__art" aria-hidden="true">{song.coverRelativePath
                     ? <ReferenceImage folderPath={folderPath} relativePath={song.coverRelativePath} alt="" />
@@ -404,11 +425,11 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
               <label className="music-prompt">Lyrics<textarea className="text-field music-lyrics" aria-label="Music lyrics" value={selected.settings.lyrics} maxLength={30000} rows={15} disabled={busy} placeholder="[Verse]… Leave empty for an instrumental." onChange={(event) => setting({ lyrics: event.target.value })} /></label>
             </PropSection>
             <PropSection title="Generation" persistKey="music.generation">
-              {template && (renderers.length > 0 || missingRenderer) && <PropRow label="Renderer" tooltip="The generator composes the music. The renderer turns it into audio. Using ACE Music Flash requires CUDA.">
+              {template && (renderers.length > 0 || missingRenderer) && <PropRow label="Renderer" tooltip="The generator composes the music. The renderer turns it into audio. ACE Music Flash and YuE2 support CUDA and Vulkan.">
                 <ComboBox aria-label="Music renderer" value={renderer?.id ?? ""} disabled={busy}
                   placeholder="Renderer unavailable" onChange={chooseRenderer}
                   options={[{ value: template.id, label: "Same as generator", description: template.name },
-                    ...renderers.map(item => ({ value: item.id, label: item.name, description: item.modelType === ACE_MUSIC_MODEL_TYPE ? "Experimental · CUDA required" : "CUDA required with ACE" }))]} />
+                    ...renderers.map(item => ({ value: item.id, label: item.name, description: "CUDA or Vulkan" }))]} />
               </PropRow>}
               <PropRow label="Duration"><SliderNumberInput aria-label="Song duration" minimum={2} maximum={300} step={1} suffix="s" value={selected.settings.duration} disabled={busy} onCommit={(duration) => setting({ duration })} /></PropRow>
               <PropRow label="Steps"><SliderNumberInput aria-label="Music steps" {...GENERATION_STEPS_RANGE} value={selected.steps} disabled={busy} onCommit={(steps) => edit({ steps })} /></PropRow>
@@ -433,25 +454,24 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
                 ...(supportsScore ? [["temperature", "Temperature", 0, 2, 0.05], ["top_p", "Top P", 0.05, 1, 0.05], ["repetition_penalty", "Repetition penalty", 1, 2, 0.05]] : [["flow_guidance", "Flow guidance", 0, 5, 0.1]]),
               ] as [keyof MusicSettings, string, number, number, number][]).map(([key, label, minimum, maximum, step]) => <PropRow key={key} label={label} tooltip={key === "top_k" || key.includes("guidance") ? "Zero uses the model default." : undefined}>
                 <SliderNumberInput aria-label={label} minimum={minimum} maximum={maximum} step={step} integer={key === "top_k"} value={Number(selected.settings[key])} disabled={busy} onCommit={(value) => setting({ [key]: key === "semantic_guidance" && value > 0 && value < 1 ? 1 : value })} /></PropRow>)}
-              {supportsScore && selected.settings.planning !== "off" && <>
-                <PropRow label="Planning tokens"><SliderNumberInput aria-label="Planning tokens" minimum={32} maximum={4096} step={32} integer value={selected.settings.abc_max_tokens} disabled={busy} onCommit={(abc_max_tokens) => setting({ abc_max_tokens })} /></PropRow>
-                <label className="music-prompt">ABC (optional)<textarea className="text-field" aria-label="Music ABC" value={selected.settings.abc} maxLength={30000} rows={3} disabled={busy} onChange={(event) => setting({ abc: event.target.value })} /></label>
-              </>}
+              {supportsScore && selected.settings.planning !== "off" && <PropRow label="Planning tokens"><SliderNumberInput aria-label="Planning tokens" minimum={32} maximum={4096} step={32} integer value={selected.settings.abc_max_tokens} disabled={busy} onCommit={(abc_max_tokens) => setting({ abc_max_tokens })} /></PropRow>}
             </PropSection>
           </div>
           <div className="inspector-actions">
             {activeWork ? <button type="button" className="primary-button" disabled={activeWork.cancelling || activeWork.status === "encoding"} onClick={() => onCancel(activeWork.id)}><Stop14 aria-hidden="true" />{activeWork.cancelling ? "Cancelling…" : "Cancel"}</button> :
               <div ref={generationControls} className="image-generation-controls image-generation-controls--split">
                 <button type="button" className="primary-button image-generate-button" data-tooltip={generatorStatus.state !== "ready" ? generatorStatus.detail : undefined}
-                  disabled={generateDisabled || !validCount} onClick={generate}><Sparkle16 aria-hidden="true" />{count > 1 && validCount ? `Generate (${count})` : "Generate"}</button>
+                  disabled={generateDisabled || !validCount} onClick={() => generate()}><Sparkle16 aria-hidden="true" />{count > 1 && validCount ? `Generate (${count})` : "Generate"}</button>
                 <button ref={generationOptionsButton} type="button" className="primary-button image-generation-options" aria-label="Generation options"
-                  aria-haspopup="dialog" aria-expanded={generationOptionsOpen} data-tooltip="Generation options" disabled={generateDisabled}
+                  aria-haspopup="dialog" aria-expanded={generationOptionsOpen} data-tooltip="Generation options" disabled={generateDisabled && !canGenerateAbc}
                   onClick={() => {
                     setGenerationOptionsWidth(generationControls.current?.getBoundingClientRect().width);
                     setGenerationOptionsOpen(!generationOptionsOpen);
-                  }}><ChevronDown14 aria-hidden="true" /></button>
+                  }}><ChevronDown14 aria-hidden="true" style={{ transform: "rotate(180deg)" }} /></button>
                 <Flyout open={generationOptionsOpen && active} anchor={generationOptionsButton} initialFocus={generationCountInput} onClose={() => setGenerationOptionsOpen(false)}
                   placement="top-end" width={generationOptionsWidth} aria-label="Generation options" className="image-generation-options-panel">
+                  {supportsScore && <button type="button" className="secondary-button music-generate-abc" disabled={!canGenerateAbc}
+                    onClick={() => generate(true)}><Sparkle16 aria-hidden="true" />Generate ABC</button>}
                   <PropRow label="Count" tooltip="Different seeds for each song. Resets after generating." htmlFor="music-generation-count">
                     <input ref={generationCountInput} id="music-generation-count" className="text-field" type="number" min={1} max={MAX_MUSIC_BATCH_COUNT} step={1}
                       value={generationCount} aria-invalid={!validCount} aria-describedby={!validCount ? "music-generation-count-help" : undefined} onChange={(event) => setGenerationCount(event.target.value)} />

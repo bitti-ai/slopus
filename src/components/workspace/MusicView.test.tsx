@@ -19,11 +19,12 @@ vi.mock("../../lib/audioWaveform", async original => ({ ...await original<typeof
   loadAudioWaveform: vi.fn(async () => ({ durationSeconds: 30, levels: new Float32Array([0.3, 0.6]) })) }));
 let latest: ProjectConfig;
 const generate = vi.fn();
+const generateAbc = vi.fn((id: string) => id);
 const generateCover = vi.fn();
 const createConfig = () => createProjectConfig({ name: "Music", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 30 });
 function Harness({ initial = createConfig(), workItems = [] }: { initial?: ProjectConfig; workItems?: WorkItem[] }) {
   const [config, setConfig] = useState(initial); latest = config;
-  return <MusicView config={config} folderPath="C:/Music" onChange={setConfig} onGenerate={generate} onGenerateCover={generateCover} onCancel={() => {}} workItems={workItems} />;
+  return <MusicView config={config} folderPath="C:/Music" onChange={setConfig} onGenerate={generate} onGenerateAbc={generateAbc} onGenerateCover={generateCover} onCancel={() => {}} workItems={workItems} />;
 }
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear();
@@ -45,6 +46,7 @@ it.each(["Grid", "List"])("clears song selection on empty %s space and allows se
     fireEvent.click(second.querySelector("strong")!);
     fireEvent.click(screen.getByLabelText("Song title"));
     expect(second).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Music" }));
     fireEvent.click(surface);
     expect(first).toHaveAttribute("aria-pressed", "false");
     expect(second).toHaveAttribute("aria-pressed", "false");
@@ -121,7 +123,7 @@ it("offers ACE score planning and keeps compatible song settings when switching 
   expect(latest.musicSongs![0]).toMatchObject({ generatorId: "ace_music_v1_flash", steps: 16,
     settings: { lyrics: "Sunrise", planning: "full", abc: "K:C", temperature: 0.7, semantic_guidance: 0, flow_sampler: "midpoint" } });
   fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
-  expect(screen.getByLabelText("Music ABC")).toHaveValue("K:C");
+  expect(screen.queryByLabelText("Music ABC")).toBeNull();
   for (const label of ["Guidance", "Flow guidance", "Music flow sampler"]) expect(screen.queryByLabelText(label)).toBeNull();
   fireEvent.click(screen.getByRole("combobox", { name: "Music planning" }));
   expect(screen.queryByRole("option", { name: "Melody" })).toBeNull();
@@ -228,6 +230,7 @@ it("creates songs in the browsed folder and moves them between folders by drag a
   const piano = latest.musicFolders![1], song = latest.musicSongs![1];
   expect(piano.parentId).toBe(jazz.id);
   expect(song.folderId).toBe(piano.id);
+  fireEvent.click(screen.getByRole("button", { name: "Piano" }));
   const data = new Map<string, string>();
   const dataTransfer = { effectAllowed: "", dropEffect: "", types: ["application/x-slopus-music-song"],
     setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "" };
@@ -343,6 +346,7 @@ it("removes the context-clicked playing song, stops playback and preserves timel
   fireEvent.click(screen.getByRole("button", { name: "Play First" }));
   await waitFor(() => expect(container.querySelector("audio")).toHaveAttribute("src", "blob:song"));
   fireEvent.click(screen.getByRole("button", { name: "Select Second" }));
+  fireEvent.click(screen.getByRole("button", { name: "Music" }));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Select First" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Remove song" }));
   expect(latest.musicSongs).toEqual([second]);
@@ -598,6 +602,44 @@ it("resizes both waveform layers and previews seek times without reloading audio
   expect(loadAudioWaveform).toHaveBeenCalledOnce();
 });
 
+it("edits draft ABC in the song view and offers score-only generation independently of batch size", () => {
+  render(<Harness />);
+  fireEvent.click(within(screen.getByRole("toolbar", { name: "Music tools" })).getByRole("button", { name: "New song" }));
+  const abc = "X:1\nK:C\nCDEF|\n";
+  const editor = screen.getByRole("textbox", { name: "ABC source" });
+  expect(screen.queryByRole("slider", { name: "Seek waveform" })).toBeNull();
+  fireEvent.change(editor, { target: { value: abc } });
+  fireEvent.change(screen.getByLabelText("Music style"), { target: { value: "Folk" } });
+  const song = latest.musicSongs![0];
+  expect(song.settings.abc).toBe(abc);
+  fireEvent.click(screen.getByRole("button", { name: "Music" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select New song" }));
+  expect(screen.getByRole("textbox", { name: "ABC source" })).toHaveValue(abc);
+  fireEvent.click(screen.getByRole("button", { name: "Generation options" }));
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Count" }), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Generate ABC" }));
+  expect(generateAbc).toHaveBeenCalledWith(song.id, expect.objectContaining({ id: "yue2" }));
+  expect(generate).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog", { name: "Generation options" })).toBeNull();
+});
+
+it("keeps the editor mounted when changing a rendered score and leaves the original intact", () => {
+  const song = { ...newSong(), title: "Rain", status: "completed" as const, assetId: "original" };
+  const abc = "X:1\nK:C\nCDEF|";
+  song.generation = { generatorId: song.generatorId, style: "Folk", settings: song.settings, steps: 6, seed: 1, abc };
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Select Rain" }));
+  const editor = screen.getByRole("textbox", { name: "ABC source" });
+  expect(editor).toHaveValue(abc);
+  editor.focus();
+  fireEvent.change(editor, { target: { value: abc + "G" } });
+  expect(editor).toHaveFocus();
+  fireEvent.change(editor, { target: { value: abc + "GA" } });
+  expect(latest.musicSongs).toHaveLength(2);
+  expect(latest.musicSongs![0]).toEqual(song);
+  expect(latest.musicSongs![1]).toMatchObject({ status: "draft", assetId: null, generation: null, settings: { abc: abc + "GA" } });
+});
+
 it.each(["Grid", "List"])("opens a generated score from %s and follows playback and waveform seeks", async view => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("Worker", class {
@@ -673,7 +715,7 @@ it("plays generated audio and creates a reference for the context-clicked song",
   expect(screen.getByRole("button", { name: "Pause music" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Select Second" }));
   expect(readMediaFileUrl).toHaveBeenCalledTimes(2);
-  expect(screen.getByText("No ABC score was saved for this song.")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "ABC source" })).toHaveValue("");
   fireEvent.click(screen.getByRole("button", { name: "Music" }));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Select First" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Create Reference" }));
