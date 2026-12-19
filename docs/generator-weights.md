@@ -241,8 +241,8 @@ in the transformer slot. Select it in Music and describe the style. Leave lyrics
 blank for an instrumental. The template defaults to 16 midpoint steps.
 The song may finish before the requested duration.
 
-For ACE Music Flash or YuE2, open a song and edit **ABC source** to enter
-a score. Choose **Generate ABC** from the arrow beside **Generate** to
+For ACE Music Flash or YuE2, open a song and select **Source** to enter
+an ABC score. Choose **Generate ABC** from the arrow beside **Generate** to
 compose a score without rendering audio. **Generate** uses the saved score
 when available. Editing a rendered song creates a draft variation.
 Under **Advanced**, turning planning **Off** clears the draft score.

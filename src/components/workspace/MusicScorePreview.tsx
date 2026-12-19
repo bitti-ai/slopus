@@ -256,7 +256,7 @@ export function MusicScorePreview(props: Props) {
       {breadcrumb}
       {score && <span className="score-info">{[score.key, score.meter, score.bpm && score.bpm + " BPM"].filter(Boolean).join("  ·  ")}</span>}
       {(score || props.onEditAbc) && <button type="button" className="secondary-button"
-        disabled={!abc.trim() || score === null} onClick={() => setEditing(!source)}>{source ? "Melody" : "ABC source"}</button>}
+        disabled={!abc.trim() || score === null} onClick={() => setEditing(!source)}>{source ? "Melody" : "Source"}</button>}
     </header>
     {score && !source && <Sections score={score} bar={asset ? bar : shownBar} seconds={seconds} duration={duration} onSeek={seek} onBrowse={asset ? undefined : setBrowsing} />}
     <div className="score-panel">
@@ -275,12 +275,12 @@ export function MusicScorePreview(props: Props) {
       </div>}
       {!abc && !props.onEditAbc ? <p>No ABC score was saved for this song.</p>
         : source ? <>
-          <div className="score-source-heading">ABC source
+          <div className="score-source-heading">Source
             {score === null && <span>Unable to preview this score. Check the ABC notation.</span>}
           </div>
           <div className="score-source">
             {current && current.startChar >= 0 && <pre aria-hidden="true">{abc.slice(0, current.startChar)}<mark ref={mark}>{abc.slice(current.startChar, current.endChar)}</mark>{abc.slice(current.endChar)}</pre>}
-            <textarea ref={editor} aria-label="ABC source" spellCheck={false} maxLength={30000} value={abc}
+            <textarea ref={editor} aria-label="Source" spellCheck={false} maxLength={30000} value={abc}
               placeholder={props.busy ? "Editing is paused until this job finishes." : "Write or paste ABC notation, or choose Generate ABC from the Generate menu."}
               disabled={props.busy} readOnly={!props.onEditAbc}
               onScroll={event => { if (mark.current) mark.current.parentElement!.scrollTop = event.currentTarget.scrollTop; }}

@@ -20,6 +20,7 @@
   min-width: 0;
 }
 .music-score header > nav { flex: 1; min-width: 0; }
+.music-score header > .secondary-button { flex: 0 0 6.5em; }
 .score-info, .score-controls, .score-panel p, .score-wave {
   color: var(--text-secondary);
   font-size: var(--text-xs);
