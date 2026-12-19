@@ -247,6 +247,10 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
   const { width, height } = showResult && output?.width && output.height ? { width: output.width, height: output.height } : imageRoot && scene.sourceImage ? scene.sourceImage : output?.width && output?.height
     ? { width: output.width, height: output.height }
     : generationSize;
+  // Undo the overlay's uneven 1000 × 1000 scaling while preserving the handle's area.
+  const handleScale = Math.sqrt(width / height);
+  const handleWidth = 16 / handleScale;
+  const handleHeight = 16 * handleScale;
   useEffect(() => subscribeGeneratorTemplates(() => setTemplates(loadGeneratorTemplateSettings())), []);
 
   const commit = (next: ImageScene) => {
@@ -836,7 +840,12 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
         <svg ref={overlay} className={`image-overlay ${drawKind ? "drawing" : ""} ${drawKind === "lasso" && lassoModifier ? `lasso-${lassoModifier}` : ""}`} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Image placement canvas" onPointerEnter={(event) => { if (drawKind === "lasso") updateLassoModifier(event); }} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { pointer.current = null; setDraftBox(null); setDraftLasso(null); }}>
           {boxes && scene.nodes.filter((node) => node.box).map((node) => {
             const box = pointer.current?.id === node.id && draftBox ? draftBox : node.box!;
-            return <g key={node.id} className={selected.id === node.id ? "selected" : ""}>{node.lasso ? <path data-node={node.id} d={imageLassoPath(node, box)} fillRule="evenodd" vectorEffect="non-scaling-stroke" /> : <rect data-node={node.id} x={box.x} y={box.y} width={box.width} height={box.height} vectorEffect="non-scaling-stroke" />}{selected.id === node.id && !node.lasso && <rect className="image-box-handle" data-node={node.id} data-resize="true" x={box.x + box.width - 16} y={box.y + box.height - 16} width="16" height="16" />}</g>;
+            return <g key={node.id} className={selected.id === node.id ? "selected" : ""}>
+              {node.lasso ? <path data-node={node.id} d={imageLassoPath(node, box)} fillRule="evenodd" vectorEffect="non-scaling-stroke" /> : <rect data-node={node.id} x={box.x} y={box.y} width={box.width} height={box.height} vectorEffect="non-scaling-stroke" />}
+              {selected.id === node.id && !node.lasso && <rect className="image-box-handle" data-node={node.id} data-resize="true"
+                x={box.x + box.width - handleWidth} y={box.y + box.height - handleHeight}
+                width={handleWidth} height={handleHeight} vectorEffect="non-scaling-stroke" />}
+            </g>;
           })}
           {draftLasso && <polygon className="image-box-draft" points={draftLasso.map(({ x, y }) => `${x},${y}`).join(" ")} fillRule="evenodd" vectorEffect="non-scaling-stroke" />}
           {draftBox && !pointer.current?.id && <rect className="image-box-draft" {...{ x: draftBox.x, y: draftBox.y, width: draftBox.width, height: draftBox.height }} />}

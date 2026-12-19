@@ -938,6 +938,21 @@ it("walks the tree with arrow keys as a single tab stop and duplicates with Ctrl
   expect(screen.getByRole("button", { name: "Image" })).toHaveAttribute("tabindex", "0");
 });
 
+it.each(["16:9", "9:16", "1:1"] as const)("keeps the resize handle square at the lower right on a %s canvas", (aspectRatio) => {
+  const initial = parseProjectConfig(fixture);
+  initial.imageSettings = { resolution: "768p", aspectRatio };
+  setup(initial);
+  fireEvent.click(screen.getByRole("button", { name: "Title" }));
+  const canvas = screen.getByLabelText("Image placement canvas");
+  const ratio = Number(canvas.parentElement!.style.getPropertyValue("--image-ratio"));
+  const handle = canvas.querySelector("[data-resize]")!;
+  const value = (name: string) => Number(handle.getAttribute(name));
+  const box = initial.imageScene!.nodes.find((node) => node.id === "title")!.box!;
+  expect(value("width") * ratio).toBeCloseTo(value("height"));
+  expect(value("x") + value("width")).toBeCloseTo(box.x + box.width);
+  expect(value("y") + value("height")).toBeCloseTo(box.y + box.height);
+});
+
 function overlappingBoxes() {
   const initial = parseProjectConfig(fixture);
   const nodes = initial.imageScene!.nodes;
