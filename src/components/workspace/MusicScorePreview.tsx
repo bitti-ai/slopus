@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MusicSong } from "../../lib/music";
 import type { ProjectAsset } from "../../lib/project";
-import type { MusicScore } from "../../lib/musicScore";
+import type { MusicScore, ScoreNote } from "../../lib/musicScore";
 import { SongWaveform } from "./SongWaveform";
 import { Back16, ChevronLeft16, ChevronRight16 } from "../ui/icons";
 import { usePlayhead, useScoreCursor, type MusicAudio } from "./musicPlayback";
@@ -84,6 +84,24 @@ const Sections = memo(function Sections({ score, bar, seconds, duration, onSeek 
   </nav>;
 });
 
+// Split only pitches where voices actually overlap on this page. In unison
+// the second rectangle would otherwise paint over the first one.
+function sharedPitches(notes: ScoreNote[]) {
+  const rows = new Map<number, { end: number; voices: Set<number>; shared: boolean }>();
+  for (const note of [...notes].sort((a, b) => a.start - b.start)) {
+    const row = rows.get(note.pitch) ?? { end: 0, voices: new Set<number>(), shared: false };
+    if (note.start < row.end) row.shared = true;
+    row.end = Math.max(row.end, note.end);
+    row.voices.add(note.voice);
+    rows.set(note.pitch, row);
+  }
+  const lanes = new Map<number, number[]>();
+  for (const [pitch, row] of rows) {
+    if (row.shared && row.voices.size > 1) lanes.set(pitch, [...row.voices].sort((a, b) => a - b));
+  }
+  return lanes;
+}
+
 const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, duration, audio, playing }: Pick<Props, "audio" | "playing"> & {
   score: MusicScore; page: number; cursor: number; seconds: number; duration: number; onSeek: Props["onSeek"];
 }) {
@@ -126,23 +144,28 @@ const NoteGrid = memo(function NoteGrid({ score, page, cursor, onSeek, seconds, 
     });
     const connections: React.ReactNode[] = [];
     const blocks: React.ReactNode[] = [];
+    const lanes = sharedPitches(notes);
     const previous = new Map<number, { right: number; cy: number }>();
     const boxes = notes.map((note, i) => {
       const color = voiceColor(note.voice);
-      const left = x(note.start), cy = y(note.pitch), span = x(note.end) - left;
+      const lane = lanes.get(note.pitch);
+      const laneHeight = h / (lane?.length ?? 1);
+      const blockHeight = lane ? Math.max(1, laneHeight - 1) : h;
+      const cy = y(note.pitch) + (lane ? (lane.indexOf(note.voice) + 0.5) * laneHeight - h / 2 : 0);
+      const left = x(note.start), span = x(note.end) - left;
       const w = Math.max(1, span - Math.min(4, span * 0.2));
       const prev = previous.get(note.voice);
-      if (prev && left >= prev.right && left - prev.right < width / 24) {
+      if (!note.guideChord && prev && left >= prev.right && left - prev.right < width / 24) {
         const d = "M" + (prev.right - 10) + " " + prev.cy + " C" + (prev.right - 1) + " " + prev.cy + " " + (left + 1) + " " + cy + " " + (left + 10) + " " + cy;
         connections.push(<path key={i} d={d} stroke={color} fill="none" strokeWidth="2" opacity=".55" />);
       }
       previous.set(note.voice, { right: left + span, cy });
-      const rect = { x: left + (span - w) / 2, y: cy - h / 2, width: w, height: h, rx: Math.min(5, h / 3) };
+      const rect = { x: left + (span - w) / 2, y: cy - blockHeight / 2, width: w, height: blockHeight, rx: Math.min(5, blockHeight / 3) };
       const label = pitchName(note.pitch);
       blocks.push(<g key={i}>
-        <title>{score.voices[note.voice]} · {label}</title>
-        <rect {...rect} fill={color} />
-        {h >= 13 && w > label.length * 7 + 7 && <text x={left + span / 2} y={cy} dy=".34em" textAnchor="middle" fill="var(--score-ink)">{label}</text>}
+        <title>{score.voices[note.voice]}{note.guideChord && " · " + note.guideChord} · {label}</title>
+        <rect {...rect} fill={color} stroke={note.guideChord ? color : undefined} className={note.guideChord ? "score-guide" : undefined} />
+        {blockHeight >= 13 && w > label.length * 7 + 7 && <text x={left + span / 2} y={cy} dy=".34em" textAnchor="middle" fill={note.guideChord ? "var(--text-primary)" : "var(--score-ink)"}>{label}</text>}
       </g>);
       return { note, rect };
     });
@@ -181,7 +204,7 @@ export function MusicScorePreview(props: Props) {
     syncCursor();
   }, [onSeek, syncCursor]);
   useEffect(() => { setBrowsing(undefined); }, [props.playing, page]);
-  const current = !source ? undefined : (score?.notes.find(note => note.start <= cursor && cursor < note.end)
+  const current = !source ? undefined : (score?.notes.find(note => !note.guideChord && note.start <= cursor && cursor < note.end)
     ?? score?.rests.find(rest => rest.start <= cursor && cursor < rest.end));
   const section = useMemo(() => score?.bars.slice(0, bar + 1).reverse().find(item => item.section)?.section, [score, bar]);
   const mark = useRef<HTMLElement>(null);
@@ -197,7 +220,9 @@ export function MusicScorePreview(props: Props) {
     {score && !source && <Sections score={score} bar={bar} seconds={seconds} duration={duration} onSeek={seek} />}
     <div className="score-panel">
       {score && <div className="score-controls">
-        <div className="score-voices">{score.voices.map((name, i) => <span key={i}><i style={{ background: voiceColor(i) }} />{name}</span>)}</div>
+        <div className="score-voices">{score.voices.map((name, i) => <span key={i}
+          title={name === "Chord guide" ? "Estimated accompaniment from ABC chord symbols where instrument notes are absent" : undefined}>
+          <i style={{ background: voiceColor(i) }} />{name}</span>)}</div>
         <span className="score-position" title="Estimated position in the composition">{!source && shown !== page
           ? "Bars " + (shown * barsPerPage + 1) + "–" + Math.min(score.bars.length, (shown + 1) * barsPerPage)
           : cursor >= score.duration ? "Score ended" :

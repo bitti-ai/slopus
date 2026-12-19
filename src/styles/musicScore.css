@@ -95,6 +95,7 @@
 }
 .score-grid svg { display: block; overflow: visible; font: 11px ui-monospace, monospace; cursor: crosshair; }
 .score-chord { fill: var(--text-primary); font: 600 13px "Segoe UI", sans-serif; }
+.score-guide { fill-opacity: .22; stroke-opacity: .8; }
 .score-active-note { stroke: var(--text-primary); stroke-width: 2; fill: var(--text-primary); fill-opacity: .18; pointer-events: none; }
 .score-cursor {
   position: absolute;

@@ -34,6 +34,33 @@ it("expands multimeasure rests, accidentals and chords without adding accompanim
   expect(score?.bpm).toBeUndefined();
 });
 
+it("shows chord changes during vocal passages and defers to the written instrument across ties", () => {
+  const score = parseMusicScore(`X:1
+M:4/4
+L:1/4
+V: Vocal
+V: Ins
+K:C
+% intro
+V: Vocal
+"C"z4|
+V: Ins
+C2 E2|
+% verse
+V: Vocal
+"Dm"F2"G"G2|"Bbmaj7"A4|"C"G4|G4|"N.C."A4|
+V: Ins
+Z2|G4-|G2z2|Z|`)!;
+  expect(score.voices).toEqual(["Vocal", "Instrument", "Chord guide"]);
+  const guide = score.notes.filter(note => note.guideChord);
+  expect(guide.map(note => [note.guideChord, note.start, note.end, note.pitch % 12])).toEqual([
+    ["Dm", 1, 1.5, 2], ["Dm", 1, 1.5, 5], ["Dm", 1, 1.5, 9],
+    ["G", 1.5, 2, 7], ["G", 1.5, 2, 11], ["G", 1.5, 2, 2],
+    ["B♭maj7", 2, 3, 10], ["B♭maj7", 2, 3, 2], ["B♭maj7", 2, 3, 5], ["B♭maj7", 2, 3, 9],
+  ]);
+  expect(score.notes.find(note => note.voice === 1 && note.start === 3)).toMatchObject({ end: 4.5 });
+});
+
 it("allows a text-only preview for unplayable scores", () => {
   expect(parseMusicScore("X:1\nK:C\nz4|")).toBeNull();
   expect(parseMusicScore("")).toBeNull();

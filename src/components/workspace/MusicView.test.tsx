@@ -586,7 +586,22 @@ it.each(["Grid", "List"])("opens a generated score from %s and follows playback 
   const abc = "X:1\nM:4/4\nQ:1/4=120\nL:1/4\nK:C\nC4|D4|E4|F4|G4|A4|";
   song.generation = { generatorId: song.generatorId, style: "Jazz", settings: song.settings, steps: 10, seed: 1, abc };
   const second = { ...newSong(), status: "completed" as const, title: "Second", assetId: "song-b" };
-  second.settings.abc = "K:C\nCDEF|";
+  second.settings.abc = `X:1
+M:4/4
+L:1/4
+V: Vocal
+V: Ins
+K:C
+% intro
+V: Vocal
+z4|z4|z4|z4|
+V: Ins
+C4|D4|E4|F4|
+% verse
+V: Vocal
+"G"G4|"Am"A4|
+V: Ins
+G4|Z|`;
   const config = { ...createConfig(), musicSongs: [song, second], assets: [song, second].map(item => ({ id: item.assetId, kind: "audio" as const, name: item.title,
     relativePath: "media/" + item.assetId + ".wav", durationMs: 30000, mimeType: "audio/wav", createdAt: item.createdAt })) };
   const { container } = render(<Harness initial={config} />);
@@ -612,6 +627,12 @@ it.each(["Grid", "List"])("opens a generated score from %s and follows playback 
   fireEvent.ended(audio);
   expect(await screen.findByRole("heading", { name: "Second" })).toBeVisible();
   expect(screen.getByRole("img", { name: "ABC melody" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Next bars" }));
+  const notes = [...container.querySelectorAll(".score-grid title")];
+  const block = (voice: string) => notes.find(title => title.textContent?.startsWith(voice))!.nextElementSibling!;
+  expect(block("Vocal")).toHaveAttribute("x", block("Instrument").getAttribute("x"));
+  expect(block("Vocal").getAttribute("y")).not.toBe(block("Instrument").getAttribute("y"));
+  expect(container.querySelectorAll(".score-guide")).toHaveLength(3);
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.getByRole("button", { name: "Select Second" })).toHaveAttribute("aria-pressed", "true");
 });
