@@ -10,5 +10,6 @@ pub(crate) mod project;
 pub(crate) mod runtime;
 mod audio;
 pub(crate) mod lipsync;
+pub(crate) mod mastering;
 pub(crate) mod song_import;
 pub(crate) mod workers;

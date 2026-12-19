@@ -1,9 +1,11 @@
-// Slopfab a386266d. Keep C++ objects and exceptions on this side of the ABI.
+// Slopfab e4b89cdf. Keep C++ objects and exceptions on this side of the ABI.
+#include "slopfab/audio/mastering.h"
 #include "slopfab/sheetsage.h"
 #include "slopfab/separate.h"
 #include "slopfab/transcribe.h"
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <stdexcept>
 
@@ -12,6 +14,46 @@
 #else
 #define EXPORT __attribute__((visibility("default")))
 #endif
+
+// Template strings belong to Slopfab. The caller copies them before unloading.
+extern "C" EXPORT bool slopus_mastering_templates_v1(
+    void* context, void (*item)(void*, const char*, const char*)) noexcept {
+  try {
+    for (const auto& preset : slopfab::audio::mastering_templates())
+      item(context, preset.name, preset.description);
+    return true;
+  } catch (...) {
+    return false;
+  }
+}
+
+// The webview supplies decoded interleaved floats. The Rust caller owns the
+// buffer throughout and receives exactly the same number of frames back.
+extern "C" EXPORT bool slopus_master_song_v1(
+    uint8_t* samples, size_t bytes, int channels, int rate, const char* name,
+    void* context, bool (*progress)(void*, double), char* error, size_t capacity) noexcept {
+  try {
+    using namespace slopfab::audio;
+    if (channels < 1 || channels > 2 || !bytes || bytes % (channels * sizeof(float)))
+      throw std::invalid_argument("Invalid song samples.");
+    std::vector<float> pcm(bytes / sizeof(float));
+    std::memcpy(pcm.data(), samples, bytes);
+    const auto settings = mastering_settings(name, analyze_song(pcm, channels, rate), rate);
+    double fraction = 0.2;
+    process_song(pcm, channels, rate, settings, [&](const char*) {
+      if (!progress(context, fraction))
+        throw std::runtime_error("Mastering cancelled.");
+      fraction = std::min(0.9, fraction + 0.08);
+    });
+    std::memcpy(samples, pcm.data(), bytes);
+    return true;
+  } catch (const std::exception& e) {
+    std::snprintf(error, capacity, "%s", e.what());
+  } catch (...) {
+    std::snprintf(error, capacity, "Song mastering failed.");
+  }
+  return false;
+}
 
 // HTDemucs takes 44.1 kHz interleaved stereo. Whisper consumes only the
 // isolated vocal stem, so all times are relative to the saved WAV.

@@ -12,13 +12,11 @@ pub(super) const LIBRARY: &str = "slopus_audio.dll";
 #[cfg(not(windows))]
 pub(super) const LIBRARY: &str = "libslopus_audio.so";
 
-pub(super) async fn run_audio_job(
+pub(super) async fn run_audio_job<T: Send + 'static>(
     app: AppHandle,
     id: String,
-    run: impl FnOnce(&Path, &str, &dyn Fn(f64) -> bool) -> Result<serde_json::Value, String>
-        + Send
-        + 'static,
-) -> Result<serde_json::Value, String> {
+    run: impl FnOnce(&Path, &str, &dyn Fn(f64) -> bool) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let library = app
         .path()
         .resource_dir()

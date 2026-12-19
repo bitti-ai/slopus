@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(slopus_audio LANGUAGES CXX)
 
-# SheetSage2, HTDemucs and Whisper are outside Slopfab's public C API.
+# Song mastering, SheetSage2, HTDemucs and Whisper are outside Slopfab's public C API.
 # Build with cmake -S native/audio -B build/audio -DSLOPFAB_SOURCE=...
 # then cmake --build build/audio --config Release --target slopus_audio
 set(SLOPFAB_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../../../slopfab" CACHE PATH "Slopfab source tree")

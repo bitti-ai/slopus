@@ -1,12 +1,16 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 21e93db8 (API 1.56.0)
+## Bundled SlopFab e4b89cdf (API 1.56.0)
 
 Windows and Linux use SlopFab commit
-`21e93db8cb4115285aed3a012e021d15e982fee6`, 136 commits after v0.3.1,
+`e4b89cdfc9ae5fd6740f2888a3b2fac2f62a66eb`, 157 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
 Worker protocol 39 supports score-only jobs and separate music renderers. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
+
+Music export reads the mastering templates from the bundled SlopFab audio library.
+It analyzes and processes the selected song locally at 48 kHz. Playback and
+export share the temporary WAV while the project keeps its original audio.
 
 ACE Music Flash reuses projection inputs and softmax values during token
 decoding. On CUDA, Ideogram keeps text conditioning on the GPU. Ideogram,

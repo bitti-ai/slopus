@@ -191,6 +191,8 @@ pub fn run() {
             commands::artifacts::save_generated_music,
             commands::song_import::import_song,
             commands::lipsync::generate_lipsync,
+            commands::mastering::mastering_templates,
+            commands::mastering::master_song,
             commands::character_sheet::save_character_sheet_view,
             commands::character_sheet::combine_character_sheet,
             commands::extend_image::prepare_extend_image,
