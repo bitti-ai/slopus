@@ -281,10 +281,14 @@ export function MusicScorePreview(props: Props) {
           <div className="score-source">
             {current && current.startChar >= 0 && <pre aria-hidden="true">{abc.slice(0, current.startChar)}<mark ref={mark}>{abc.slice(current.startChar, current.endChar)}</mark>{abc.slice(current.endChar)}</pre>}
             <textarea ref={editor} aria-label="ABC source" spellCheck={false} maxLength={30000} value={abc}
-              placeholder="Write or paste ABC notation, or choose Generate ABC from the Generate menu."
-              readOnly={props.busy || !props.onEditAbc}
+              placeholder={props.busy ? "Editing is paused until this job finishes." : "Write or paste ABC notation, or choose Generate ABC from the Generate menu."}
+              disabled={props.busy} readOnly={!props.onEditAbc}
               onScroll={event => { if (mark.current) mark.current.parentElement!.scrollTop = event.currentTarget.scrollTop; }}
-              onChange={event => { setEditing(true); props.onEditAbc?.(event.target.value); }} />
+              onChange={event => {
+                if (props.busy || !props.onEditAbc) return;
+                setEditing(true);
+                props.onEditAbc(event.target.value);
+              }} />
           </div>
         </> : !score ? <p>Loading score…</p>
         : <NoteGrid audio={props.audio} playing={props.playing} score={score} page={shownPage} cursor={cursor} onSeek={seek} seconds={seconds} duration={duration} />}

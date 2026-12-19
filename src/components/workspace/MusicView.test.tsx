@@ -628,6 +628,31 @@ it("resizes both waveform layers and previews seek times without reloading audio
   expect(loadAudioWaveform).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ["Transcribing with SheetSage2", "completed"],
+  ["Generating ABC", "cancelled"],
+  ["Generating ABC", "failed"],
+] as const)("locks ABC source during %s and restores editing when %s", (detail, outcome) => {
+  const song = { ...newSong(), title: "Rain" };
+  const initial = { ...createConfig(), musicSongs: [song] };
+  const work = { kind: "music", sceneId: song.id, detail, progress: 0.4 } as WorkItem;
+  const view = (status: WorkItem["status"]) => <Harness initial={initial} workItems={[{ ...work, status }]} />;
+  const { rerender } = render(view("queued"));
+  fireEvent.click(screen.getByRole("button", { name: "Select Rain" }));
+  const editor = screen.getByRole("textbox", { name: "ABC source" });
+  expect(editor).toBeDisabled();
+  rerender(view("generating"));
+  expect(editor).toBeDisabled();
+  fireEvent.change(editor, { target: { value: "ignored" } });
+  expect(latest.musicSongs).toEqual([song]);
+  rerender(view("encoding"));
+  expect(editor).toBeDisabled();
+  rerender(view(outcome));
+  expect(editor).toBeEnabled();
+  fireEvent.change(editor, { target: { value: "X:1\nK:C\nCDEF|" } });
+  expect(latest.musicSongs![0].settings.abc).toBe("X:1\nK:C\nCDEF|");
+});
+
 it("edits draft ABC in the song view and offers score-only generation independently of batch size", () => {
   render(<Harness />);
   fireEvent.click(within(screen.getByRole("toolbar", { name: "Music tools" })).getByRole("button", { name: "New song" }));

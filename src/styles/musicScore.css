@@ -89,6 +89,7 @@
   margin: 0;
 }
 .score-source textarea:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+.score-source textarea:disabled { cursor: not-allowed; color: var(--text-secondary); }
 .score-source:focus-within pre { visibility: hidden; }
 .score-source pre + textarea:not(:focus) { color: transparent; }
 .score-source textarea::placeholder { color: var(--text-secondary); }
