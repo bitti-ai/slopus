@@ -126,17 +126,19 @@ export function duplicateImageNode(scene: ImageScene, id: string): ImageScene {
   const replacements = new Map([...ids].map((old) => [old, crypto.randomUUID()]));
   return imageSceneSchema.parse({ ...scene, nodes: [...scene.nodes, ...scene.nodes.filter((node) => ids.has(node.id)).map((node) => ({ ...node, id: replacements.get(node.id)!, parentId: replacements.get(node.parentId!) ?? node.parentId, name: node.id === id ? `${node.name.slice(0, 115)} copy` : node.name }))] });
 }
-/** Moving or resizing a group transforms all its children's placement boxes. */
-export function resizeImageNode(scene: ImageScene, id: string, box: ImageBox): ImageScene {
+/** Transform from the original placement on each drag frame. Validate only on commit. */
+export function previewImageNodeResize(scene: ImageScene, id: string, box: ImageBox, descendants = imageDescendants(scene, id)): ImageScene {
   const original = scene.nodes.find((node) => node.id === id)?.box;
-  const descendants = imageDescendants(scene, id);
-  return imageSceneSchema.parse({ ...scene, nodes: scene.nodes.map((node) => {
+  return { ...scene, nodes: scene.nodes.map((node) => {
     if (node.id === id) return { ...node, box };
     if (!original || !node.box || !descendants.has(node.id)) return node;
     const x = Math.max(0, Math.min(999, Math.round(box.x + (node.box.x - original.x) * box.width / original.width)));
     const y = Math.max(0, Math.min(999, Math.round(box.y + (node.box.y - original.y) * box.height / original.height)));
     return { ...node, box: { x, y, width: Math.max(1, Math.min(1000 - x, Math.round(node.box.width * box.width / original.width))), height: Math.max(1, Math.min(1000 - y, Math.round(node.box.height * box.height / original.height))) } };
-  }) });
+  }) };
+}
+export function resizeImageNode(scene: ImageScene, id: string, box: ImageBox): ImageScene {
+  return imageSceneSchema.parse(previewImageNodeResize(scene, id, box));
 }
 const sentence = (text: string) => /[.!?。！？]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`;
 

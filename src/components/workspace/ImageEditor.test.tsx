@@ -953,23 +953,70 @@ it.each(["16:9", "9:16", "1:1"] as const)("keeps the resize handle square at the
   expect(value("y") + value("height")).toBeCloseTo(box.y + box.height);
 });
 
-function overlappingBoxes() {
-  const initial = parseProjectConfig(fixture);
-  const nodes = initial.imageScene!.nodes;
-  nodes.push({ ...nodes[2], id: "front", name: "Front", box: { x: 320, y: 120, width: 360, height: 200 } });
+function placementCanvas(initial: ProjectConfig) {
   const current = setup(initial);
   const canvas = screen.getByLabelText("Image placement canvas");
   Object.defineProperty(canvas, "setPointerCapture", { value: vi.fn() });
   vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 1000));
-  const front = canvas.querySelector('[data-node="front"]')!;
-  const title = canvas.parentElement!.querySelector('.image-box-label[data-node="title"]')!;
   const selected = () => canvas.querySelector(".selected > rect")?.getAttribute("data-node");
-  const pointer = (type: "pointerDown" | "pointerMove" | "pointerUp", x: number, y: number, target: Element = canvas) => {
+  const pointer = (type: "pointerDown" | "pointerMove" | "pointerUp" | "pointerCancel", x: number, y: number, target: Element = canvas) => {
     const event = createEvent[type](target);
     Object.defineProperties(event, { button: { value: 0 }, pointerId: { value: 1 }, clientX: { value: x }, clientY: { value: y } });
     fireEvent(target, event);
   };
-  return { current, canvas, front, title, selected, pointer };
+  return { current, canvas, selected, pointer };
+}
+
+it("previews the entire subtree while dragging and commits the final positions in one undo step", () => {
+  const initial = parseProjectConfig(fixture);
+  const nodes = initial.imageScene!.nodes;
+  nodes.splice(2, 0, { ...nodes[1], id: "nested", name: "Nested", parentId: "group-rocket",
+    box: { x: 320, y: 120, width: 360, height: 200 } });
+  nodes[3].parentId = "nested";
+  nodes.push({ ...nodes[1], id: "other", name: "Other", box: { x: 10, y: 10, width: 150, height: 150 } });
+  const { current, canvas, pointer } = placementCanvas(initial);
+  const rect = (id: string) => canvas.querySelector(`rect[data-node="${id}"]`)!;
+  const label = canvas.parentElement!.querySelector('.image-box-label[data-node="title"]')!;
+  pointer("pointerDown", 400, 500, rect("group-rocket"));
+  pointer("pointerMove", 420, 510);
+  expect(rect("title")).toHaveAttribute("x", "370");
+  pointer("pointerMove", 470, 540);
+  expect(rect("nested")).toHaveAttribute("x", "390");
+  expect(rect("title")).toHaveAttribute("x", "420");
+  expect(rect("title")).toHaveAttribute("y", "190");
+  expect(label).toHaveStyle({ left: "42%", top: "19%" });
+  expect(rect("other")).toHaveAttribute("x", "10");
+  expect(current().imageScene).toBe(initial.imageScene);
+  pointer("pointerUp", 470, 540);
+  expect(current().imageScene!.nodes[3].box).toMatchObject({ x: 420, y: 190 });
+  undoImageEdit();
+  expect(current().imageScene!.nodes).toEqual(nodes);
+});
+
+it("previews proportional child resizing and restores the group on cancellation", () => {
+  const initial = parseProjectConfig(fixture);
+  const { current, canvas, pointer } = placementCanvas(initial);
+  fireEvent.click(screen.getByRole("button", { name: "Rocket" }));
+  const child = canvas.querySelector('rect[data-node="title"]')!;
+  pointer("pointerDown", 700, 900, canvas.querySelector("[data-resize]")!);
+  pointer("pointerMove", 500, 500);
+  expect(child).toHaveAttribute("x", "325");
+  expect(child).toHaveAttribute("width", "150");
+  expect(child).toHaveAttribute("height", "50");
+  pointer("pointerCancel", 500, 500);
+  expect(child).toHaveAttribute("x", "350");
+  expect(child).toHaveAttribute("width", "300");
+  expect(current().imageScene).toBe(initial.imageScene);
+});
+
+function overlappingBoxes() {
+  const initial = parseProjectConfig(fixture);
+  const nodes = initial.imageScene!.nodes;
+  nodes.push({ ...nodes[2], id: "front", name: "Front", box: { x: 320, y: 120, width: 360, height: 200 } });
+  const placement = placementCanvas(initial);
+  const front = placement.canvas.querySelector('[data-node="front"]')!;
+  const title = placement.canvas.parentElement!.querySelector('.image-box-label[data-node="title"]')!;
+  return { ...placement, front, title };
 }
 
 it("always selects and drags the box whose title is under the pointer", () => {

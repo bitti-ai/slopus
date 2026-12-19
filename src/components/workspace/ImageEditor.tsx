@@ -9,7 +9,7 @@ import { EditBox16 } from "../ui/icons";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
 import { Add14, Add16, Boxes16, Boxes16Filled, ChevronDown14, ChevronRight14, Copy16, Cube16, Cube16Filled, Cursor16, Cursor16Filled, Delete14, Delete16, Edit16, Film16, FolderAdd16, FolderOpen16, Group16, Group16Filled, Image16, Image32, Lasso16, Paste16, References16, Rename16, Sparkle16, Stop14, Text16, Text16Filled } from "../ui/icons";
 import { invoke } from "@tauri-apps/api/core";
-import { addImageNode, createImageEditScene, createImageScene, duplicateImageNode, imageDescendants, imageScenePrompt, imageLassoPath, imageLassoSchema, simplifyImageLasso, removeImageNode, resizeImageNode, type ImageBox, type ImageNode, type ImageScene, type ImageSource, type ImagePoint } from "../../lib/imageScene";
+import { addImageNode, createImageEditScene, createImageScene, duplicateImageNode, imageDescendants, imageScenePrompt, imageLassoPath, imageLassoSchema, simplifyImageLasso, previewImageNodeResize, removeImageNode, resizeImageNode, type ImageBox, type ImageNode, type ImageScene, type ImageSource, type ImagePoint } from "../../lib/imageScene";
 import { compileImageEdits, editGeneratedImage, imageEditDebugPrompt, imageEditOutputSize, imageEditSize, imageEditRegionSize, limitImageEditBox, limitImageEditScene } from "../../lib/imageEditing";
 import { imageSettings, imageGenerationDimensions, imageGenerationSizeError } from "../../lib/imageSettings";
 import { compileImagePrompt } from "../../lib/imagePrompt";
@@ -178,6 +178,13 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
   const lastClick = useRef<BoxClick | null>(null);
   useEffect(() => { lastClick.current = null; }, [scene, view, boxes, drawKind]);
   const pointer = useRef<{ x: number; y: number; scene: ImageScene; id?: string; click?: BoxClick; resize: boolean; box?: ImageBox; lasso?: ImagePoint[] } | null>(null);
+  const dragId = draftBox && pointer.current?.id;
+  const dragScene = pointer.current?.scene ?? scene;
+  const dragIds = useMemo(() => dragId ? imageDescendants(dragScene, dragId) : undefined, [dragScene, dragId]);
+  const canvasScene = dragId && draftBox
+    ? limitImageEditScene(previewImageNodeResize(dragScene, dragId, draftBox, dragIds))
+    : scene;
+  const placements = canvasScene.nodes.filter((node) => node.box);
   useEffect(() => {
     if (!creationBlocked) return;
     pointer.current = null; setDraftBox(null); setDraftLasso(null); setDrawKind(null);
@@ -838,8 +845,8 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
         <div className="image-frame" onPointerDown={pointerDown} onPointerLeave={() => { lastClick.current = null; }} style={{ "--image-ratio": width / height, "--image-zoom": view.zoom, "--image-pan-x": `${view.x}px`, "--image-pan-y": `${view.y}px` } as CSSProperties}>
         {generationPreview ? <img src={`data:image/jpeg;base64,${generationPreview.frames[0]}`} alt="Image generation preview" draggable={false} /> : active && output?.imageDraft && !(imageRoot && scene.sourceImage) ? <div className="image-empty" role="status"><Image32 aria-hidden="true" /><strong>{work.status === "queued" ? "Queued" : "Generating"}</strong><span>The generated image will appear here.</span></div> : showResult ? <ReferenceImage key={output!.id} folderPath={folderPath} relativePath={output!.relativePath} sourcePath={output!.sourcePath} alt={output!.name} /> : imageRoot && scene.sourceImage ? <ReferenceImage folderPath={folderPath} relativePath={scene.sourceImage.relativePath} alt={scene.sourceImage.name} /> : output && !imageRoot && (output.relativePath || output.sourcePath) ? <ReferenceImage key={output.id} folderPath={folderPath} relativePath={output.relativePath} sourcePath={output.sourcePath} alt={output.name} onMeasured={!output.imageGeneration ? (size) => measureImportedImage(output.id, size) : undefined} /> : <div className="image-empty"><Image32 aria-hidden="true" /><strong>{templateSnapshot ? output!.name : imageRoot ? "Add an image to edit" : "Compose your image"}</strong><span>{templateSnapshot ? active ? "The generated image will appear here." : "No generated image yet." : imageRoot ? "Choose Add image file in the image bar menu, then enter an edit prompt." : "Add objects, text and groups, then describe them in the inspector."}</span></div>}
         <svg ref={overlay} className={`image-overlay ${drawKind ? "drawing" : ""} ${drawKind === "lasso" && lassoModifier ? `lasso-${lassoModifier}` : ""}`} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Image placement canvas" onPointerEnter={(event) => { if (drawKind === "lasso") updateLassoModifier(event); }} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { pointer.current = null; setDraftBox(null); setDraftLasso(null); }}>
-          {boxes && scene.nodes.filter((node) => node.box).map((node) => {
-            const box = pointer.current?.id === node.id && draftBox ? draftBox : node.box!;
+          {boxes && placements.map((node) => {
+            const box = node.box!;
             return <g key={node.id} className={selected.id === node.id ? "selected" : ""}>
               {node.lasso ? <path data-node={node.id} d={imageLassoPath(node, box)} fillRule="evenodd" vectorEffect="non-scaling-stroke" /> : <rect data-node={node.id} x={box.x} y={box.y} width={box.width} height={box.height} vectorEffect="non-scaling-stroke" />}
               {selected.id === node.id && !node.lasso && <rect className="image-box-handle" data-node={node.id} data-resize="true"
@@ -850,7 +857,9 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
           {draftLasso && <polygon className="image-box-draft" points={draftLasso.map(({ x, y }) => `${x},${y}`).join(" ")} fillRule="evenodd" vectorEffect="non-scaling-stroke" />}
           {draftBox && !pointer.current?.id && <rect className="image-box-draft" {...{ x: draftBox.x, y: draftBox.y, width: draftBox.width, height: draftBox.height }} />}
         </svg>
-        {boxes && scene.nodes.filter((node) => node.box).map((node) => { const box = pointer.current?.id === node.id && draftBox ? draftBox : node.box!; return <span key={node.id} data-node={node.id} className={`image-box-label${selected.box && selected.id !== node.id ? " image-box-label--muted" : ""}`} style={{ left: `${box.x / 10}%`, top: `${box.y / 10}%` }}>{node.name}</span>; })}
+        {boxes && placements.map((node) => <span key={node.id} data-node={node.id}
+          className={`image-box-label${selected.box && selected.id !== node.id ? " image-box-label--muted" : ""}`}
+          style={{ left: `${node.box!.x / 10}%`, top: `${node.box!.y / 10}%` }}>{node.name}</span>)}
       </div></div>}
       {(error || work?.error) && <InfoBar className="image-error" severity="error" title="Couldn’t update the image" message={error ?? work?.error ?? ""} onClose={error ? () => setError(null) : undefined} />}
       <div className="image-status" role="status">{active && <ProgressBar value={work.progress * 100} aria-label="Image generation progress" />}<span>{active ? work.detail : extendMode && extendOptions ? `Zoom: ${extendSize?.width ?? "-"} \u00d7 ${extendSize?.height ?? "-"} px` : templateSnapshot ? `${templateSnapshot.kind === "extend" ? "Zoom" : "Character sheet"} · ${width} × ${height} px` : imageRoot ? editingBlocked ?? editPlan?.error ?? `${width} × ${height} · ${editPlan?.edits.length} edits in hierarchy order` : inputBlocked ?? (!isTauri() ? "Image generation is available in the desktop app." : `${width} × ${height}${isMiniMaxH3 ? "" : " · Placement boxes guide the prompt"}`)}</span></div>
