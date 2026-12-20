@@ -5,7 +5,7 @@ import { isTauri, readMediaFileUrl } from "../../lib/persistence";
 import { MUSIC_EXPORT_BITRATES, MUSIC_EXPORT_FORMATS, musicExportSongs, musicExportSupport, musicExportUsesBitrate, type MusicExportFormat, type MusicExportSettings } from "../../lib/musicExport";
 import { cancelExportJob, dismissExportOutcome, exportFraction, isExportActive, startMusicExportJob, useExportJob } from "../../lib/exportJob";
 import { ComboBox, EmptyState, InfoBar, ProgressBar, PropRow, PropSection, Splitter, usePaneSize } from "../ui";
-import { Audio16 } from "../ui/icons";
+import { Audio16, Mic16 } from "../ui/icons";
 import { useSongMastering } from "./useSongMastering";
 import { MusicPlaybackControls } from "./MusicPlaybackControls";
 
@@ -113,7 +113,7 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
           {songs.length ? <div className="music-songs music-songs--list" role="list" aria-label="Audio to export">
             {songs.map(({ song, asset, label }) => <div role="listitem" key={song.id} className={`music-song music-song--playable${selected?.song.id === song.id ? " music-song--selected" : ""}`}>
               <button type="button" className="music-song__select" aria-label={`Export ${song.speech ? "speech" : "song"} ${label}`} aria-pressed={selected?.song.id === song.id} onClick={() => { playWhenReady.current = false; setSelectedId(song.id); }}>
-                <span className="music-song__art" aria-hidden="true"><Audio16 /></span>
+                <span className="music-song__art" aria-hidden="true">{song.speech ? <Mic16 /> : <Audio16 />}</span>
                 <span className="music-song__info"><strong>{label}</strong><span>{song.speech?.text ?? song.style}</span></span>
                 <span className="music-song__status">{((asset.durationMs ?? 0) / 1000).toFixed(1)} s</span>
               </button>

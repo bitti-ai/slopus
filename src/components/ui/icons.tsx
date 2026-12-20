@@ -63,6 +63,7 @@ export { Layer20Regular as Lora20 } from "@fluentui/react-icons/headless/svg/lay
 export { List16Regular as ListView16, List16Filled as ListView16Filled } from "@fluentui/react-icons/headless/svg/list";
 export { MoreHorizontal16Regular as More16 } from "@fluentui/react-icons/headless/svg/more-horizontal";
 export { MusicNote216Regular as Audio16 } from "@fluentui/react-icons/headless/svg/music-note";
+export { Mic16Regular as Mic16 } from "@fluentui/react-icons/headless/svg/mic";
 export { Next16Regular as GoToEnd16 } from "@fluentui/react-icons/headless/svg/next";
 export { Open16Regular as OpenExternal16 } from "@fluentui/react-icons/headless/svg/open";
 export { Options20Regular as Options20 } from "@fluentui/react-icons/headless/svg/options";

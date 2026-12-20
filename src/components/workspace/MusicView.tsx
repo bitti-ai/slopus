@@ -10,7 +10,7 @@ import { DRAMA3_MODEL_TYPE, loadGeneratorTemplateSettings, subscribeGeneratorTem
 import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSpeech, newSong, newSongVariation, removeMusicFolder, songReference, songSettings, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
 import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/workQueue";
 import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing, PropRow, PropSection, Splitter, useContextMenu, usePaneSize, type MenuEntry } from "../ui";
-import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, Import16, ListView16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
+import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, Import16, ListView16, Mic16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
 import { MusicPlaybackControls } from "./MusicPlaybackControls";
 import { useAudioPosition, type MusicAudio } from "./musicPlayback";
 import { MusicScorePreview } from "./MusicScorePreview";
@@ -465,7 +465,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
                   onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") context(event, song); }}>
                   <span className="music-song__art" aria-hidden="true">{song.coverRelativePath
                     ? <ReferenceImage folderPath={folderPath} relativePath={song.coverRelativePath} alt="" />
-                    : <>{generated ? <Audio16 /> : <Edit16 />}<span>{String(index + 1).padStart(2, "0")}</span></>}</span>
+                    : <>{song.speech ? <Mic16 /> : generated ? <Audio16 /> : <Edit16 />}<span>{String(index + 1).padStart(2, "0")}</span></>}</span>
                   <span className="music-song__info"><strong>{song.title}</strong><span>{song.speech ? song.speech.text || "Add a script to get started" : song.style || "Add a style to get started"}</span></span>
                   <span className="music-song__status" id={`music-status-${song.id}`}>{work ? `${work.detail} · ${Math.round(work.progress * 100)}%` : asset ? `Ready · ${time((asset.durationMs ?? 0) / 1000)}` : generated ? "Audio unavailable" : song.status === "draft" ? "Draft · Not generated" : song.status}</span>
                 </button>
