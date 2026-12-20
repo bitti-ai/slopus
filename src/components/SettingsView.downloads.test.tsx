@@ -117,6 +117,39 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); clearWeightDiscovery(); delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__; });
 
+it("switches quantization per model, downloads only missing variants and reuses cached files", async () => {
+  render(<SettingsView onClose={() => undefined} />);
+  fireEvent.click(screen.getByRole("button", { name: "MiniMax H3" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit First/Last Frame generator" }));
+  const transformer = () => screen.getByRole("combobox", { name: "Transformer weights quantization" });
+  const encoder = () => screen.getByRole("combobox", { name: "Text encoder quantization" });
+  const saved = () => loadGeneratorTemplateSettings().templates.find(({ id }) => id === "minimax-h3-original")!;
+  await waitFor(() => expect(transformer()).toHaveTextContent("Auto · INT8"));
+  expect(encoder()).toHaveTextContent("Auto · NVFP4");
+  fireEvent.click(transformer());
+  fireEvent.click(screen.getByRole("option", { name: /^W4A8/ }));
+  fireEvent.click(encoder());
+  fireEvent.click(screen.getByRole("option", { name: /^INT8/ }));
+  expect(saved().quantization).toEqual({ transformer: "W4A8", textEncoder: "INT8" });
+  fireEvent.click(screen.getByRole("button", { name: "Download weights" }));
+  await waitFor(() => expect(saved().paths.transformer).toMatch(/^C:.*w4a8/i));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Download weights" })).toBeNull());
+  expect(saved().paths.textEncoder).toMatch(/^C:.*_int8/);
+  expect(loadGeneratorTemplateSettings().templates.find(({ id }) => id === "minimax-h3-image")!.paths.textEncoder).toMatch(/nvfp4/);
+  fireEvent.click(transformer());
+  fireEvent.click(screen.getByRole("option", { name: /^Auto/ }));
+  expect(saved().quantization).toEqual({ textEncoder: "INT8" });
+  expect(saved().paths.transformer).toMatch(/^https:.*_int8/);
+  fireEvent.click(screen.getByRole("button", { name: "Download weights" }));
+  await waitFor(() => expect(saved().paths.transformer).toMatch(/^C:.*_int8/));
+  await waitFor(() => expect(transformer()).toBeEnabled());
+  fireEvent.click(transformer());
+  fireEvent.click(screen.getByRole("option", { name: /^W4A8.*Downloaded/ }));
+  expect(saved().paths.transformer).toMatch(/^C:.*w4a8/i);
+  expect(screen.queryByRole("button", { name: "Download weights" })).toBeNull();
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "download_weight")).toHaveLength(5);
+}, 15000);
+
 it("skips a completed startup search, allows a manual rerun and retries it after cancellation", async () => {
   const normal = vi.mocked(invoke).getMockImplementation()!;
   const result = { folders: 12, files: 3, matches: {}, verifying: false, cancelled: false };
@@ -454,7 +487,8 @@ it("stores multiple variants and their GPU and VRAM criteria in the editor", asy
   fireEvent.change(gpu, { target: { value: "RTX 5090" } });
   fireEvent.blur(gpu);
   fireEvent.change(screen.getByLabelText("Transformer weights variant 4 minimum VRAM"), { target: { value: "32" } });
-  await waitFor(() => expect(loadGeneratorTemplateSettings().templates.find((template) => template.id === "minimax-h3-original")?.sources?.transformer?.[3]).toMatchObject({ url: "https://example.com/larger.safetensors", gpuModel: "RTX 5090", minVramGb: 32 }));
+  pick("Transformer weights variant 4 quantization", "FP16");
+  await waitFor(() => expect(loadGeneratorTemplateSettings().templates.find((template) => template.id === "minimax-h3-original")?.sources?.transformer?.[3]).toMatchObject({ url: "https://example.com/larger.safetensors", gpuModel: "RTX 5090", minVramGb: 32, quantization: "FP16" }));
   fireEvent.click(advanced);
   expect(screen.queryByText(/Download variants/)).toBeNull();
   fireEvent.click(advanced);

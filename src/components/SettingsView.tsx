@@ -1,5 +1,8 @@
 import { musicDefaultSteps } from "../lib/music";
-import { isSharedH3Field } from "../lib/h3Components";
+import { h3EncoderVariants, isSharedH3Field } from "../lib/h3Components";
+import { invoke } from "@tauri-apps/api/core";
+import { WeightQuantization } from "./WeightQuantization";
+import { fileQuantization, matchingSources, sourceQuantization } from "../lib/quantization";
 import { generatorOptions } from "./generatorOptions";
 import { DEFAULT_VIDEO_SIGMA_SHIFT, DEFAULT_AUDIO_SIGMA_SHIFT, MIN_SIGMA_SHIFT, MAX_SIGMA_SHIFT, isSigmaShift, SAMPLER_LABELS, SCHEDULER_LABELS, type Sampler, type Scheduler } from "../lib/sampling";
 import { AdditionalSafetensorsEditor } from "./AdditionalSafetensorsEditor";
@@ -26,7 +29,7 @@ import { LoraEditor, LoraLibrary, TemplateLorasEditor } from "./LoraSettings";
 import { OpenableCard } from "./OpenableCard";
 import { TitleBar } from "./TitleBar";
 import { effectiveLoras, downloadableTemplateLoras, loadLoras, subscribeLoras } from "../lib/loras";
-import { retryWeightDownload } from "../lib/weightDownloads";
+import { chooseDownloadSource, retryWeightDownload, selectQuantization, type WeightGpu } from "../lib/weightDownloads";
 import { getWeightDiscovery, startWeightDiscovery, subscribeWeightDiscovery } from "../lib/weightDiscovery";
 import { getQueuedWeightDownloads, cancelWeightDownload, downloadTemplateWeights, getWeightDownloadState, refreshDownloadedWeights, removeTemplateWeights, subscribeWeightDownloads, updateWeightPath, weightDownloadProgress, type DownloadState } from "../lib/weightDownloads";
 import { CHECKING_PROVIDERS, chooseEnginePath, getAgentModels, getEngineStatus, type ProviderStatus, type ModelStatus, type SlopfabStatus } from "../lib/runtime";
@@ -82,11 +85,15 @@ export function middleEllipsis(text: string, max = 64): string {
 }
 
 function templateSummary(template: GeneratorTemplate): string {
-  if (template.modelType === DRAMA3_MODEL_TYPE) return generatorModel(template.modelType).description;
+  const path = template.paths.transformer;
+  const source = template.sources?.transformer?.find((entry) => entry.downloadedPath === path);
+  const type = template.quantization?.transformer ?? (source ? sourceQuantization(source) : !isDownloadUrl(path) ? fileQuantization(path) : undefined);
+  const precision = type ? ` · ${type}` : "";
+  if (template.modelType === DRAMA3_MODEL_TYPE) return generatorModel(template.modelType).description + precision;
   const loras = downloadableTemplateLoras(effectiveLoras(template.loras, [], template.modelType));
   const pendingModels = generatorPathFields(template).some(({ id }) => isDownloadUrl(template.paths[id])
     || (!template.paths[id].trim() && (template.sources?.[id]?.length ?? 0) > 0));
-  return `${template.defaultSteps} steps${loras.length && !pendingModels ? ` · Needs ${loras.map(({ name }) => name).join(", ")} LoRA${loras.length > 1 ? "s" : ""}` : ""}`;
+  return `${template.defaultSteps} steps${precision}${loras.length && !pendingModels ? ` · Needs ${loras.map(({ name }) => name).join(", ")} LoRA${loras.length > 1 ? "s" : ""}` : ""}`;
 }
 
 const hasDownloadedWeights = (template: GeneratorTemplate) =>
@@ -440,6 +447,15 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
   const settings = selectedTemplate.paths;
   const downloadedPathsKey = JSON.stringify(Object.values(selectedTemplate.sources ?? {}).flatMap((sources) => sources.map(({ downloadedPath }) => downloadedPath)));
   const downloading = downloadState?.active && downloadState.templateId === selectedTemplate.id;
+  const [devices, setDevices] = useState<WeightGpu[]>([]);
+  useEffect(() => {
+    if (!desktop || !editingTemplateId) return;
+    let active = true;
+    void invoke<WeightGpu[]>("weight_download_hardware").then((result) => {
+      if (active && Array.isArray(result)) setDevices(result);
+    }).catch(() => { /* Unknown hardware uses the smallest eligible download. */ });
+    return () => { active = false; };
+  }, [desktop, editingTemplateId]);
   const generatorSections = [
     { id: "generators", title: "Generators", templates: templateSettings.templates.filter((template) => template.modelType === modelPage && !templateNeedsDownload(template)) },
     { id: "downloadable-generators", title: "Available to download", templates: templateSettings.templates.filter((template) => template.modelType === modelPage && templateNeedsDownload(template)) },
@@ -482,7 +498,8 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
     });
   };
 
-  useEffect(() => { probe(settings); }, [probe, editingTemplateId, templateSettings.defaultTemplateId, downloadState?.completed, downloadedPathsKey]);
+  const quantizationKey = JSON.stringify(selectedTemplate.quantization);
+  useEffect(() => { probe(settings); }, [probe, editingTemplateId, templateSettings.defaultTemplateId, downloadState?.completed, downloadedPathsKey, quantizationKey]);
 
   const updateSources = (id: EnginePathId, sources: WeightSource[]) => {
     const current = loadGeneratorTemplateSettings();
@@ -536,7 +553,7 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
       const next = {
         ...current,
         templates: current.templates.map((template) => template.id === selectedTemplate.id
-          ? { ...template, paths: { ...EMPTY_ENGINE_SETTINGS }, sources: {} }
+          ? { ...template, paths: { ...EMPTY_ENGINE_SETTINGS }, sources: {}, quantization: undefined }
           : template),
       };
       saveGeneratorTemplateSettings(next);
@@ -606,8 +623,25 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
   const downloadStatus = downloadState && <DownloadStatus state={downloadState} onError={setError}
     templateName={templateSettings.templates.find((template) => template.id === downloadState.templateId)?.name} />;
 
+  const quantizationPicker = (id: EnginePathId, label: string) => {
+    if (id === "tokenizer") return null;
+    const sharedEncoder = id === "textEncoder" && isSharedH3Field(selectedTemplate.modelType, id);
+    const sources = sharedEncoder ? h3EncoderVariants(templateSettings.h3Components!) : selectedTemplate.sources?.[id] ?? [];
+    return <WeightQuantization label={label} path={settings[id]} sources={sources} autoSources={selectedTemplate.sources?.[id]} devices={devices} value={selectedTemplate.quantization?.[id]}
+      disabled={Boolean(downloading || editingPath === id || queuedDownloads.some((item) => item.templateId === selectedTemplate.id))}
+      onChange={(choice) => {
+        const current = loadGeneratorTemplateSettings();
+        saveGeneratorTemplateSettings({ ...current, templates: current.templates.map((template) => template.id === selectedTemplate.id
+          ? selectQuantization(template, id, choice, devices) : template) });
+        setTemplateSettings(loadGeneratorTemplateSettings());
+      }} />;
+  };
+
   const pathCard = (field: EnginePathField) => {
     const value = settings[field.id];
+    const displayPath = isDownloadUrl(value)
+      ? chooseDownloadSource(matchingSources(selectedTemplate.sources?.[field.id], selectedTemplate.quantization?.[field.id]), devices)?.url ?? value
+      : value;
     const state = pathState(field, value, status);
     const fieldDownload = downloading && downloadState?.field === field.id ? downloadState : null;
     const filePercent = fieldDownload?.total ? Math.floor(100 * fieldDownload.downloaded / fieldDownload.total) : undefined;
@@ -631,13 +665,14 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
         />
       : fieldDownload
         ? <>{filePercent === undefined ? "Downloading…" : `Downloading · ${filePercent}%`}<ProgressBar className="settings-progress" value={filePercent} aria-label={`Downloading ${field.label}`} /></>
-        : value.trim() ? <span className="settings-path__value" data-tooltip={value}>{middleEllipsis(value)}</span> : "Not set";
+        : displayPath.trim() ? <span className="settings-path__value" data-tooltip={displayPath}>{middleEllipsis(displayPath)}</span> : "Not set";
     return <div className={`settings-path settings-path--${state}`} key={field.id}>
       <SettingsCard
         icon={field.directory ? <Folder20 /> : <ModelFile20 />}
         header={<>{field.label}{!field.required && <span className="settings-path__optional"> (optional)</span>}</>}
         description={description}
       >
+        {quantizationPicker(field.id, field.label)}
         {state !== "unset" && <span className="settings-path__state" data-tooltip={state === "found" ? "Found" : undefined}>
           {state === "found" ? <Check16 aria-hidden="true" /> : state === "missing" ? <Error16 aria-hidden="true" /> : null}
           <span className={state === "found" ? "sr-only" : undefined}>{stateLabel[state]}</span>
@@ -651,7 +686,7 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
           <More16 />
         </button>
       </SettingsCard>
-      {showAdvancedOptions && <WeightSourcesEditor label={field.label} sources={selectedTemplate.sources?.[field.id] ?? []} disabled={Boolean(downloading)} onChange={(sources) => updateSources(field.id, sources)} />}
+      {showAdvancedOptions && <WeightSourcesEditor label={field.label} tokenizer={field.id === "tokenizer"} sources={selectedTemplate.sources?.[field.id] ?? []} disabled={Boolean(downloading)} onChange={(sources) => updateSources(field.id, sources)} />}
     </div>;
   };
 
@@ -749,6 +784,7 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
     <SettingsGroup heading="Model files">
       {generatorPathFields(selectedTemplate).filter(({ id }) => !isSharedH3Field(selectedTemplate.modelType, id)).map(pathCard)}
       {isSharedH3Field(selectedTemplate.modelType, "textEncoder") && selectedTemplate.mode !== "animate" && <SettingsCard icon={<TextFile20 />} header="Text encoder" description="Shared by MiniMax H3 video and MiniMax H3 Image. Manage files under MiniMax H3 > Text Encoders.">
+        {quantizationPicker("textEncoder", "Text encoder")}
         <ComboBox aria-label="Shared H3 text encoder" value={templateSettings.h3Components!.defaultTextEncoderId}
           options={templateSettings.h3Components!.templates.filter((entry) => entry.type === "textEncoder").map((entry) => ({ value: entry.id, label: entry.name }))}
           onChange={(defaultTextEncoderId) => saveGeneratorTemplateSettings({ ...templateSettings, h3Components: { ...templateSettings.h3Components!, defaultTextEncoderId } })} />
@@ -757,8 +793,12 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
         const key = type === "video" ? "videoVaeId" : "audioVaeId";
         const label = type === "video" ? "Video VAE" : "Audio VAE";
         return <SettingsCard key={type} icon={<ModelFile20 />} header={label}>
+          {quantizationPicker(type === "video" ? "videoVae" : "audioVae", label)}
           <ComboBox aria-label={label} value={selectedTemplate[key] ?? ""}
-            options={templateSettings.h3Components!.templates.filter((entry) => entry.type === type).map((entry) => ({ value: entry.id, label: entry.name }))}
+            options={templateSettings.h3Components!.templates.filter((entry) => entry.type === type).map((entry) => {
+              const precision = fileQuantization(entry.path);
+              return { value: entry.id, label: entry.name, description: precision && !entry.name.includes(precision) && <span aria-hidden="true">{precision}</span> };
+            })}
             onChange={(id) => updateTemplate({ [key]: id })} />
         </SettingsCard>;
       })}

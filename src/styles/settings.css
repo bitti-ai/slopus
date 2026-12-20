@@ -312,6 +312,16 @@ input.settings-field--number,
 .settings-path--found .settings-path__state { color: var(--success); }
 .settings-path--missing .settings-path__state { color: var(--danger); }
 
+.weight-precision {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Download variants: an Expander indented under the path it belongs to. */
 .weight-sources {
   margin-left: calc(2 * var(--space-4) + 20px);
@@ -319,7 +329,7 @@ input.settings-field--number,
 
 .weight-source {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 140px 130px auto;
+  grid-template-columns: minmax(0, 1fr) 120px 130px auto;
   align-items: end;
   gap: var(--space-2);
   margin: var(--space-3) 0;
@@ -332,6 +342,9 @@ input.settings-field--number,
   color: var(--text-secondary);
   font-size: var(--text-xs);
 }
+
+.weight-source label:first-child { grid-column: 1 / -1; }
+.weight-source > button { grid-column: -2 / -1; }
 
 .weight-source input,
 .weight-source-add input {

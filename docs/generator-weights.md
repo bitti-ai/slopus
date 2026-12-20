@@ -18,6 +18,26 @@ the video default is used if eligible, otherwise the first available template.
 Icons use the selected template's steps, attention, MotionCache and LoRAs,
 including their step overrides.
 
+## Quantization
+
+Open a generator template and scroll to **Model files**. **Auto** shows the
+active local format or the download recommended for this GPU. Choose a type
+such as **INT8**, **BF16** or **W4A8** to override it for one model file in this
+template. The menu shows which variants are downloaded and their minimum VRAM.
+Use **Download weights** to fetch missing files. Switching back to a downloaded
+variant reuses its local copy. Selecting **Auto** restores hardware selection.
+
+Single-format files show their precision when known. The H3 video VAE menu
+lists separate FP16 and INT8 models. Choosing a text encoder precision affects
+only the current template. Changing the shared encoder itself still affects
+all H3 templates. LAN workers respect the selected precision and still check
+their own GPU and memory requirements.
+
+For custom files, open **Show advanced options** and expand **Download variants**.
+Set **Quantization** if the filename does not identify the type. This labels the
+existing file and does not convert it. Browsing for a local file clears the
+precision override for that field.
+
 ## Sampler and scheduler
 
 Open a generator template's **Sampling** section to choose its sampler and
@@ -106,7 +126,10 @@ payload changes must declare a supported version and migration explicitly.
 Generator payloads carry no machine IDs or paths. `sources` maps the existing
 weight roles (`transformer`, `textEncoder`, `videoVae`, `audioVae`, optional
 `tokenizer`) to ordered variant arrays. Each variant has `url`, optional
-`gpuModel` (default empty), and optional `minVramGb` (default zero). Prompt mode
+`gpuModel` (default empty), optional `minVramGb` (default zero) and optional
+`quantization` for explicitly labeled files. The template's optional
+`quantization` object maps model roles to selected types. Omitted roles use Auto.
+Prompt mode
 requires the four model roles; Animate requires transformer and both VAEs, plus
 an additional safetensor with `role: "promptEmbedding"`.
 

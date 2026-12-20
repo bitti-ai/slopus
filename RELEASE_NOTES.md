@@ -2,6 +2,8 @@
 
 ## 0.4.4
 
+- Choose quantization for individual model files in generator templates. Download the selected weights, switch between cached variants or leave Auto on for GPU-based selection.
+
 - In References, use Add file with nothing selected to create a reference directly. Right-click the library background to add references, select all or change the view.
 - Write multi-speaker dialogue in the right panel in Audio. Name speakers, preview and assign voice references, and reorder lines without typing speaker tags.
 - Add emotion, delivery, pause and action chips to speech scripts and dialogue lines. Slopus translates them for MiniMax H3 and Drama 3.
