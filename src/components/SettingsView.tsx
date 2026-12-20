@@ -31,7 +31,7 @@ import { getWeightDiscovery, startWeightDiscovery, subscribeWeightDiscovery } fr
 import { getQueuedWeightDownloads, cancelWeightDownload, downloadTemplateWeights, getWeightDownloadState, refreshDownloadedWeights, removeTemplateWeights, subscribeWeightDownloads, updateWeightPath, weightDownloadProgress, type DownloadState } from "../lib/weightDownloads";
 import { CHECKING_PROVIDERS, chooseEnginePath, getAgentModels, getEngineStatus, type ProviderStatus, type ModelStatus, type SlopfabStatus } from "../lib/runtime";
 import {
-  EMPTY_ENGINE_SETTINGS, templateSamplingOptions, effectiveTemplateSampling, generatorPathFields, generatorModel, GENERATOR_MODELS, MOSS_MODEL_TYPE, FIBO_MODEL_TYPE, KREA_MODEL_TYPE,
+  DRAMA3_MODEL_TYPE, EMPTY_ENGINE_SETTINGS, templateSamplingOptions, effectiveTemplateSampling, generatorPathFields, generatorModel, GENERATOR_MODELS, MOSS_MODEL_TYPE, FIBO_MODEL_TYPE, KREA_MODEL_TYPE,
   createGeneratorTemplate, defaultGeneratorTemplate,
   isEndpointProviderConfigured, loadAgentEndpointSettings,
   loadGeneratorTemplateSettings, saveAgentEndpointSettings, saveGeneratorTemplateSettings,
@@ -82,6 +82,7 @@ export function middleEllipsis(text: string, max = 64): string {
 }
 
 function templateSummary(template: GeneratorTemplate): string {
+  if (template.modelType === DRAMA3_MODEL_TYPE) return "Text to speech with optional voice references on local CUDA";
   const loras = downloadableTemplateLoras(effectiveLoras(template.loras, [], template.modelType));
   const pendingModels = generatorPathFields(template).some(({ id }) => isDownloadUrl(template.paths[id])
     || (!template.paths[id].trim() && (template.sources?.[id]?.length ?? 0) > 0));
@@ -367,7 +368,7 @@ export interface SettingsNavigation { templateId: string; loraId?: string; other
 const modelPageLabel = (model: string) => model === "other" ? "Other" : model === MOSS_MODEL_TYPE ? "MOSS" : GENERATOR_MODELS.find(({ value }) => value === model)?.label ?? model;
 const modelPageOrder = (id: string) => {
   const model = GENERATOR_MODELS.find(({ value }) => value === id);
-  return model?.videoGeneration ? 0 : model?.musicGeneration ? 2 : model?.imageGeneration ? 1 : 3;
+  return model?.videoGeneration ? 0 : model?.musicGeneration || id === DRAMA3_MODEL_TYPE ? 2 : model?.imageGeneration ? 1 : 3;
 };
 
 export function SettingsView({ onClose, updates, initialTab = "engine", titleBarActions, navigation, providers = CHECKING_PROVIDERS }: {
@@ -686,6 +687,7 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
           ...(["pi-h3", "remake-swap", "remake-edit"].includes(value) ? { motionCache: false, videoSigmaShift: undefined, audioSigmaShift: undefined, sampler: undefined, scheduler: undefined } : {}) })}
           options={[{ value: "prompt", label: "Text prompt" }, { value: "animate", label: "Animate (reference video)" }, { value: "remake-swap", label: "Remake Swap" }, { value: "remake-edit", label: "Remake Edit" }, { value: "pi-h3", label: "pi-H3 DWD" }, { value: "h3-hybrid", label: "Hybrid DMAD-PDMD" }]} />
       </SettingsCard>}
+      {selectedTemplate.modelType !== DRAMA3_MODEL_TYPE && <>
       <SettingsCard icon={<Options20 />} header="Editing model" description="Enable image editing and Zoom for weights that support editing.">
         <ToggleSwitch aria-label="Editing model" checked={generatorModel(selectedTemplate.modelType).imageEditing && selectedTemplate.editingModel !== false}
           disabled={!generatorModel(selectedTemplate.modelType).imageEditing || ["animate", "remake-swap", "remake-edit", "pi-h3"].includes(selectedTemplate.mode ?? "prompt")}
@@ -697,8 +699,10 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
           if (Number.isInteger(value) && value >= 2 && value <= MAX_GENERATION_STEPS) updateTemplate({ defaultSteps: value });
         }} />
       </SettingsCard>
+      </>}
     </SettingsGroup>
 
+    {selectedTemplate.modelType !== DRAMA3_MODEL_TYPE && <>
     <SettingsGroup heading="Sampling">
       <SettingsCard icon={<Steps20 />} header="Sampler" description={samplingOptions.reason ?? "Model default preserves the checkpoint and adapter recipe."}>
         <ComboBox aria-label="Generator sampler" value={sampling.sampler} disabled={samplingOptions.samplers.length === 1}
@@ -740,6 +744,7 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
           onChange={(on) => updateTemplate({ motionCache: on })} />
       </SettingsCard>}
     </SettingsGroup>
+    </>}
 
     <SettingsGroup heading="Model files">
       {generatorPathFields(selectedTemplate).filter(({ id }) => !isSharedH3Field(selectedTemplate.modelType, id)).map(pathCard)}
@@ -781,8 +786,8 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
       <SettingsGroup heading="Models">
       <div className="settings-card-list" role="list" aria-label="Generator models">
         {[...modelPages, "other"].map((model) =>
-          <OpenableCard key={model} icon={model === "other" ? <ModelFile20 /> : generatorModel(model).musicGeneration ? <Audio22 /> : !generatorModel(model).videoGeneration ? <Image20 /> : <Video20 />} header={modelPageLabel(model)}
-            openLabel={modelPageLabel(model)} openRef={`model:${model}`} description={model === "other" ? "Other weights" : "Generators and LoRAs"} onOpen={() => setModelPage(model)} />)}
+          <OpenableCard key={model} icon={model === "other" ? <ModelFile20 /> : generatorModel(model).musicGeneration || model === DRAMA3_MODEL_TYPE ? <Audio22 /> : !generatorModel(model).videoGeneration ? <Image20 /> : <Video20 />} header={modelPageLabel(model)}
+            openLabel={modelPageLabel(model)} openRef={`model:${model}`} description={model === "other" ? "Other weights" : model === DRAMA3_MODEL_TYPE ? "Text to speech on CUDA" : "Generators and LoRAs"} onOpen={() => setModelPage(model)} />)}
       </div>
       </SettingsGroup>
       <ReferenceIconSetting templates={templateSettings} />

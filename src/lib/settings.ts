@@ -161,7 +161,14 @@ export function effectiveTemplateSampling(template: Partial<GeneratorTemplate>, 
     scheduler: template.scheduler && allowed.schedulers.includes(template.scheduler) ? template.scheduler : "default" };
 }
 
+export const DRAMA3_MODEL_TYPE = "drama3";
+
 export function generatorPathFields(template: Pick<GeneratorTemplate, "mode"> & { modelType?: string }): EnginePathField[] {
+  if (template.modelType === DRAMA3_MODEL_TYPE) return [
+    { id: "transformer", label: "Transformer weights", required: true, directory: false, extensions: ["safetensors"], hint: "Drama 3 FP8 experts with BF16 dense weights." },
+    { id: "audioVae", label: "Speech codec", required: true, directory: false, extensions: ["safetensors"], hint: "Encodes voice references and decodes speech." },
+    { id: "tokenizer", label: "Tokenizer", required: true, directory: false, extensions: ["json"], hint: "Fish Audio Drama 3 tokenizer JSON." },
+  ];
   if (template.mode === "pi-h3") return ENGINE_PATH_FIELDS.map((field) => field.id === "videoVae"
     ? { ...field, required: false, hint: "Only needed to encode first/last images. pi-H3 produces video pixels directly." } : field);
   if (generatorModel(template.modelType).musicGeneration) return ENGINE_PATH_FIELDS.filter(({ id }) =>
@@ -301,6 +308,17 @@ export function createGeneratorTemplate(name = "New template", modelType = MINIM
     attention: modelType === IDEOGRAM_MODEL_TYPE || modelType === H3_IMAGE_MODEL_TYPE || modelType === KREA_MODEL_TYPE || generatorModel(modelType).cudaOnly || generatorModel(modelType).musicGeneration ? "flash2" : "sage2",
     paths: copyPaths(EMPTY_ENGINE_SETTINGS),
   };
+}
+
+export function drama3Template(): GeneratorTemplate {
+  const root = "https://huggingface.co/PedroMarinhoDev/Drama-3-ComfyUI/resolve/main/";
+  const paths = { ...EMPTY_ENGINE_SETTINGS,
+    transformer: root + "drama3_fp8experts_bf16.safetensors",
+    audioVae: root + "drama3_codec.safetensors",
+    tokenizer: "https://huggingface.co/fishaudio/drama-3/resolve/78e5ab79e49aa9a25abe8799eff2c4d73a1c3216/tokenizer.json",
+  };
+  return { ...createGeneratorTemplate("Drama 3", DRAMA3_MODEL_TYPE), id: DRAMA3_MODEL_TYPE, paths,
+    sources: Object.fromEntries(Object.entries(paths).filter(([, url]) => url).map(([id, url]) => [id, [{ url, gpuModel: "", minVramGb: 0 }]])) };
 }
 
 function aceMusicTemplate(): GeneratorTemplate {
@@ -548,9 +566,9 @@ export function newH3Templates(): GeneratorTemplate[] {
 }
 
 const initialTemplateSettings = (paths = EMPTY_ENGINE_SETTINGS): GeneratorTemplateSettings => normalizeTemplateSettings({
-  templates: [{ id: "default", name: "Default", modelType: MINIMAX_H3_MODEL_TYPE, defaultSteps: DEFAULT_GENERATION_STEPS, attention: "sage2", paths: copyPaths(paths) }, minimaxOriginalTemplate(), minimaxReferencesTemplate(), minimaxFastTemplate(), minimaxSingularityTemplate(), viggleAnimateTemplate(), mossImageTemplate(), fiboImageTemplate(), fiboBaseTemplate(), ...musicTemplates(), ...kreaImageTemplates(), minimaxSingularityV2Template(), minimaxImageTemplate(), ...newH3Templates(), ideogramImageTemplate()],
+  templates: [{ id: "default", name: "Default", modelType: MINIMAX_H3_MODEL_TYPE, defaultSteps: DEFAULT_GENERATION_STEPS, attention: "sage2", paths: copyPaths(paths) }, minimaxOriginalTemplate(), minimaxReferencesTemplate(), minimaxFastTemplate(), minimaxSingularityTemplate(), viggleAnimateTemplate(), mossImageTemplate(), fiboImageTemplate(), fiboBaseTemplate(), ...musicTemplates(), ...kreaImageTemplates(), minimaxSingularityV2Template(), minimaxImageTemplate(), ...newH3Templates(), ideogramImageTemplate(), drama3Template()],
   defaultTemplateId: "default",
-  catalogVersion: 30,
+  catalogVersion: 31,
 })!;
 
 const normalizeTemplateSettings = (value: unknown, shareComponents = true): GeneratorTemplateSettings | null => {
@@ -622,7 +640,7 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
     ...shared,
     defaultTemplateId: !shareComponents ? requestedDefault : shared.templates.find((template) => template.id === requestedDefault && templateUsable(template))?.id
       ?? shared.templates.find(templateUsable)?.id ?? "",
-    catalogVersion: typeof record.catalogVersion === "number" && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30].includes(record.catalogVersion) ? record.catalogVersion : 0,
+    catalogVersion: typeof record.catalogVersion === "number" && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31].includes(record.catalogVersion) ? record.catalogVersion : 0,
   };
 };
 
@@ -973,6 +991,11 @@ export function loadGeneratorTemplateSettings(): GeneratorTemplateSettings {
             ace.name = generatorModel(ACE_MUSIC_MODEL_TYPE).label;
           }
           normalized.catalogVersion = 30;
+          localStorage.setItem(GENERATOR_TEMPLATES_KEY, JSON.stringify(normalized));
+        }
+        if ((normalized.catalogVersion ?? 0) < 31) {
+          if (!normalized.templates.some(({ id }) => id === DRAMA3_MODEL_TYPE)) normalized.templates.push(drama3Template());
+          normalized.catalogVersion = 31;
           localStorage.setItem(GENERATOR_TEMPLATES_KEY, JSON.stringify(normalized));
         }
         const shared = normalizeTemplateSettings(normalized)!;

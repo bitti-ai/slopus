@@ -122,6 +122,32 @@
       "beta"
     ]
   },
+  "drama3": {
+    "label": "Drama 3",
+    "description": "Text to speech with optional voice references on CUDA",
+    "imageGeneration": false,
+    "videoGeneration": false,
+    "imageEditing": false,
+    "imageReferences": false,
+    "loras": false,
+    "motionCache": false,
+    "generationEffects": false,
+    "cfg": null,
+    "imageOutpainting": false,
+    "characterSheets": false,
+    "requiresImageInput": false,
+    "editImageReferences": false,
+    "maxImageReferences": 0,
+    "refmods": false,
+    "sigmaShifts": false,
+    "cudaOnly": true,
+    "imageCompositionCreation": false,
+    "negativePrompt": false,
+    "negativePromptDisabledReason": null,
+    "musicGeneration": false,
+    "samplers": [],
+    "schedulers": []
+  },
   "yue2": {
     "label": "YuE2",
     "description": "Music generation on CUDA or Vulkan",
