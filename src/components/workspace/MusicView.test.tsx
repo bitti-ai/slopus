@@ -1019,6 +1019,26 @@ it("edits dialogue, reorders lines, and keeps speaker references across generato
   expect(latest.musicSongs![0].speech!.voices).toHaveLength(2);
 });
 
+it("keeps the dialogue editor and each clip's unfinished edits in the right inspector", () => {
+  const first = newSpeech("drama3");
+  const second = { ...newSpeech("drama3"), title: "Another" };
+  render(<Harness initial={{ ...createConfig(), musicSongs: [first, second] }} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  click("Dialogue editor");
+  const panel = within(screen.getByLabelText("Speech settings"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(panel.getByLabelText("Dialogue line 1")).toBeVisible();
+  expect(panel.getByRole("button", { name: "Save dialogue" })).toBeVisible();
+  fireEvent.change(panel.getByLabelText("Speaker 1 name"), { target: { value: "Mira" } });
+  click("Select Another");
+  click("Dialogue editor");
+  expect(panel.getByLabelText("Speaker 1 name")).toHaveValue("Speaker 1");
+  click("Select New speech");
+  expect(panel.getByLabelText("Speaker 1 name")).toHaveValue("Mira");
+  click("Cancel");
+  expect(latest.musicSongs).toEqual([first, second]);
+});
+
 it("keeps a completed dialogue intact and forks a draft only after an edit", () => {
   const song = newSpeech("drama3");
   song.status = "completed";

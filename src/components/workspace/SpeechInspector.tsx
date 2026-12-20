@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { dialogueLines } from "../../lib/dialogue";
+import { dialogueLines, openDialogue, type Dialogue } from "../../lib/dialogue";
 import { H3_SPEECH_MAX_SECONDS, type MusicSong, type SpeechSettings } from "../../lib/music";
 import { isTauri } from "../../lib/persistence";
 import type { ProjectReference } from "../../lib/project";
@@ -13,14 +12,14 @@ import { GeneratorSelector } from "./GeneratorSelector";
 import { SliderNumberInput } from "./SliderNumberInput";
 import { UsedGenerator, UsedSeed } from "./UsedGeneration";
 
-export function SpeechInspector({ song, templates, references, folderPath, work, edit, generate, onCancel, onError }: {
+export function SpeechInspector({ song, templates, references, folderPath, work, edit, generate, onCancel, onError, dialogue, onDialogueChange }: {
+  dialogue?: Dialogue; onDialogueChange: (dialogue?: Dialogue) => void;
   song: MusicSong; templates: GeneratorTemplate[]; references: ProjectReference[]; folderPath: string; work?: WorkItem;
   edit: (patch: Partial<MusicSong>) => void; generate: (template: GeneratorTemplate) => void;
   onCancel: (id: string) => void; onError: (message: string) => void;
 }) {
   const speech = song.speech!;
   const { voices, result, speakerNames } = speech;
-  const [editingId, setEditingId] = useState<string>();
   const lines = speakerNames && dialogueLines(speech.text);
   const busy = Boolean(work);
   const template = templates.find(item => item.id === song.generatorId);
@@ -28,6 +27,9 @@ export function SpeechInspector({ song, templates, references, folderPath, work,
   const canReference = !template || supportsVoiceReferences(template);
   const available = references.filter(voiceReference);
   const update = (patch: Partial<SpeechSettings>) => edit({ speech: { ...speech, ...patch, result: undefined } });
+  if (dialogue && !busy) return <DialogueEditor key={song.id} title={song.title} dialogue={dialogue} setDialogue={onDialogueChange}
+    speech={speech} references={references} template={template} folderPath={folderPath}
+    onClose={() => onDialogueChange()} onSave={patch => { update(patch); onDialogueChange(); }} />;
   const chooseVoice = (index: number, id: string) => {
     const reference = available.find(item => item.id === id);
     const next = voices.slice();
@@ -53,12 +55,10 @@ export function SpeechInspector({ song, templates, references, folderPath, work,
             value={speech.text} disabled={busy} maxLength={30000} rows={7} onChange={event => update({ text: event.target.value })} />
         </label>}
         <button type="button" className="secondary-button inspector-action dialogue-open" disabled={busy}
-          onClick={() => setEditingId(song.id)}><Edit16 />{lines ? "Edit dialogue" : "Dialogue editor"}</button>
+          onClick={() => onDialogueChange(openDialogue(speech))}><Edit16 />{lines ? "Edit dialogue" : "Dialogue editor"}</button>
         {lines && speakerNames?.length === 1 && <button type="button" className="secondary-button inspector-action dialogue-open"
           disabled={busy} onClick={() => update({ speakerNames: undefined, text: lines.map(line => line.text).join("\n"),
             voices: voices.map(({ referenceId, transcript }) => ({ referenceId, transcript })) })}>Use plain script</button>}
-        {editingId === song.id && !busy && <DialogueEditor speech={speech} references={references} template={template} folderPath={folderPath}
-          onClose={() => setEditingId(undefined)} onSave={patch => { update(patch); setEditingId(undefined); }} />}
         {h3 && <>
           <PropRow label="Language">
             <input className="text-field" aria-label="Speech language" placeholder="English" disabled={busy}

@@ -6,7 +6,7 @@ import { SONG_FILE_TYPES } from "../../lib/songImport";
 import { sheetSagePaths } from "../../lib/upscalers";
 import { SpeechInspector } from "./SpeechInspector";
 import { speechGenerators, speechTemplateReady } from "../../lib/speech";
-import { speechPreview } from "../../lib/dialogue";
+import { speechPreview, type Dialogue } from "../../lib/dialogue";
 import { DRAMA3_MODEL_TYPE, loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
 import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSpeech, newSong, newSongVariation, removeMusicFolder, songReference, songSettings, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
 import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/workQueue";
@@ -73,6 +73,16 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const [dropFolder, setDropFolder] = useState<string>();
   // null explicitly clears selection; undefined keeps the initial first-item fallback.
   const [selectedId, setSelectedId] = useState<string | null | undefined>(config.musicSongs?.[0]?.id);
+  // The library stays interactive while the inspector edits a dialogue.
+  const [dialogues, setDialogues] = useState(() => new Map<string, Dialogue>());
+  function setDialogue(id: string, value?: Dialogue) {
+    setDialogues(current => {
+      const next = new Map(current);
+      if (value) next.set(id, value);
+      else next.delete(id);
+      return next;
+    });
+  }
   // Keep the editor mounted when the first edit forks a rendered song into a draft.
   const [previewSession, setPreviewSession] = useState<{ id: string; key: string }>();
   const setPreviewId = (id?: string) => setPreviewSession(id ? { id, key: id } : undefined);
@@ -381,6 +391,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         disabled: workItems.some((item) => item.sceneId === song.id && isWorkActive(item)),
         onSelect: () => {
           onChange((current) => ({ ...current, musicSongs: current.musicSongs?.filter((item) => item.id !== song.id) }));
+          setDialogue(song.id);
           if (selectedId === song.id) setSelectedId(undefined);
           if (song.assetId && playerId === song.assetId) { playWhenReady.current = false; audio.current?.pause(); setPlayerId(null); }
           setPlaylist((current) => current.filter((id) => id !== song.assetId));
@@ -482,6 +493,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
       <Splitter {...inspector.splitterProps} reverse aria-label="Resize audio inspector" aria-controls="music-inspector" />
       <aside id="music-inspector" className="music-inspector" aria-label={selected?.speech ? "Speech settings" : "Song settings"}>
         {selected?.speech ? <SpeechInspector song={selected} templates={speechTemplates} references={config.references} folderPath={folderPath}
+          dialogue={dialogues.get(selected.id)} onDialogueChange={value => setDialogue(selected.id, value)}
           work={activeWork} edit={edit} onCancel={onCancel} onError={setError}
           generate={item => {
             setError(null);
