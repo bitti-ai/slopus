@@ -1,5 +1,6 @@
 import { invokeAudioJob } from "./audioJob";
 import { dialogueLines } from "./dialogue";
+import { dramaScript, speechSegments } from "./speechCues";
 import { effectiveLoras, resolveTemplateLoras } from "./loras";
 import type { MusicSong, SpeechSettings } from "./music";
 import { readMediaFileBytes } from "./persistence";
@@ -64,9 +65,10 @@ export function speechInputProblem(speech: SpeechSettings, references: ProjectRe
     if (speech.voices.length > 3) return "MiniMax H3 accepts up to three voice references.";
   }
   if (!speech.text.replace(/<\|speaker:\d+\|>/g, "").trim()) return "Enter the text to speak.";
+  const lines = dialogueLines(speech.text);
+  if (lines.some(line => speechSegments(line.text).unfinished)) return "Place emotion and delivery tags before the words they affect.";
   const names = speech.speakerNames;
   if (names) {
-    const lines = dialogueLines(speech.text);
     if (lines.some(line => !line.text)) return "Fill in or remove empty dialogue lines.";
     if (lines.some(line => !names[line.speaker] || line.text.includes("<|"))) return "Check the speaker for each dialogue line.";
     const used = new Set(lines.map(line => line.speaker));
@@ -92,7 +94,11 @@ function h3SpeechPrompt(speech: SpeechSettings, direction: string) {
   const language = speech.language?.trim() || "English";
   const voices = speech.voices.map((voice, i) => `Speaker (S${(voice.speaker ?? i) + 1}) has the voice characteristics of <Audio ${i + 1}>.`);
   const lines = dialogueLines(speech.text).filter(line => line.text);
-  const dialogue = lines.map(line => `(S${line.speaker + 1}) says <d>[${language}] ${line.text}</d>`);
+  const dialogue = lines.flatMap(line => speechSegments(line.text).segments.map(({ words, direction }) => {
+    const speaker = `(S${line.speaker + 1})`;
+    return words ? `${speaker} says${direction ? " " + direction : ""} <d>[${language}] ${words}</d>`
+      : `${speaker} ${direction}.`;
+  }));
   const speakers = new Set(lines.map(line => line.speaker));
   return [
     ["integrated_multimodal_description: [Shot 1] A close-up of", speakers.size > 1 ? "speakers" : `a speaker (S${(lines[0]?.speaker ?? 0) + 1})`,
@@ -148,7 +154,7 @@ export async function generateSpeech({ settings: speech, template, h3 }: ReturnT
   if (h3 && clips.reduce((n, clip) => n + clip.length, 0) > 15 * 32000) throw new Error("Shorten the voice references to 15 seconds total in References.");
   const { transformer: model, audioVae: codec, tokenizer } = template.paths;
   const json = new TextEncoder().encode(JSON.stringify(h3 ? { engine: "h3", ...h3, seed, voices: clips.map(clip => clip.length) } : {
-    engine: "drama3", model, codec, tokenizer, seed, text: speech.text, maxFrames: speech.maxFrames,
+    engine: "drama3", model, codec, tokenizer, seed, text: dramaScript(speech.text), maxFrames: speech.maxFrames,
     temperature: speech.temperature, topK: speech.topK, topP: speech.topP,
     // Drama 3 otherwise assigns each reference to its position in the PCM array.
     voices: speech.voices.map(({ transcript, speaker }, i) => ({

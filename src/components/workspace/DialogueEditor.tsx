@@ -6,6 +6,7 @@ import { MINIMAX_H3_MODEL_TYPE, type GeneratorTemplate } from "../../lib/setting
 import { referenceTranscript, speechGeneratorName, speechInputProblem, supportsVoiceReferences, voiceReference } from "../../lib/speech";
 import { ComboBox, ItemHeader, PropSection } from "../ui";
 import { Add16, ArrowDown16, ArrowUp16, Delete16 } from "../ui/icons";
+import { SpeechTextField } from "./SpeechTextField";
 import { VoicePreview } from "./VoicePreview";
 
 export function SpeakerBadge({ index }: { index: number }) {
@@ -31,7 +32,7 @@ export function DialogueEditor({ title, dialogue, setDialogue, speech, reference
     : !h3 && speakers.some(s => s.voice?.transcript.includes("<|")) ? "Remove speaker tags from the reference transcripts."
     : settings.text.length > 30000 ? "Shorten the dialogue to 30,000 characters including speaker tags." : "";
   const warning = template && lines.some(line => line.text.trim()) && speechInputProblem({ ...speech, ...settings }, references, template);
-  const fields = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const fields = useRef<(HTMLDivElement | null)[]>([]);
   const focusLine = useRef<number | null>(null);
   const focusSpeaker = useRef<HTMLInputElement>(null);
   const addingSpeaker = useRef(false);
@@ -133,13 +134,9 @@ export function DialogueEditor({ title, dialogue, setDialogue, speech, reference
               <button type="button" className="icon-button" aria-label={`Delete line ${i + 1}`} title="Delete line"
                 disabled={lines.length === 1} onClick={() => setDialogue({ speakers, lines: lines.filter((_, n) => i !== n) })}><Delete16 /></button>
             </div>
-            <textarea ref={node => { fields.current[i] = node; }} className="text-field" rows={2} maxLength={30000}
-              aria-label={`Dialogue line ${i + 1}`} placeholder="Enter dialogue…" value={text} onChange={event => patch({ text: event.target.value })}
-              onKeyDown={event => {
-                if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
-                  event.preventDefault(); insertLine(i);
-                }
-              }} />
+            <SpeechTextField inputRef={node => { fields.current[i] = node; }} rows={2}
+              aria-label={`Dialogue line ${i + 1}`} placeholder="Enter dialogue…" value={text}
+              onChange={text => patch({ text })} onCtrlEnter={() => insertLine(i)} />
           </div>;
         })}
         <button type="button" className="secondary-button" onClick={() => insertLine(lines.length - 1)}><Add16 />Add line</button>

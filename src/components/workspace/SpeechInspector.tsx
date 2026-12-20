@@ -10,6 +10,7 @@ import { Delete16, Edit16, Sparkle16, Stop14 } from "../ui/icons";
 import { DialogueEditor, SpeakerBadge } from "./DialogueEditor";
 import { GeneratorSelector } from "./GeneratorSelector";
 import { SliderNumberInput } from "./SliderNumberInput";
+import { SpeechTextField } from "./SpeechTextField";
 import { UsedGenerator, UsedSeed } from "./UsedGeneration";
 
 export function SpeechInspector({ song, templates, references, folderPath, work, edit, generate, onCancel, onError, dialogue, onDialogueChange }: {
@@ -50,10 +51,10 @@ export function SpeechInspector({ song, templates, references, folderPath, work,
             <SpeakerBadge index={speaker} /><strong>{speakerNames[speaker]}</strong><span>{text || "Empty line"}</span>
           </div>)}
           {lines.length > 4 && <span>+{lines.length - 4} more</span>}
-        </div> : <label className="music-prompt">Script
-          <textarea className="text-field" aria-label="Speech script" placeholder={h3 ? "Enter the script to speak." : "Enter the words to speak. Add cues like [laughs] for delivery."}
-            value={speech.text} disabled={busy} maxLength={30000} rows={7} onChange={event => update({ text: event.target.value })} />
-        </label>}
+        </div> : <div className="music-prompt">Script
+          <SpeechTextField aria-label="Speech script" placeholder="Enter the words to speak. Add tags before the words they affect."
+            value={speech.text} disabled={busy} rows={7} onChange={text => update({ text })} />
+        </div>}
         <button type="button" className="secondary-button inspector-action dialogue-open" disabled={busy}
           onClick={() => onDialogueChange(openDialogue(speech))}><Edit16 />{lines ? "Edit dialogue" : "Dialogue editor"}</button>
         {lines && speakerNames?.length === 1 && <button type="button" className="secondary-button inspector-action dialogue-open"

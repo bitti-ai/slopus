@@ -6,6 +6,7 @@ import { useState } from "react";
 import { MusicView } from "./MusicView";
 import { SongWaveform } from "./SongWaveform";
 import { choose, comboValue } from "./comboTestUtils";
+import { placePromptCaret, promptChips, typePrompt } from "./promptTestUtils";
 import { createProjectConfig, type ProjectConfig } from "../../lib/project";
 import { newMusicFolder, newSong, newSongVariation, newSpeech } from "../../lib/music";
 import { readMediaFileUrl } from "../../lib/persistence";
@@ -942,7 +943,7 @@ it("offers H3 speech controls and accepts a voice clip without a transcript", ()
   expect(duration).toHaveValue("4.5");
   fireEvent.change(duration, { target: { value: "180" } });
   expect(inspector.getByLabelText("Speech duration")).toHaveValue(180);
-  fireEvent.change(inspector.getByLabelText("Speech script"), { target: { value: "Bonjour !" } });
+  typePrompt(inspector.getByLabelText("Speech script"), "Bonjour !");
   fireEvent.change(inspector.getByLabelText("Speech language"), { target: { value: "French" } });
   fireEvent.change(inspector.getByLabelText("Voice and delivery"), { target: { value: "Cheerful" } });
   choose("Voice reference", /Guest/);
@@ -982,11 +983,11 @@ it("edits dialogue, reorders lines, and keeps speaker references across generato
   choose("Speaker 1 voice reference", /Studio/);
   choose("Speaker 2 voice reference", /Interview/);
   expect(screen.queryByLabelText("Speaker 1 reference transcript")).toBeNull();
-  fill("Dialogue line 1", "Hello!");
-  fill("Dialogue line 2", "Welcome.");
+  typePrompt(screen.getByLabelText("Dialogue line 1"), "Hello!");
+  typePrompt(screen.getByLabelText("Dialogue line 2"), "Welcome.");
   click("Add line");
   expect(screen.getByLabelText("Dialogue line 3")).toHaveFocus();
-  fill("Dialogue line 3", "Thanks.");
+  typePrompt(screen.getByLabelText("Dialogue line 3"), "Thanks.");
   click("Move line 3 up");
   choose("Line 2 speaker", "Jasper");
   expect(screen.getByRole("button", { name: "Remove speaker 2" })).toBeDisabled();
@@ -1008,10 +1009,10 @@ it("edits dialogue, reorders lines, and keeps speaker references across generato
   click("Save dialogue");
   click("Edit dialogue");
   expect(screen.getByLabelText("Speaker 1 reference transcript")).toHaveValue("Hi there.");
-  expect(screen.getByLabelText("Dialogue line 2")).toHaveValue("Welcome.");
+  expect(screen.getByLabelText("Dialogue line 2")).toHaveTextContent("Welcome.");
   fireEvent.keyDown(screen.getByLabelText("Dialogue line 1"), { key: "Enter", ctrlKey: true });
   expect(screen.getByLabelText("Dialogue line 2")).toHaveFocus();
-  expect(screen.getByLabelText("Dialogue line 3")).toHaveValue("Welcome.");
+  expect(screen.getByLabelText("Dialogue line 3")).toHaveTextContent("Welcome.");
   fill("Speaker 2 name", "Leah");
   expect(screen.getByRole("button", { name: "Save dialogue" })).toBeDisabled();
   choose("Speaker 1 voice reference", "No reference");
@@ -1039,6 +1040,33 @@ it("keeps the dialogue editor and each clip's unfinished edits in the right insp
   expect(latest.musicSongs).toEqual([first, second]);
 });
 
+it("inserts, replaces and removes speech tags in plain scripts and dialogue lines", () => {
+  const song = newSpeech("drama3");
+  song.speech!.text = "Hi! Welcome.";
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const script = screen.getByLabelText("Speech script");
+  placePromptCaret(script, 4);
+  click("Emotion & delivery");
+  fireEvent.change(screen.getByLabelText("Find a tag"), { target: { value: "happ" } });
+  click("Happy Emotion");
+  expect(promptChips(script)).toEqual(["Happy"]);
+  expect(latest.musicSongs![0].speech!.text).toBe("Hi! [happy] Welcome.");
+  click("Dialogue editor");
+  click("Tag Happy");
+  click("Whispering Delivery");
+  click("Add line");
+  typePrompt(screen.getByLabelText("Dialogue line 2"), "[laughs] Thanks.");
+  click("Save dialogue");
+  expect(latest.musicSongs![0].speech!.text).toBe("<|speaker:0|> Hi! [whispering] Welcome.\n<|speaker:1|> [laughs] Thanks.");
+  click("Edit dialogue");
+  expect(promptChips(screen.getByLabelText("Dialogue line 2"))).toEqual(["Laughs"]);
+  click("Tag Laughs");
+  click("Remove tag");
+  click("Save dialogue");
+  expect(latest.musicSongs![0].speech!.text).toContain("<|speaker:1|> Thanks.");
+});
+
 it("keeps a completed dialogue intact and forks a draft only after an edit", () => {
   const song = newSpeech("drama3");
   song.status = "completed";
@@ -1050,7 +1078,7 @@ it("keeps a completed dialogue intact and forks a draft only after an edit", () 
   click("Save dialogue");
   expect(latest.musicSongs).toEqual([song]);
   click("Edit dialogue");
-  fireEvent.change(screen.getByLabelText("Dialogue line 2"), { target: { value: "Hello!" } });
+  typePrompt(screen.getByLabelText("Dialogue line 2"), "Hello!");
   click("Save dialogue");
   expect(latest.musicSongs![0]).toEqual(song);
   expect(latest.musicSongs![1].speech?.text).toBe("<|speaker:0|> Hi!\n<|speaker:1|> Hello!");
@@ -1077,7 +1105,7 @@ it("creates a speech draft with a right-panel generator and paired voice transcr
   expect(screen.queryByLabelText("Music lyrics")).toBeNull();
   const submit = inspector.getByRole("button", { name: "Generate" });
   expect(submit).toBeDisabled();
-  fireEvent.change(inspector.getByLabelText("Speech script"), { target: { value: "Hello!" } });
+  typePrompt(inspector.getByLabelText("Speech script"), "Hello!");
   expect(submit).toBeEnabled();
   for (const voice of ["Narrator", "Guest"]) {
     fireEvent.click(screen.getByLabelText("Voice reference"));

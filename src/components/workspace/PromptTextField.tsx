@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
 import { canTokenizeReference, referenceToken, splitActionText, type ActionPart } from "../../lib/project";
 import { Add14 } from "../ui/icons";
 import { ReferencePicker, type ReferenceOption } from "./ReferencePicker";
@@ -11,6 +11,7 @@ export type PromptReference = ReferenceOption;
  *  and carries its key: what `split` reads out of the token and `token` writes
  *  back. */
 export interface PromptTokenFormat {
+  kind?: "reference" | "tag";
   split: (text: string) => ActionPart[];
   token: (key: string) => string;
   key: (reference: PromptReference) => string;
@@ -63,7 +64,13 @@ interface Chips {
   missingLabel: (key: string) => string;
 }
 
-export function PromptTextField({ value, onChange, references: allReferences, accept, referenceButtonLabel = "Reference", format = REFERENCE_TOKENS, missingLabel = () => "Deleted reference", missingTooltip = "Left out of the prompt — click to swap it for another reference or remove it", onInsertReference, disabled = false, placeholder, rows = 4, id, className, "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy }: {
+export function PromptTextField({ value, onChange, references: allReferences, accept, referenceButtonLabel = "Reference", format = REFERENCE_TOKENS,
+  missingLabel = () => "Deleted reference", missingTooltip = "Left out of the prompt — click to swap it for another reference or remove it",
+  onInsertReference, disabled = false, placeholder, rows = 4, id, className, inputRef, onCtrlEnter, maxLength,
+  "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy }: {
+  inputRef?: Ref<HTMLDivElement>;
+  onCtrlEnter?: () => void;
+  maxLength?: number;
   value: string;
   onChange: (value: string) => void;
   /** The references the picker offers; a chip for any other key is missing. */
@@ -86,6 +93,8 @@ export function PromptTextField({ value, onChange, references: allReferences, ac
 }) {
   const references = filterReferenceOptions(allReferences, accept);
   const field = useRef<HTMLDivElement>(null);
+  useImperativeHandle(inputRef, () => field.current!, []);
+  const kind = format.kind ?? "reference";
   const addButton = useRef<HTMLButtonElement>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const pendingCaret = useRef<number | null>(null);
@@ -131,6 +140,7 @@ export function PromptTextField({ value, onChange, references: allReferences, ac
   }, [format]);
 
   const replace = (start: number, end: number, text: string) => {
+    if (maxLength !== undefined && value.length - (end - start) + text.length > maxLength) return;
     pendingCaret.current = start + text.length;
     const next = value.slice(0, start) + text + value.slice(end);
     if (next === value) {
@@ -145,6 +155,12 @@ export function PromptTextField({ value, onChange, references: allReferences, ac
   const input = (native: Event) => {
     const root = field.current!;
     const next = serialize(root, format);
+    if (maxLength !== undefined && next.length > maxLength) {
+      const caret = caretRange(root, format)?.end ?? next.length;
+      render(root, value, chips, missingTooltip);
+      placeCaret(root, Math.max(0, caret - (next.length - value.length)), format);
+      return;
+    }
     // A token typed by hand becomes a chip only once the composition (an
     // IME, a dead key) is over.
     if (!(native as InputEvent).isComposing && needsRender(root, format)) {
@@ -157,6 +173,11 @@ export function PromptTextField({ value, onChange, references: allReferences, ac
 
   const keyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    if (onCtrlEnter && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      onCtrlEnter();
+      return;
+    }
     // A line break is a character of the value, not a <div> the browser adds.
     event.preventDefault();
     const range = caretRange(field.current!, format) ?? { start: value.length, end: value.length };
@@ -202,11 +223,12 @@ export function PromptTextField({ value, onChange, references: allReferences, ac
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={picking?.current === null}
-        data-tooltip="Insert a reference at the caret"
+        data-tooltip={`Insert a ${kind} at the caret`}
         onClick={() => {
           if (picking) { setPicking(null); return; }
-          const at = selection.current ?? { start: value.length, end: value.length };
-          openPicker(addButton.current!, Math.min(at.start, value.length), Math.min(at.end, value.length), null);
+          // A tag directs the selected words, so insert before them and keep the words.
+          const at = selection.current ?? { start: kind === "tag" ? 0 : value.length, end: value.length };
+          openPicker(addButton.current!, Math.min(at.start, value.length), Math.min(kind === "tag" ? at.start : at.end, value.length), null);
         }}
       ><Add14 aria-hidden="true" />{referenceButtonLabel}</button>
     </div>
@@ -258,7 +280,9 @@ export function PromptTextField({ value, onChange, references: allReferences, ac
       anchor={picking?.anchor ?? null}
       current={picking?.current ?? null}
       currentLabel={picking?.current != null ? label(picking.current) : undefined}
-      title={picking?.current != null ? `Change reference ${label(picking.current)}` : "Insert a reference"}
+      kind={kind}
+      clearLabel={kind === "tag" ? "Remove tag" : undefined}
+      title={picking?.current != null ? `Change ${kind} ${label(picking.current)}` : `Insert a ${kind}`}
       references={references}
       referenceKey={format.key}
       unavailableReason={format.uncitable}
@@ -293,8 +317,9 @@ function chipElement(key: string, chips: Chips, missingTooltip: string): HTMLEle
   chip.setAttribute("contenteditable", "false");
   chip.className = reference ? "prompt-chip" : "prompt-chip prompt-chip--missing";
   chip.setAttribute("role", "button");
-  chip.setAttribute("aria-label", reference ? `Reference ${name}` : `Missing reference ${name}`);
-  chip.dataset.tooltip = reference ? "Change or remove this reference" : missingTooltip;
+  const tag = chips.format.kind === "tag";
+  chip.setAttribute("aria-label", reference ? `${tag ? "Tag" : "Reference"} ${name}` : `Missing reference ${name}`);
+  chip.dataset.tooltip = reference ? `Change or remove this ${tag ? "tag" : "reference"}` : missingTooltip;
   chip.textContent = name;
   return chip;
 }

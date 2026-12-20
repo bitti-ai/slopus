@@ -3,8 +3,9 @@ import { expect, it } from "vitest";
 import { dialogueSettings, openDialogue, removeSpeaker, speechPreview } from "./dialogue";
 import { newSpeech, speechSettingsSchema } from "./music";
 import type { ProjectReference } from "./project";
-import { minimaxOriginalTemplate, minimaxReferencesTemplate, newH3Templates } from "./settings";
-import { prepareSpeech, speechGenerators, speechProblem, speechTemplateReady } from "./speech";
+import { drama3Template, minimaxOriginalTemplate, minimaxReferencesTemplate, newH3Templates } from "./settings";
+import { prepareSpeech, speechGenerators, speechInputProblem, speechProblem, speechTemplateReady } from "./speech";
+import { dramaScript, speechCues } from "./speechCues";
 
 function voice(id: string, durationSeconds: number): ProjectReference {
   return { id, kind: "audio", name: id, relativePath: id + ".wav", createdAt: new Date().toISOString(),
@@ -38,6 +39,38 @@ it("passes up to three minutes of speech through draft validation and generation
   for (const duration of [1.5, 180.5]) {
     expect(speechSettingsSchema.safeParse({ duration }).success).toBe(false);
   }
+});
+
+it("keeps Drama 3 tags inline and puts H3 directions between spoken segments for the correct speaker", () => {
+  const song = newSpeech("drama3");
+  const text = "<|speaker:1|> [excited] Bonjour ! [laughs] [whispering] Salut.\n<|speaker:0|> Ah [pause] bon ? [sighs]";
+  song.speech = speechSettingsSchema.parse({ text, language: "French", speakerNames: ["Roy", "Mia"],
+    voices: [{ speaker: 1, referenceId: "mia", transcript: "Bonjour." }] });
+  song.style = "Clear voices.";
+  const h3 = prepareSpeech(song, { ...minimaxReferencesTemplate(), paths }).h3!;
+  expect(h3.prompt).toContain("Speaker (S2) has the voice characteristics of <Audio 1>. Clear voices.");
+  expect(h3.prompt).toContain("(S2) says with an excited tone <d>[French] Bonjour !</d> (S2) laughs. (S2) says in a whisper <d>[French] Salut.</d>");
+  expect(h3.prompt).toContain("(S1) says <d>[French] Ah</d> (S1) pauses briefly. (S1) says <d>[French] bon ?</d> (S1) sighs.");
+  const drama = prepareSpeech(song, drama3Template());
+  expect(drama.settings.text).toBe(text);
+  expect(dramaScript(drama.settings.text)).toBe(text.replace("[pause]", "[break]"));
+  expect(song.speech.text).toBe(text);
+  expect(song.speech.voices[0].transcript).toBe("Bonjour.");
+});
+
+it("translates every offered tag for H3 and leaves unrelated bracketed words alone", () => {
+  const template = { ...minimaxOriginalTemplate(), paths };
+  const song = newSpeech(template.id);
+  for (const { id } of speechCues) {
+    song.speech!.text = `[${id}] Hello [Alex]!`;
+    const prompt = prepareSpeech(song, template).h3!.prompt;
+    expect(prompt).not.toContain(`[${id}]`);
+    expect(prompt).toContain("<d>[English] Hello [Alex]!</d>");
+  }
+  song.speech!.text = "[sad] [soft tone] Goodbye.";
+  expect(prepareSpeech(song, template).h3!.prompt).toContain("with a sad tone, softly <d>[English] Goodbye.</d>");
+  song.speech!.text = "<|speaker:0|> Hello [sad]\n<|speaker:1|> Hi.";
+  expect(speechInputProblem(song.speech!, [], template)).toMatch(/before the words/);
 });
 
 it("checks reference compatibility and clip limits before queuing H3 speech", () => {

@@ -14,9 +14,10 @@ export interface ReferenceOption {
 const referenceId = (reference: ReferenceOption) => reference.id;
 
 /** Shared by inline prompt chips and standalone reference selectors. */
-export function ReferencePicker({ anchor, references: allReferences, accept, current = null, currentLabel, title, referenceKey = referenceId, unavailableReason,
+export function ReferencePicker({ anchor, references: allReferences, accept, current = null, currentLabel, title, referenceKey = referenceId, unavailableReason, kind = "reference",
   emptyLabel = "No references yet — add them under References.", clearLabel = "Remove from the prompt", allowEmpty = false, onChoose, onRemove, onClose }: {
   anchor: HTMLElement | null; references: readonly ReferenceOption[]; accept?: readonly ReferenceMediaType[];
+  kind?: "reference" | "tag";
   current?: string | null; currentLabel?: string; title: string;
   referenceKey?: (reference: ReferenceOption) => string; unavailableReason?: (reference: ReferenceOption) => string | null;
   emptyLabel?: string; clearLabel?: string; allowEmpty?: boolean;
@@ -26,9 +27,12 @@ export function ReferencePicker({ anchor, references: allReferences, accept, cur
   const list = useRef<HTMLDivElement>(null);
   const filterInput = useRef<HTMLInputElement>(null);
   useEffect(() => { if (anchor) setFilter(""); }, [anchor, current]);
+  // A dialogue can have many fields sharing the same list of tags.
+  if (!anchor) return null;
   const references = filterReferenceOptions(allReferences, accept);
   const query = filter.trim().toLowerCase();
-  const shown = references.filter((reference) => !query || reference.name.toLowerCase().includes(query));
+  const shown = references.filter((reference) => !query || reference.name.toLowerCase().includes(query)
+    || (kind === "tag" && reference.detail?.toLowerCase().includes(query)));
   const missing = current !== null && !references.some((reference) => referenceKey(reference) === current);
   const move = (event: KeyboardEvent, step: number) => {
     const options = [...(list.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
@@ -39,14 +43,14 @@ export function ReferencePicker({ anchor, references: allReferences, accept, cur
   };
   return <Flyout open={Boolean(anchor)} anchor={anchor} onClose={onClose} aria-label={title} className="prompt-reference-picker" initialFocus={filterInput} width={280}>
     {current !== null && <p className="prompt-reference-picker__current">
-      {missing ? <><b>{currentLabel}</b> can’t be used. Choose another reference.</> : <>{allowEmpty ? "Selected:" : "Cites"} <b>{currentLabel}</b></>}
+      {missing ? <><b>{currentLabel}</b> can’t be used. Choose another {kind}.</> : <>{kind === "tag" ? "Selected" : allowEmpty ? "Selected:" : "Cites"} <b>{currentLabel}</b></>}
     </p>}
-    {references.length > 6 && <TextField inputRef={filterInput} value={filter} onChange={setFilter} placeholder="Find a reference" aria-label="Find a reference"
+    {references.length > 6 && <TextField inputRef={filterInput} value={filter} onChange={setFilter} placeholder={`Find a ${kind}`} aria-label={`Find a ${kind}`}
       onKeyDown={(event) => {
         if (event.key === "ArrowDown") move(event, 1);
         if (event.key === "Enter" && shown.length) { event.preventDefault(); const first = shown.find((reference) => !unavailableReason?.(reference)); if (first) onChoose(first); }
       }} />}
-    <div ref={list} className="prompt-reference-picker__list" role="group" aria-label="References" onKeyDown={(event) => {
+    <div ref={list} className="prompt-reference-picker__list" role="group" aria-label={kind === "tag" ? "Tags" : "References"} onKeyDown={(event) => {
       if (event.key === "ArrowDown") move(event, 1);
       if (event.key === "ArrowUp") move(event, -1);
     }}>
@@ -60,7 +64,7 @@ export function ReferencePicker({ anchor, references: allReferences, accept, cur
         </button>;
       })}
       {!references.length && <p className="prompt-reference-picker__empty">{emptyLabel}</p>}
-      {references.length > 0 && !shown.length && <p className="prompt-reference-picker__empty">No reference matches “{filter.trim()}”.</p>}
+      {references.length > 0 && !shown.length && <p className="prompt-reference-picker__empty">No {kind} matches “{filter.trim()}”.</p>}
     </div>
     {!allowEmpty && current !== null && <button type="button" className="prompt-reference-picker__option prompt-reference-picker__remove" onClick={onRemove}>
       <span className="prompt-reference-picker__icon" aria-hidden="true"><Delete14 /></span>{clearLabel}

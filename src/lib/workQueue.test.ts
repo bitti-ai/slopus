@@ -2483,7 +2483,7 @@ describe("speech generation", () => {
     const draft = newSpeech(template.id);
     draft.seed = 123;
     draft.style = "Whisper softly.";
-    Object.assign(draft.speech!, { text: "<|speaker:0|>Hello! <|speaker:1|>Good morning.", duration: 5,
+    Object.assign(draft.speech!, { text: "<|speaker:0|>[happy] Hello! [laughs] <|speaker:1|>Good morning.", duration: 5,
       voices: [{ referenceId: "a", transcript: "" }, { referenceId: "b", transcript: "" }] });
     first.update(current => ({ ...current, musicSongs: [draft], references: ["a", "b"].map(id => ({
       id, kind: "audio" as const, sourcePath: `D:/${id}.wav`, name: id, description: "", intendedUse: [],
@@ -2504,6 +2504,7 @@ describe("speech generation", () => {
         provider: { options: { transformer: template.paths.transformer, videoVae: template.paths.videoVae, textEncoder: template.paths.textEncoder } } });
       expect(input.prompt).toContain("Whisper softly.");
       expect(input.prompt).toContain("<Audio 2>");
+      expect(input.prompt).toContain("(S1) says with a happy tone <d>[English] Hello!</d> (S1) laughs.");
       expect(input.prompt).toContain("(S2) says <d>[English] Good morning.</d>");
       expect(bytes.length - offset).toBe(128000 * 4);
       expect(new DataView(bytes.buffer).getFloat32(offset, true)).toBe(0.25);
@@ -2520,7 +2521,7 @@ describe("speech generation", () => {
     const { queue, first } = setup();
     const draft = newSpeech("drama3");
     draft.seed = 44;
-    draft.speech!.text = "Hello!";
+    draft.speech!.text = "[happy] Hello! [long pause] [sighs]";
     draft.speech!.voices = [{ referenceId: "voice", transcript: "Say hello." }];
     first.update(current => ({ ...current, musicSongs: [draft], references: [{ id: "voice", kind: "audio", sourcePath: "D:/example.wav",
       name: "Voice", description: "", intendedUse: [], createdAt: current.createdAt, audio: { startSeconds: 1, durationSeconds: 2 } }] }));
@@ -2536,7 +2537,7 @@ describe("speech generation", () => {
       const bytes = args as Uint8Array;
       const offset = new DataView(bytes.buffer).getUint32(0, true) + 4;
       expect(JSON.parse(new TextDecoder().decode(bytes.slice(4, offset)))).toMatchObject({
-        model: "D:/model.safetensors", codec: "D:/codec.safetensors", seed: 44, text: "Hello!",
+        model: "D:/model.safetensors", codec: "D:/codec.safetensors", seed: 44, text: "[happy] Hello! [long-break] [sighs]",
         voices: [{ count: 88200, transcript: "Say hello." }],
       });
       const samples = new Float32Array(bytes.slice(offset).buffer);
@@ -2549,7 +2550,7 @@ describe("speech generation", () => {
     const saved = parseProjectConfig(first.getSnapshot().config);
     expect(saved.assets[0]).toMatchObject({ kind: "audio", durationMs: 1200, mimeType: "audio/wav" });
     expect(saved.musicSongs![0]).toMatchObject({ status: "completed", assetId: saved.assets[0].id,
-      speech: { text: "Hello!", result: { generatorName: "Drama 3", seed: 44, truncated: false } } });
+      speech: { text: "[happy] Hello! [long pause] [sighs]", result: { generatorName: "Drama 3", seed: 44, truncated: false } } });
     expect(queue.enqueueSpeech(first, draft.id, local())).not.toBe(draft.id);
     await waitFor(() => expect(queue.getSnapshot()[1].status).toBe("completed"));
     expect(first.getSnapshot().config.musicSongs).toHaveLength(2);
