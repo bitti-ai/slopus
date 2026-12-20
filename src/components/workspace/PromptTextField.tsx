@@ -290,7 +290,9 @@ export function PromptTextField({ value, onChange, references: allReferences, ac
       onRemove={() => {
         if (!picking) return;
         setPicking(null);
-        replace(picking.start, picking.end, "");
+        const { start, end } = picking;
+        const trimSpace = kind === "tag" && value[end] === " " && (!start || /\s/.test(value[start - 1]));
+        replace(start, trimSpace ? end + 1 : end, "");
       }}
       onClose={() => setPicking(null)}
     />

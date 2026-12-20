@@ -946,16 +946,17 @@ it("offers H3 speech controls and accepts a voice clip without a transcript", ()
   typePrompt(inspector.getByLabelText("Speech script"), "Bonjour !");
   fireEvent.change(inspector.getByLabelText("Speech language"), { target: { value: "French" } });
   fireEvent.change(inspector.getByLabelText("Voice and delivery"), { target: { value: "Cheerful" } });
-  choose("Voice reference", /Guest/);
-  expect(inspector.queryByLabelText("Speaker 0 transcript")).toBeNull();
+  fireEvent.click(inspector.getByLabelText("Edit line 1 speaker"));
+  choose("Speaker 1 voice reference", /Guest/);
+  expect(inspector.queryByLabelText("Speaker 1 reference transcript")).toBeNull();
   const submit = inspector.getByRole("button", { name: "Generate" });
   expect(submit).toBeEnabled();
   fireEvent.click(submit);
   const draft = latest.musicSongs![0];
   expect(generateSpeech).toHaveBeenCalledWith(draft.id, expect.objectContaining({ id: refs.id }));
-  expect(draft).toMatchObject({ style: "Cheerful", speech: { text: "Bonjour !", language: "French", duration: 180, voices: [{ referenceId: "guest", transcript: "" }] } });
+  expect(draft).toMatchObject({ style: "Cheerful", speech: { text: "<|speaker:0|> Bonjour !", language: "French", duration: 180, voices: [{ referenceId: "guest", transcript: "" }] } });
   choose("Speech generator", /Drama 3/);
-  expect(inspector.getByLabelText("Speaker 0 transcript")).toBeInTheDocument();
+  expect(inspector.getByLabelText("Speaker 1 reference transcript")).toBeInTheDocument();
   expect(inspector.queryByLabelText("Voice and delivery")).toBeNull();
   expect(submit).toBeDisabled();
 });
@@ -977,10 +978,12 @@ it("edits dialogue, reorders lines, and keeps speaker references across generato
   render(<Harness initial={project} />);
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const fill = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
-  click("Dialogue editor");
+  click("Edit line 1 speaker");
   fill("Speaker 1 name", "Leah");
-  fill("Speaker 2 name", "Jasper");
   choose("Speaker 1 voice reference", /Studio/);
+  click("Add line");
+  choose("Line 2 speaker", "New speaker");
+  fill("Speaker 2 name", "Jasper");
   choose("Speaker 2 voice reference", /Interview/);
   expect(screen.queryByLabelText("Speaker 1 reference transcript")).toBeNull();
   typePrompt(screen.getByLabelText("Dialogue line 1"), "Hello!");
@@ -990,54 +993,86 @@ it("edits dialogue, reorders lines, and keeps speaker references across generato
   typePrompt(screen.getByLabelText("Dialogue line 3"), "Thanks.");
   click("Move line 3 up");
   choose("Line 2 speaker", "Jasper");
-  expect(screen.getByRole("button", { name: "Remove speaker 2" })).toBeDisabled();
-  click("Add speaker");
-  click("Remove speaker 3");
-  click("Save dialogue");
+  expect(screen.queryByRole("button", { name: "Save dialogue" })).toBeNull();
   expect(latest.musicSongs![0].speech).toMatchObject({
     speakerNames: ["Leah", "Jasper"], text: "<|speaker:0|> Hello!\n<|speaker:1|> Thanks.\n<|speaker:1|> Welcome.",
     voices: [{ speaker: 0, referenceId: "host", transcript: "" }, { speaker: 1, referenceId: "guest", transcript: "Good evening." }],
   });
   expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
   choose("Speech generator", /Drama 3/);
-  click("Edit dialogue");
   expect(screen.getByLabelText("Speaker 2 reference transcript")).toHaveValue("Good evening.");
   expect(screen.getByLabelText("Line 2 speaker")).toHaveTextContent("Jasper");
   expect(screen.getByRole("status")).toHaveTextContent(/transcript for Leah/);
   fill("Speaker 1 reference transcript", "Hi there.");
   click("Delete line 2");
-  click("Save dialogue");
-  click("Edit dialogue");
   expect(screen.getByLabelText("Speaker 1 reference transcript")).toHaveValue("Hi there.");
   expect(screen.getByLabelText("Dialogue line 2")).toHaveTextContent("Welcome.");
   fireEvent.keyDown(screen.getByLabelText("Dialogue line 1"), { key: "Enter", ctrlKey: true });
   expect(screen.getByLabelText("Dialogue line 2")).toHaveFocus();
   expect(screen.getByLabelText("Dialogue line 3")).toHaveTextContent("Welcome.");
+  click("Edit line 2 speaker");
   fill("Speaker 2 name", "Leah");
-  expect(screen.getByRole("button", { name: "Save dialogue" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Generate" })).toBeDisabled();
+  click("Edit line 1 speaker");
   choose("Speaker 1 voice reference", "No reference");
-  click("Cancel");
-  expect(latest.musicSongs![0].speech!.voices).toHaveLength(2);
+  expect(latest.musicSongs![0].speech!.voices).toHaveLength(1);
 });
 
-it("keeps the dialogue editor and each clip's unfinished edits in the right inspector", () => {
+it("offers project speakers on every script line and keeps unrecorded speakers local to the clip", () => {
+  const project = createConfig();
+  project.musicSongs = [newSpeech("drama3"), { ...newSpeech("drama3"), title: "Another" }];
+  project.references = [
+    { id: "host", kind: "audio", relativePath: "host.wav", name: "Leah", description: "", intendedUse: ["speaker"], createdAt: project.createdAt },
+    { id: "sound", kind: "audio", relativePath: "sound.wav", name: "Birds", description: "", intendedUse: [], createdAt: project.createdAt },
+  ];
+  const { unmount } = render(<Harness initial={project} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  typePrompt(screen.getByLabelText("Speech script"), "First line");
+  choose("Line 1 speaker", "Leah");
+  fireEvent.change(screen.getByLabelText("Speaker 1 reference transcript"), { target: { value: "Hello" } });
+  click("Add line");
+  choose("Line 2 speaker", "New speaker");
+  expect(screen.getByLabelText("Speaker 2 name")).toHaveFocus();
+  fireEvent.change(screen.getByLabelText("Speaker 2 name"), { target: { value: "Mira" } });
+  typePrompt(screen.getByLabelText("Dialogue line 2"), "Second line");
+  click("Add line");
+  expect(screen.getByLabelText("Line 3 speaker")).toHaveTextContent("Leah");
+  expect(latest.musicSongs![0].speech).toMatchObject({
+    speakerNames: ["Leah", "Mira"], voices: [{ speaker: 0, referenceId: "host", transcript: "Hello" }],
+    text: "<|speaker:0|> First line\n<|speaker:1|> Second line\n<|speaker:0|> ",
+  });
+  click("Select Another");
+  fireEvent.click(screen.getByLabelText("Line 1 speaker"));
+  expect(screen.queryByRole("option", { name: /Mira|Birds/ })).toBeNull();
+  fireEvent.click(screen.getByRole("option", { name: "Leah" }));
+  expect(latest.musicSongs![1].speech?.voices[0].referenceId).toBe("host");
+  unmount();
+  render(<Harness initial={{ ...createConfig(), musicSongs: [newSpeech("drama3")] }} />);
+  fireEvent.click(screen.getByLabelText("Line 1 speaker"));
+  expect(screen.queryByRole("option", { name: "Leah" })).toBeNull();
+});
+
+it("keeps each clip's inline speaker edits in the right inspector", () => {
   const first = newSpeech("drama3");
   const second = { ...newSpeech("drama3"), title: "Another" };
   render(<Harness initial={{ ...createConfig(), musicSongs: [first, second] }} />);
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-  click("Dialogue editor");
   const panel = within(screen.getByLabelText("Speech settings"));
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(panel.getByLabelText("Dialogue line 1")).toBeVisible();
-  expect(panel.getByRole("button", { name: "Save dialogue" })).toBeVisible();
+  expect(panel.queryByText("Speakers")).toBeNull();
+  expect(panel.getByLabelText("Line 1 speaker")).toBeVisible();
+  choose("Line 1 speaker", "New speaker");
   fireEvent.change(panel.getByLabelText("Speaker 1 name"), { target: { value: "Mira" } });
   click("Select Another");
-  click("Dialogue editor");
-  expect(panel.getByLabelText("Speaker 1 name")).toHaveValue("Speaker 1");
+  expect(panel.getByLabelText("Line 1 speaker")).toHaveTextContent("Speaker 1");
   click("Select New speech");
-  expect(panel.getByLabelText("Speaker 1 name")).toHaveValue("Mira");
-  click("Cancel");
-  expect(latest.musicSongs).toEqual([first, second]);
+  expect(panel.getByLabelText("Line 1 speaker")).toHaveTextContent("Mira");
+  expect(latest.musicSongs![0].speech).toMatchObject({ speakerNames: ["Mira"], voices: [] });
+  expect(latest.musicSongs![1]).toEqual(second);
+  choose("Line 1 speaker", "New speaker");
+  expect(latest.musicSongs![0].speech?.speakerNames).toEqual(["Mira", "Speaker 2"]);
+  choose("Line 1 speaker", "Mira");
+  expect(latest.musicSongs![0].speech?.speakerNames).toEqual(["Mira"]);
 });
 
 it("inserts, replaces and removes speech tags in plain scripts and dialogue lines", () => {
@@ -1052,18 +1087,15 @@ it("inserts, replaces and removes speech tags in plain scripts and dialogue line
   click("Happy Emotion");
   expect(promptChips(script)).toEqual(["Happy"]);
   expect(latest.musicSongs![0].speech!.text).toBe("Hi! [happy] Welcome.");
-  click("Dialogue editor");
   click("Tag Happy");
   click("Whispering Delivery");
   click("Add line");
+  choose("Line 2 speaker", "New speaker");
   typePrompt(screen.getByLabelText("Dialogue line 2"), "[laughs] Thanks.");
-  click("Save dialogue");
   expect(latest.musicSongs![0].speech!.text).toBe("<|speaker:0|> Hi! [whispering] Welcome.\n<|speaker:1|> [laughs] Thanks.");
-  click("Edit dialogue");
   expect(promptChips(screen.getByLabelText("Dialogue line 2"))).toEqual(["Laughs"]);
   click("Tag Laughs");
   click("Remove tag");
-  click("Save dialogue");
   expect(latest.musicSongs![0].speech!.text).toContain("<|speaker:1|> Thanks.");
 });
 
@@ -1073,13 +1105,9 @@ it("keeps a completed dialogue intact and forks a draft only after an edit", () 
   Object.assign(song.speech!, { speakerNames: ["Leah", "Jasper"], text: "<|speaker:0|> Hi!\n<|speaker:1|> Welcome.",
     result: { generatorName: "Drama 3", seed: 1, truncated: false } });
   render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
-  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-  click("Edit dialogue");
-  click("Save dialogue");
+  fireEvent.click(screen.getByLabelText("Edit line 1 speaker"));
   expect(latest.musicSongs).toEqual([song]);
-  click("Edit dialogue");
   typePrompt(screen.getByLabelText("Dialogue line 2"), "Hello!");
-  click("Save dialogue");
   expect(latest.musicSongs![0]).toEqual(song);
   expect(latest.musicSongs![1].speech?.text).toBe("<|speaker:0|> Hi!\n<|speaker:1|> Hello!");
   expect(latest.musicSongs![1].speech?.result).toBeUndefined();
@@ -1107,19 +1135,21 @@ it("creates a speech draft with a right-panel generator and paired voice transcr
   expect(submit).toBeDisabled();
   typePrompt(inspector.getByLabelText("Speech script"), "Hello!");
   expect(submit).toBeEnabled();
-  for (const voice of ["Narrator", "Guest"]) {
-    fireEvent.click(screen.getByLabelText("Voice reference"));
-    fireEvent.click(screen.getByRole("option", { name: new RegExp(voice) }));
-  }
-  expect(screen.getByLabelText("Speaker 0 transcript")).toHaveValue("Good evening");
+  fireEvent.click(screen.getByLabelText("Edit line 1 speaker"));
+  choose("Speaker 1 voice reference", /Narrator/);
+  fireEvent.click(screen.getByRole("button", { name: "Add line" }));
+  choose("Line 2 speaker", "New speaker");
+  choose("Speaker 2 voice reference", /Guest/);
+  typePrompt(screen.getByLabelText("Dialogue line 2"), "Welcome!");
+  expect(screen.getByLabelText("Speaker 1 reference transcript")).toHaveValue("Good evening");
   expect(submit).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("Speaker 1 transcript"), { target: { value: "Welcome." } });
+  fireEvent.change(screen.getByLabelText("Speaker 2 reference transcript"), { target: { value: "Welcome." } });
   fireEvent.click(submit);
   const draft = latest.musicSongs![0];
-  expect(draft.speech).toMatchObject({ text: "Hello!", voices: [{ referenceId: "narrator", transcript: "Good evening" }, { referenceId: "guest", transcript: "Welcome." }] });
+  expect(draft.speech).toMatchObject({ text: "<|speaker:0|> Hello!\n<|speaker:1|> Welcome!", voices: [{ referenceId: "narrator", transcript: "Good evening" }, { referenceId: "guest", transcript: "Welcome." }] });
   expect(generateSpeech).toHaveBeenCalledWith(draft.id, expect.objectContaining({ id: "local" }));
   expect(generate).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText("Remove speaker 1"));
+  fireEvent.click(screen.getByLabelText("Delete line 2"));
   expect(latest.musicSongs![0].speech?.voices).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Select New speech" }));
   expect(toolbar.getByRole("button", { name: "New song" })).toBeVisible();

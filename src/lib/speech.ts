@@ -52,9 +52,11 @@ export function referenceTranscript(reference: ProjectReference) {
 
 export function speechProblem(speech: SpeechSettings, references: ProjectReference[], template: GeneratorTemplate) {
   const h3 = template.modelType === MINIMAX_H3_MODEL_TYPE;
+  const inputProblem = speechInputProblem(speech, references, template);
+  if (speech.speakerNames && inputProblem) return inputProblem;
   if (!speechTemplateReady(template)) return h3 ? "Download the MiniMax H3 transformer, text encoder, audio VAE and selected adapters in Settings > Generators."
     : "Download the model, codec and tokenizer in Settings > Generators > Drama 3.";
-  return speechInputProblem(speech, references, template);
+  return inputProblem;
 }
 
 export function speechInputProblem(speech: SpeechSettings, references: ProjectReference[], template: GeneratorTemplate) {
@@ -69,6 +71,7 @@ export function speechInputProblem(speech: SpeechSettings, references: ProjectRe
   if (lines.some(line => speechSegments(line.text).unfinished)) return "Place emotion and delivery tags before the words they affect.";
   const names = speech.speakerNames;
   if (names) {
+    if (new Set(names.map(name => name.trim().toLowerCase())).size !== names.length) return "Give each speaker a different name.";
     if (lines.some(line => !line.text)) return "Fill in or remove empty dialogue lines.";
     if (lines.some(line => !names[line.speaker] || line.text.includes("<|"))) return "Check the speaker for each dialogue line.";
     const used = new Set(lines.map(line => line.speaker));

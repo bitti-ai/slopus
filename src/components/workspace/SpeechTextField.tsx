@@ -10,7 +10,7 @@ const cueFormat: PromptTokenFormat = {
 };
 
 export function SpeechTextField(props: Pick<ComponentProps<typeof PromptTextField>,
-  "value" | "onChange" | "inputRef" | "aria-label" | "disabled" | "onCtrlEnter" | "rows" | "placeholder">) {
-  return <PromptTextField {...props} format={cueFormat} references={speechCues} maxLength={30000}
+  "value" | "onChange" | "inputRef" | "aria-label" | "disabled" | "onCtrlEnter" | "maxLength" | "rows" | "placeholder">) {
+  return <PromptTextField maxLength={30000} {...props} format={cueFormat} references={speechCues}
     referenceButtonLabel="Emotion & delivery" />;
 }

@@ -5,7 +5,8 @@
 - Choose quantization for individual model files in generator templates. Download the selected weights, switch between cached variants or leave Auto on for GPU-based selection.
 - Added 15 optional weight downloads across MiniMax H3, FastH3 Omni, Viggle Animate, Krea, Fibo, MOSS and MiniMax Music 3. FP8, scaled FP8 and MXFP8 share one FP8 option. INT4 and W4A8 stay separate.
 - In References, use Add file with nothing selected to create a reference directly. Right-click the library background to add references, select all or change the view.
-- Write multi-speaker dialogue in the right panel in Audio. Name speakers, preview and assign voice references, and reorder lines without typing speaker tags.
+- Mark an audio reference as Speaker to make it available in every speech script in that project. Preview audio, video and Lipsync tracks with themed playback controls.
+- Edit dialogue directly in the Audio panel. Choose a project speaker or create a speaker without a recording from each line’s dropdown. Changes save as you type.
 - Add emotion, delivery, pause and action chips to speech scripts and dialogue lines. Slopus translates them for MiniMax H3 and Drama 3.
 - In Audio, choose MiniMax H3 to generate up to 180 seconds of speech. Set the language, delivery and duration. Use the References template to guide up to three voices with recordings, without typing transcripts.
 - Music is now Audio. Drama 3 now supports Vulkan for speech, dialogue and voice references. Pair recordings with transcripts to guide each voice, or use a Lipsync reference to fill in the words.

@@ -62,7 +62,7 @@ export function LipsyncPreview({ reference, folderPath }: { reference: ProjectRe
     let owned: string | null = null;
     let disposed = false;
     void readMediaFileUrl(folderPath, reference, "audio/wav").then(value => {
-      if (!value) return;
+      if (!value) { if (!disposed) setError("The vocal track is unavailable."); return; }
       if (disposed) URL.revokeObjectURL(value);
       else { owned = value; setUrl(value); }
     }).catch(reason => { if (!disposed) setError(String(reason)); });
@@ -76,19 +76,19 @@ export function LipsyncPreview({ reference, folderPath }: { reference: ProjectRe
       {url && <ReferenceMediaControls media={player} onError={setError} />}
     </PropSection>
     <PropSection title="Transcript" persistKey="references.transcript" summary={data.language.toUpperCase()}>
-        <div className="lipsync-cues" aria-label="Timed words">
-          {data.cues.map(({ startSeconds, endSeconds, text }, index) =>
-            <button type="button" key={index} disabled={!url}
-              aria-current={position >= startSeconds && position < endSeconds ? "true" : undefined}
-              onClick={() => {
-                if (!player.current) return;
-                player.current.currentTime = startSeconds;
-                setPosition(startSeconds);
-                void player.current.play().catch(reason => setError(String(reason)));
-              }}>
-              <span>{referenceTime(startSeconds)} – {referenceTime(endSeconds)}</span>{text}
-            </button>)}
-        </div>
+      <div className="lipsync-cues" aria-label="Timed words">
+        {data.cues.map(({ startSeconds, endSeconds, text }, index) =>
+          <button type="button" key={index} disabled={!url}
+            aria-current={position >= startSeconds && position < endSeconds ? "true" : undefined}
+            onClick={() => {
+              if (!player.current) return;
+              player.current.currentTime = startSeconds;
+              setPosition(startSeconds);
+              void player.current.play().catch(reason => setError(String(reason)));
+            }}>
+            <span>{referenceTime(startSeconds)} – {referenceTime(endSeconds)}</span>{text}
+          </button>)}
+      </div>
     </PropSection>
   </>;
 }

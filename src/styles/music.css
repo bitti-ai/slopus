@@ -57,25 +57,17 @@
 .music-inspector .generator-template { flex: 1; min-width: 0; max-width: none; }
 .music-prompt { display: flex; flex-direction: column; gap: var(--space-1); color: var(--text-secondary); margin-top: var(--space-2); }
 .music-prompt textarea { width: 100%; height: auto; padding: var(--space-2); line-height: var(--leading-normal); resize: vertical; }
-.speech-voice { margin-bottom: var(--space-3); }
-.dialogue-open { margin-top: var(--space-2); width: 100%; }
-.dialogue-preview { display: grid; gap: var(--space-2); margin-top: var(--space-3); font-size: var(--text-xs); }
-.dialogue-preview > div { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-.dialogue-preview > div strong { max-width: 36%; }
-.dialogue-preview > div span:last-child, .dialogue-preview > div strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dialogue-preview > div span:last-child, .dialogue-preview > span { color: var(--text-secondary); }
 .dialogue-layout .ui-prop-section__content { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding-block: var(--space-2); }
 .dialogue-row { display: flex; align-items: center; gap: 2px; }
-.dialogue-buttons { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-2); }
-.dialogue-speaker, .dialogue-line { display: grid; gap: var(--space-2); grid-template-columns: minmax(0, 1fr); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface-pane); }
-.dialogue-line:focus-within, .dialogue-speaker:focus-within { border-color: var(--accent-line-strong); }
+.dialogue-line { display: grid; gap: var(--space-2); grid-template-columns: minmax(0, 1fr); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface-pane); }
+.dialogue-line:focus-within { border-color: var(--accent-line-strong); }
 .dialogue-row > .text-field, .dialogue-row > .ui-combo { flex: 1; min-width: 0; }
 .dialogue-row > .icon-button { flex: none; width: 24px; min-width: 24px; height: 24px; }
 .dialogue-row > .dialogue-badge { margin-right: var(--space-1); }
 .dialogue-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }
-.dialogue-field > .ui-combo { width: 100%; }
-.dialogue-audition { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
-.dialogue-audition .dialogue-warning { order: 1; width: 100%; }
+.dialogue-speaker { gap: var(--space-1); flex-wrap: wrap; }
+.dialogue-speaker > .ui-combo { flex: 1.25; }
+.dialogue-speaker .dialogue-warning { width: 100%; }
 .dialogue-layout textarea.text-field { height: auto; resize: vertical; padding: var(--space-2); min-height: 56px; width: 100%; line-height: var(--leading-normal); }
 .dialogue-caption, .dialogue-warning { font-size: var(--text-xs); color: var(--text-secondary); margin: 0; overflow-wrap: anywhere; }
 .dialogue-warning { color: var(--danger); }
