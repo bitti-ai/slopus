@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SettingsView } from "./SettingsView";
-import { loadGeneratorTemplateSettings, minimaxSingularityTemplate } from "../lib/settings";
+import { loadGeneratorTemplateSettings, minimaxSingularityTemplate, saveGeneratorTemplateSettings } from "../lib/settings";
 import { getWeightDownloadState } from "../lib/weightDownloads";
 import { cancelWeightDiscovery, clearWeightDiscovery, getWeightDiscovery, startWeightDiscovery } from "../lib/weightDiscovery";
 import { WorkQueuePanel } from "./WorkQueuePanel";
@@ -116,6 +116,30 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); clearWeightDiscovery(); delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__; });
+
+it("offers one FP8 option for plain, scaled and MXFP8 files and downloads the eligible variant", async () => {
+  const settings = loadGeneratorTemplateSettings();
+  const template = settings.templates.find(({ id }) => id === "minimax-h3-original")!;
+  template.sources!.transformer!.push(
+    { url: "https://example.com/model_fp8.safetensors", gpuModel: "Other GPU", minVramGb: 12 },
+    { url: "https://example.com/model_mxfp8.safetensors", gpuModel: "Other GPU", minVramGb: 12 },
+    { url: "https://example.com/model_int4.safetensors", gpuModel: "", minVramGb: 12 },
+  );
+  saveGeneratorTemplateSettings(settings);
+  render(<SettingsView onClose={() => undefined} />);
+  fireEvent.click(screen.getByRole("button", { name: "MiniMax H3" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit First/Last Frame generator" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Transformer weights quantization" }));
+  expect(screen.getAllByRole("option", { name: /^FP8/ })).toHaveLength(1);
+  expect(screen.getByRole("option", { name: /^INT4/ })).toBeVisible();
+  expect(screen.getByRole("option", { name: /^W4A8/ })).toBeVisible();
+  fireEvent.click(screen.getByRole("option", { name: /^FP8/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Download weights" }));
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("download_weight", expect.objectContaining({
+    url: "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+  })));
+  await waitFor(() => expect(getWeightDownloadState()).toMatchObject({ active: false, error: null }));
+});
 
 it("switches quantization per model, downloads only missing variants and reuses cached files", async () => {
   render(<SettingsView onClose={() => undefined} />);
@@ -478,21 +502,21 @@ it("stores multiple variants and their GPU and VRAM criteria in the editor", asy
   expect(groups[groups.length - 1]).toBe(advanced.closest(".ui-settings-group"));
   fireEvent.click(advanced);
   const weight = screen.getByRole("group", { name: "Transformer weights" }).closest(".settings-path") as HTMLElement;
-  const variants = within(weight).getByRole("button", { name: /^Download variants \(3\)/ });
+  const variants = within(weight).getByRole("button", { name: /^Download variants \(5\)/ });
   fireEvent.click(variants);
   expect(variants).toHaveAttribute("aria-expanded", "true");
   fireEvent.change(screen.getByLabelText("Add Transformer weights download URL"), { target: { value: "https://example.com/larger.safetensors" } });
   fireEvent.click(within(weight as HTMLElement).getByRole("button", { name: "Add URL" }));
-  const gpu = screen.getByLabelText("Transformer weights variant 4 GPU model");
+  const gpu = screen.getByLabelText("Transformer weights variant 6 GPU model");
   fireEvent.change(gpu, { target: { value: "RTX 5090" } });
   fireEvent.blur(gpu);
-  fireEvent.change(screen.getByLabelText("Transformer weights variant 4 minimum VRAM"), { target: { value: "32" } });
-  pick("Transformer weights variant 4 quantization", "FP16");
-  await waitFor(() => expect(loadGeneratorTemplateSettings().templates.find((template) => template.id === "minimax-h3-original")?.sources?.transformer?.[3]).toMatchObject({ url: "https://example.com/larger.safetensors", gpuModel: "RTX 5090", minVramGb: 32, quantization: "FP16" }));
+  fireEvent.change(screen.getByLabelText("Transformer weights variant 6 minimum VRAM"), { target: { value: "32" } });
+  pick("Transformer weights variant 6 quantization", "FP16");
+  await waitFor(() => expect(loadGeneratorTemplateSettings().templates.find((template) => template.id === "minimax-h3-original")?.sources?.transformer?.[5]).toMatchObject({ url: "https://example.com/larger.safetensors", gpuModel: "RTX 5090", minVramGb: 32, quantization: "FP16" }));
   fireEvent.click(advanced);
   expect(screen.queryByText(/Download variants/)).toBeNull();
   fireEvent.click(advanced);
-  expect(screen.getByLabelText("Transformer weights variant 4 GPU model")).toHaveValue("RTX 5090");
+  expect(screen.getByLabelText("Transformer weights variant 6 GPU model")).toHaveValue("RTX 5090");
   fireEvent.click(screen.getByRole("button", { name: "MiniMax H3" }));
   fireEvent.click(screen.getByRole("button", { name: "Edit Default generator" }));
   expect(screen.getByRole("switch", { name: "Show advanced options" })).not.toBeChecked();

@@ -383,7 +383,7 @@ it("preserves the sample links and prevents an unfinished template from being th
   expect(templateNeedsDownload(saved())).toBe(true);
   expect(loadGeneratorTemplateSettings().defaultTemplateId).toBe("");
   expect(defaultGeneratorTemplate().id).toBe("");
-  expect(Object.values(saved().sources ?? {}).flat()).toHaveLength(6);
+  expect(Object.values(saved().sources ?? {}).flat()).toHaveLength(8);
 });
 
 it.each([8, 11.4, 12, 12.01, 16, 19.4, 20, 20.01, 24, 32])("selects the Minimax weights for %s GiB of VRAM", async (vram) => {

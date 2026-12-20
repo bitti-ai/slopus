@@ -12,7 +12,7 @@ export function isQuantization(value: unknown): value is Quantization {
 export function fileQuantization(path: string): Quantization | undefined {
   const file = path.split(/[?#]/, 1)[0].split(/[\\/]/).at(-1) ?? "";
   for (const token of file.toUpperCase().split(/[^A-Z0-9]+/)) {
-    if (token === "FP8EXPERTS") return "FP8";
+    if (token === "FP8EXPERTS" || token === "MXFP8" || token === "FP8SCALED") return "FP8";
     if (isQuantization(token)) return token;
   }
 }
@@ -20,7 +20,16 @@ export function fileQuantization(path: string): Quantization | undefined {
 export const sourceQuantization = (source: WeightSource) => source.quantization ?? fileQuantization(source.url);
 
 export function matchingSources(sources: WeightSource[] = [], type?: Quantization) {
-  return type ? sources.filter((source) => sourceQuantization(source) === type) : sources;
+  if (type) {
+    // Once explicitly selected, these files compete equally with user-added
+    // sources of the same type in the downstream GPU and VRAM checks.
+    return sources.filter((source) => sourceQuantization(source) === type)
+      .map((source) => source.manualOnly ? { ...source, manualOnly: false } : source);
+  }
+  // If the user removed every Auto variant, keep the remaining files usable.
+  if (!sources.some((source) => source.manualOnly)) return sources;
+  const automatic = sources.filter((source) => !source.manualOnly);
+  return automatic.length ? automatic : sources;
 }
 
 /** Reconcile saved choices with edits to download variants and shared components.

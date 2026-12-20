@@ -20,7 +20,7 @@ const gpuSources = (sources: WeightSource[], devices: WeightGpu[]) => sources.fi
 // smallest variant, but GPU model restrictions still apply.
 export function chooseDownloadSource(sources: WeightSource[], devices: WeightGpu[]): WeightSource | null {
   return chooseWeightSource(sources, devices)
-    ?? gpuSources(sources, devices).sort((a, b) => a.minVramGb - b.minVramGb)[0] ?? null;
+    ?? gpuSources(matchingSources(sources), devices).sort((a, b) => a.minVramGb - b.minVramGb)[0] ?? null;
 }
 
 function chooseLocalSource(sources: WeightSource[], devices: WeightGpu[], links: Record<string, string>) {
@@ -143,7 +143,7 @@ export function updateWeightPath(template: GeneratorTemplate, field: EnginePathI
     const existing = sources[field] ?? [];
     const previous = template.paths[field].trim();
     if (isDownloadUrl(previous) && existing.some((source) => source.url === previous)) {
-      sources[field] = existing.map((source) => source.url === previous ? { ...source, url: value.trim(), downloadedPath: undefined } : source);
+      sources[field] = existing.map((source) => source.url === previous ? { ...source, url: value.trim(), downloadedPath: undefined, quantization: undefined, manualOnly: undefined } : source);
     } else if (!existing.some((source) => source.url === value.trim())) sources[field] = [{ url: value.trim(), gpuModel: "", minVramGb: 0 }, ...existing];
   }
   const quantization = { ...template.quantization };

@@ -48,7 +48,7 @@ it("offers image-only weights, all supported download variants and the fixed rec
   expect(templateSupportsEditing(template)).toBe(true);
   expect(generatorPathFields(template).map(({ id }) => id)).not.toContain("audioVae");
   const sources = Object.values(template.sources!).flat();
-  expect(sources).toHaveLength(6);
+  expect(sources).toHaveLength(7);
   expect(sources.every(({ url }) => url.startsWith("https://huggingface.co/Comfy-Org/MiniMax-H3-Image/resolve/main/"))).toBe(true);
   expect(sources.some(({ url }) => url.includes("qwen3.5"))).toBe(false);
   expect(templateSamplingOptions(template)).toMatchObject({ samplers: ["default", "euler"], schedulers: ["default"] });

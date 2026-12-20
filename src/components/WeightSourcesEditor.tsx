@@ -15,11 +15,11 @@ export function WeightSourcesEditor({ label, sources, disabled, onChange, tokeni
     <p className="settings-caption">If no variant fits the detected VRAM, downloading asks for confirmation. Zero leaves a variant unrestricted.</p>
     <p className="settings-caption">GPU model matches part of the device name, such as “RTX 5090”. Leave it blank for any GPU.</p>
     {sources.map((source, index) => <div className="weight-source" key={`${index}-${source.url}`}>
-      <label>Download URL<input className="text-field" aria-label={`${label} variant ${index + 1} URL`} defaultValue={source.url} disabled={disabled} onBlur={(event) => {
+      <label>Download URL{source.manualOnly && " (manual selection only)"}<input className="text-field" aria-label={`${label} variant ${index + 1} URL`} defaultValue={source.url} disabled={disabled} onBlur={(event) => {
         const value = event.target.value.trim();
         if (!isDownloadUrl(value)) { setError("Enter an HTTP or HTTPS download URL."); return; }
         setError(null);
-        if (value !== source.url) update(index, { url: value, downloadedPath: undefined, quantization: undefined });
+        if (value !== source.url) update(index, { url: value, downloadedPath: undefined, quantization: undefined, manualOnly: undefined });
       }} /></label>
       {!tokenizer && <label>Quantization<ComboBox<Quantization | "auto"> aria-label={`${label} variant ${index + 1} quantization`}
         value={source.quantization ?? "auto"} disabled={disabled}

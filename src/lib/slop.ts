@@ -17,7 +17,7 @@ const url = z.string().trim().max(8192).url().refine((value) => {
 }, "Use an HTTP or HTTPS download URL without embedded credentials.");
 const steps = z.number().int().min(2).max(MAX_GENERATION_STEPS);
 const quantization = z.enum(QUANTIZATIONS).optional();
-const sourceSchema = z.object({ url, quantization, gpuModel: z.string().max(256).default(""), minVramGb: z.number().finite().min(0).max(1048576).default(0) }).strict();
+const sourceSchema = z.object({ url, quantization, manualOnly: z.boolean().optional(), gpuModel: z.string().max(256).default(""), minVramGb: z.number().finite().min(0).max(1048576).default(0) }).strict();
 const sourcesSchema = z.object({
   transformer: z.array(sourceSchema).min(1).max(64).optional(),
   textEncoder: z.array(sourceSchema).min(1).max(64).optional(),
@@ -75,7 +75,7 @@ export function portableGenerator(template: GeneratorTemplate, library = loadLor
   const sources: PortableGenerator["sources"] = {};
   for (const field of ENGINE_PATH_FIELDS) {
     const entries = (template.sources?.[field.id] ?? []).map((source) => ({ url: source.url, gpuModel: source.gpuModel, minVramGb: source.minVramGb,
-      ...(source.quantization ? { quantization: source.quantization } : {}) }));
+      ...(source.quantization ? { quantization: source.quantization } : {}), ...(source.manualOnly ? { manualOnly: true } : {}) }));
     const path = template.paths[field.id].trim();
     if (isDownloadUrl(path) && !entries.some((source) => source.url === path)) entries.unshift({ url: path, gpuModel: "", minVramGb: 0 });
     if (path && !isDownloadUrl(path) && !entries.length) throw new Error(`${template.name}: add a download URL for ${field.label} before sharing.`);

@@ -3,7 +3,7 @@
 ## 0.4.4
 
 - Choose quantization for individual model files in generator templates. Download the selected weights, switch between cached variants or leave Auto on for GPU-based selection.
-
+- Added 15 optional weight downloads across MiniMax H3, FastH3 Omni, Viggle Animate, Krea, Fibo, MOSS and MiniMax Music 3. FP8, scaled FP8 and MXFP8 share one FP8 option. INT4 and W4A8 stay separate.
 - In References, use Add file with nothing selected to create a reference directly. Right-click the library background to add references, select all or change the view.
 - Write multi-speaker dialogue in the right panel in Audio. Name speakers, preview and assign voice references, and reorder lines without typing speaker tags.
 - Add emotion, delivery, pause and action chips to speech scripts and dialogue lines. Slopus translates them for MiniMax H3 and Drama 3.

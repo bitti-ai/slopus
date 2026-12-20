@@ -132,6 +132,8 @@ export const ANIMATE_CONDITIONING_URL = "https://huggingface.co/drbaph/Viggle-An
 export interface WeightSource {
   url: string;
   quantization?: Quantization;
+  /** Available as an explicit precision choice without changing the Auto tiers. */
+  manualOnly?: boolean;
   gpuModel: string;
   minVramGb: number;
   downloadedPath?: string;
@@ -196,7 +198,7 @@ export function chooseWeightSource(sources: WeightSource[], devices: WeightGpu[]
   // Prefer an explicit GPU match, then the highest memory tier that fits.
   // Equal-ranked alternatives keep the author's order. Unknown hardware only
   // qualifies for universal variants with no minimum memory requirement.
-  const matches = sources.filter((source) => !source.gpuModel.trim() && source.minVramGb === 0
+  const matches = matchingSources(sources).filter((source) => !source.gpuModel.trim() && source.minVramGb === 0
     || devices.some((gpu) => gpu.name.toLowerCase().includes(source.gpuModel.trim().toLowerCase())
       // Drivers reserve part of VRAM (a 32 GB card may report 31.4 GiB).
       && Math.ceil(gpu.memoryBytes / 1024 ** 3) >= source.minVramGb));
@@ -334,6 +336,12 @@ function aceMusicTemplate(): GeneratorTemplate {
   };
 }
 
+function manualVariant(url: string, minVramGb: number): WeightSource {
+  return { url, gpuModel: "", minVramGb, manualOnly: true };
+}
+
+const qwen4bBf16 = "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/text_encoders/qwen3vl_4b_bf16.safetensors";
+
 export function musicTemplates(): GeneratorTemplate[] {
   const root = "https://huggingface.co/Comfy-Org/MiniMax-Music-3/resolve/main/";
   const templates = (["yue2", "minimax_music3"] as const).map((modelType) => {
@@ -352,6 +360,8 @@ export function musicTemplates(): GeneratorTemplate[] {
           { url: root + "diffusion_models/minimax_music3_dit_fp16.safetensors", gpuModel: "", minVramGb: 5 },
         ] : []),
         { url, gpuModel: "", minVramGb: modelType === "minimax_music3" ? id === "transformer" ? 3 : id === "textEncoder" ? 9 : 1 : 0 },
+        ...(modelType === "minimax_music3" && id === "textEncoder"
+          ? [manualVariant(root + "text_encoders/minimax_music3_text_encoder_pruned_bf16.safetensors", 17)] : []),
       ]])) };
   });
   return [...templates, aceMusicTemplate()];
@@ -367,8 +377,12 @@ export function kreaImageTemplates(): GeneratorTemplate[] {
     };
     return { ...createGeneratorTemplate(`Krea 2 ${variant === "raw" ? "Raw" : "Turbo"}`, KREA_MODEL_TYPE),
       id: `krea2-${variant}`, kreaVariant: variant, defaultSteps: variant === "raw" ? 52 : 8, paths,
-      sources: Object.fromEntries(Object.entries(paths).filter(([, url]) => url).map(([id, url]) =>
-        [id, [{ url, gpuModel: "", minVramGb: id === "transformer" ? 14 : id === "textEncoder" ? 5 : 0 }]])),
+      sources: {
+        transformer: [{ url: paths.transformer, gpuModel: "", minVramGb: 14 },
+          manualVariant(`${root}diffusion_models/krea2_${variant}_bf16.safetensors`, 27)],
+        textEncoder: [{ url: paths.textEncoder, gpuModel: "", minVramGb: 5 }, manualVariant(qwen4bBf16, 9)],
+        videoVae: [{ url: paths.videoVae, gpuModel: "", minVramGb: 0 }],
+      },
     };
   });
 }
@@ -415,6 +429,7 @@ export function minimaxImageTemplate(): GeneratorTemplate {
         { url: `${root}diffusion_models/minimax_h3_image_pruned_bf16.safetensors`, gpuModel: "", minVramGb: 48 },
         { url: paths.transformer, gpuModel: "", minVramGb: 24 },
         { url: `${root}diffusion_models/minimax_h3_image_pruned_w4a8.safetensors`, gpuModel: "", minVramGb: 13 },
+        manualVariant(`${root}diffusion_models/minimax_h3_image_pruned_nvfp4.safetensors`, 13),
       ],
       textEncoder: [
         { url: `${root}text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors`, gpuModel: "", minVramGb: 32 },
@@ -434,7 +449,9 @@ export function mossImageTemplate(): GeneratorTemplate {
     tokenizer: "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT/resolve/main/tokenizer/tokenizer.json",
     audioVae: "",
   };
-  const sources = Object.fromEntries(Object.entries(paths).filter(([, url]) => url).map(([id, url]) => [id, [{ url, gpuModel: "", minVramGb: 0 }]]));
+  const sources: NonNullable<GeneratorTemplate["sources"]> = Object.fromEntries(Object.entries(paths).filter(([, url]) => url).map(([id, url]) => [id, [{ url, gpuModel: "", minVramGb: 0 }]]));
+  sources.transformer!.push(manualVariant(root + "diffusion_models/moss_image_sft_bf16.safetensors", 11));
+  sources.textEncoder!.push(manualVariant(root + "text_encoders/qwen3.5_9b_bf16.safetensors", 20));
   return { id: "moss-image", name: "MOSS Image", modelType: MOSS_MODEL_TYPE, editingModel: false, defaultSteps: 50, attention: "flash2", paths, sources };
 }
 
@@ -445,7 +462,9 @@ export function fiboImageTemplate(): GeneratorTemplate {
     textEncoder: `${root}text_encoders/qwen3vl_4b_int8_convrot.safetensors`,
     videoVae: `${root}vae/flux2-vae.safetensors`, tokenizer: "", audioVae: "",
   };
-  const sources = Object.fromEntries(Object.entries(paths).filter(([, url]) => url).map(([id, url]) => [id, [{ url, gpuModel: "", minVramGb: 0 }]]));
+  const sources: NonNullable<GeneratorTemplate["sources"]> = Object.fromEntries(Object.entries(paths).filter(([, url]) => url).map(([id, url]) => [id, [{ url, gpuModel: "", minVramGb: 0 }]]));
+  sources.transformer!.push(manualVariant(root + "diffusion_models/fibo2_edit_turbo_bf16.safetensors", 17));
+  sources.textEncoder!.push(manualVariant(qwen4bBf16, 9));
   return { id: "fibo2-edit-turbo", name: "Fibo 2.0 Edit Turbo", modelType: FIBO_MODEL_TYPE, editingModel: true, defaultSteps: 4, attention: "flash2", paths, sources };
 }
 
@@ -454,11 +473,17 @@ export function fiboBaseTemplate(): GeneratorTemplate {
   const transformer = "https://huggingface.co/Comfy-Org/Fibo-2.0/resolve/main/diffusion_models/fibo2_dev_int8_convrot.safetensors";
   return { ...template, id: "fibo2-base", name: "Fibo 2.0 Base", editingModel: false,
     paths: { ...template.paths, transformer },
-    sources: { ...template.sources, transformer: [{ url: transformer, gpuModel: "", minVramGb: 0 }] } };
+    sources: { ...template.sources, transformer: [{ url: transformer, gpuModel: "", minVramGb: 0 },
+      manualVariant("https://huggingface.co/Comfy-Org/Fibo-2.0/resolve/main/diffusion_models/fibo2_dev_bf16.safetensors", 17)] } };
 }
 
 const MINIMAX_REF2VA_W4A8_URL = "https://huggingface.co/koongrizzly/MiniMax_H3_int4_W4A8_ConvRot_Pruned/resolve/main/diffusion_models/minimax_h3_ref2va_hybrid_b20-49_pruned_w4a8_mixed.safetensors";
 const MINIMAX_FL2VA_W4A8_URL = "https://huggingface.co/Winnougan/MiniMax-H3-INT4_Convrot_ComfyUI/resolve/main/minimax_h3_fl2va_pruned-w4a8_convrot_pruned.safetensors";
+
+function h3ManualVariants(model: "fl2va" | "ref2va"): WeightSource[] {
+  const root = `https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_${model}_pruned_`;
+  return [manualVariant(root + "bf16.safetensors", 41), manualVariant(root + "fp8_scaled.safetensors", 21)];
+}
 
 export function minimaxOriginalTemplate(): GeneratorTemplate {
   const root = "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/";
@@ -473,6 +498,7 @@ export function minimaxOriginalTemplate(): GeneratorTemplate {
     { url: paths.transformer, gpuModel: "", minVramGb: 21 },
     { url: MINIMAX_FL2VA_W4A8_URL, gpuModel: "", minVramGb: 13 },
     { url: "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_w6a8.safetensors", gpuModel: "", minVramGb: 16 },
+    ...h3ManualVariants("fl2va"),
   ];
   return { id: "minimax-h3-original", name: "First/Last Frame", modelType: MINIMAX_H3_MODEL_TYPE, defaultSteps: 20, attention: "sage2", paths, sources };
 }
@@ -493,6 +519,7 @@ export function minimaxReferencesTemplate(): GeneratorTemplate {
     { url: template.paths.transformer, gpuModel: "", minVramGb: 21 },
     { url: MINIMAX_REF2VA_W4A8_URL, gpuModel: "", minVramGb: 13 },
     { url: "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_w6a8.safetensors", gpuModel: "", minVramGb: 16 },
+    ...h3ManualVariants("ref2va"),
   ] } };
 }
 
@@ -504,7 +531,8 @@ export function minimaxFastTemplate(): GeneratorTemplate {
     paths: { ...template.paths, videoVae },
     sources: { ...template.sources,
       transformer: [{ url: template.paths.transformer, gpuModel: "", minVramGb: 22 },
-        { url: "https://huggingface.co/berryber09/FastH3-OmniRef-8step-pruned-w4a8/resolve/main/fasth3_omniref_8step_pruned_w4a8.safetensors", gpuModel: "", minVramGb: 17 }],
+        { url: "https://huggingface.co/berryber09/FastH3-OmniRef-8step-pruned-w4a8/resolve/main/fasth3_omniref_8step_pruned_w4a8.safetensors", gpuModel: "", minVramGb: 17 },
+        manualVariant("https://huggingface.co/FastVideo/FastH3-Omni-Comfy/resolve/main/diffusion_models/fasth3_omniref_8step_pruned_bf16.safetensors", 45)],
       videoVae: [{ url: videoVae, gpuModel: "", minVramGb: 3 }] },
   };
 }
@@ -541,7 +569,8 @@ export function viggleAnimateTemplate(): GeneratorTemplate {
     additionalSafetensors: [{ id: "animate-conditioning", name: "Animate conditioning", url: ANIMATE_CONDITIONING_URL, role: "promptEmbedding" }],
     loras: [{ loraId: VIGGLE_ANIMATE_LORA.id, enabled: true, strength: 1 }],
     paths: { ...template.paths, transformer },
-    sources: { ...template.sources, transformer: [{ url: transformer, gpuModel: "", minVramGb: 21 }] },
+    sources: { ...template.sources, transformer: [{ url: transformer, gpuModel: "", minVramGb: 21 },
+      manualVariant("https://huggingface.co/DeepBeepMeep/MiniMax-H3/resolve/main/Viggle-Animate-pruned_rank8_bf16.safetensors", 41)] },
   };
 }
 
@@ -568,10 +597,18 @@ export function newH3Templates(): GeneratorTemplate[] {
   ];
 }
 
+const CATALOG_VERSION = 32;
+const bundledTemplates = () => [
+  minimaxOriginalTemplate(), minimaxReferencesTemplate(), minimaxFastTemplate(), minimaxSingularityTemplate(),
+  viggleAnimateTemplate(), mossImageTemplate(), fiboImageTemplate(), fiboBaseTemplate(), ...musicTemplates(),
+  ...kreaImageTemplates(), minimaxSingularityV2Template(), minimaxImageTemplate(), ...newH3Templates(),
+  ideogramImageTemplate(), drama3Template(),
+];
+
 const initialTemplateSettings = (paths = EMPTY_ENGINE_SETTINGS): GeneratorTemplateSettings => normalizeTemplateSettings({
-  templates: [{ id: "default", name: "Default", modelType: MINIMAX_H3_MODEL_TYPE, defaultSteps: DEFAULT_GENERATION_STEPS, attention: "sage2", paths: copyPaths(paths) }, minimaxOriginalTemplate(), minimaxReferencesTemplate(), minimaxFastTemplate(), minimaxSingularityTemplate(), viggleAnimateTemplate(), mossImageTemplate(), fiboImageTemplate(), fiboBaseTemplate(), ...musicTemplates(), ...kreaImageTemplates(), minimaxSingularityV2Template(), minimaxImageTemplate(), ...newH3Templates(), ideogramImageTemplate(), drama3Template()],
+  templates: [{ id: "default", name: "Default", modelType: MINIMAX_H3_MODEL_TYPE, defaultSteps: DEFAULT_GENERATION_STEPS, attention: "sage2", paths: copyPaths(paths) }, ...bundledTemplates()],
   defaultTemplateId: "default",
-  catalogVersion: 31,
+  catalogVersion: CATALOG_VERSION,
 })!;
 
 const normalizeTemplateSettings = (value: unknown, shareComponents = true): GeneratorTemplateSettings | null => {
@@ -605,6 +642,7 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
         if (!source || typeof source.url !== "string" || !isDownloadUrl(source.url)) return [];
         return [{ url: source.url.trim(), gpuModel: typeof source.gpuModel === "string" ? source.gpuModel : "",
           ...(isQuantization(source.quantization) ? { quantization: source.quantization } : {}),
+          ...(source.manualOnly === true ? { manualOnly: true } : {}),
           minVramGb: typeof source.minVramGb === "number" && Number.isFinite(source.minVramGb) ? Math.max(0, source.minVramGb) : 0,
           ...(typeof source.downloadedPath === "string" ? { downloadedPath: source.downloadedPath } : {}) }];
       }) : [];
@@ -649,7 +687,8 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
     ...shared,
     defaultTemplateId: !shareComponents ? requestedDefault : shared.templates.find((template) => template.id === requestedDefault && templateUsable(template))?.id
       ?? shared.templates.find(templateUsable)?.id ?? "",
-    catalogVersion: typeof record.catalogVersion === "number" && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31].includes(record.catalogVersion) ? record.catalogVersion : 0,
+    catalogVersion: typeof record.catalogVersion === "number" && Number.isInteger(record.catalogVersion)
+      && record.catalogVersion >= 1 && record.catalogVersion <= CATALOG_VERSION ? record.catalogVersion : 0,
   };
 };
 
@@ -916,7 +955,7 @@ export function loadGeneratorTemplateSettings(): GeneratorTemplateSettings {
                 && source.minVramGb === 12 && !source.gpuModel.trim() ? { ...source, minVramGb: 13 } : source);
             // Add only the new variants; retain removals of older catalog sources.
             const previousUrls = [canonical(catalog!.paths.transformer), MINIMAX_FL2VA_W4A8_URL, MINIMAX_REF2VA_W4A8_URL];
-            const missing = defaults.filter((source) => !previousUrls.includes(canonical(source.url))
+            const missing = defaults.filter((source) => !source.manualOnly && !previousUrls.includes(canonical(source.url))
               && !sources.some((entry) => canonical(entry.url) === canonical(source.url)));
             return { ...template, sources: { ...template.sources, transformer: [...retained, ...missing] } };
           });
@@ -1005,6 +1044,26 @@ export function loadGeneratorTemplateSettings(): GeneratorTemplateSettings {
         if ((normalized.catalogVersion ?? 0) < 31) {
           if (!normalized.templates.some(({ id }) => id === DRAMA3_MODEL_TYPE)) normalized.templates.push(drama3Template());
           normalized.catalogVersion = 31;
+          localStorage.setItem(GENERATOR_TEMPLATES_KEY, JSON.stringify(normalized));
+        }
+        if ((normalized.catalogVersion ?? 0) < 32) {
+          const bundled = bundledTemplates();
+          const canonical = (url: string) => url.trim().replace("/blob/", "/resolve/");
+          for (const template of normalized.templates) {
+            const original = bundled.find(({ id, modelType }) => id === template.id && modelType === template.modelType);
+            if (!original) continue;
+            for (const field of ["transformer", "textEncoder"] as const) {
+              const existing = template.sources?.[field];
+              const defaults = original.sources?.[field];
+              if (!existing?.length || !defaults) continue;
+              // Only extend roles that still use a bundled source. Preserve custom
+              // replacements, local paths, GPU rules and existing downloaded files.
+              const urls = new Set(existing.map(({ url }) => canonical(url)));
+              if (!defaults.some((source) => !source.manualOnly && urls.has(canonical(source.url)))) continue;
+              existing.push(...defaults.filter((source) => source.manualOnly && !urls.has(canonical(source.url))));
+            }
+          }
+          normalized.catalogVersion = 32;
           localStorage.setItem(GENERATOR_TEMPLATES_KEY, JSON.stringify(normalized));
         }
         const shared = normalizeTemplateSettings(normalized)!;
@@ -1125,10 +1184,10 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
   }
   // A LAN worker receives URLs for weights it should download itself.
   const remote = !localSpeech && remoteWorkerSelected();
-  if (remote && shifts.quantization && sources) {
+  if (remote && sources) {
     sources = { ...sources };
     for (const { id } of ENGINE_PATH_FIELDS) {
-      if (shifts.quantization[id]) sources[id] = matchingSources(sources[id], shifts.quantization[id]);
+      if (sources[id]) sources[id] = matchingSources(sources[id], shifts.quantization?.[id]);
     }
   }
   const options: ProviderSetting["options"] = { ...(base?.options ?? {}), attention, inferenceBackend: loadInferenceBackend() };

@@ -84,11 +84,11 @@ describe("generator templates", () => {
     singularity.sources!.transformer = [singularity.sources!.transformer![0]];
     saveGeneratorTemplateSettings({ templates: [original, fast, singularity], defaultTemplateId: "", catalogVersion: 20 });
     const migrated = loadGeneratorTemplateSettings();
-    expect(migrated.catalogVersion).toBe(31);
+    expect(migrated.catalogVersion).toBe(32);
     expect(migrated.templates.map(({ id }) => id)).toEqual([original.id, fast.id, singularity.id, "minimax-h3-singularity-v2", "minimax-h3-image", ...newH3Templates().map(({ id }) => id), "ideogram-4.6", "ace_music_v1_flash", "drama3"]);
     expect(migrated.templates[0]).toMatchObject({ name: original.name, defaultSteps: 27, paths: { transformer: cached },
-      sources: { transformer: [original.sources!.transformer![0], { ...original.sources!.transformer![1], minVramGb: 13 }, custom, minimaxOriginalTemplate().sources!.transformer![2]] } });
-    expect(migrated.templates[1].sources!.transformer).toEqual([fast.sources!.transformer![0], minimaxFastTemplate().sources!.transformer![1]]);
+      sources: { transformer: [original.sources!.transformer![0], { ...original.sources!.transformer![1], minVramGb: 13 }, custom, ...minimaxOriginalTemplate().sources!.transformer!.slice(2)] } });
+    expect(migrated.templates[1].sources!.transformer).toEqual([fast.sources!.transformer![0], ...minimaxFastTemplate().sources!.transformer!.slice(1)]);
     expect(migrated.templates[2].sources!.transformer).toEqual(minimaxSingularityTemplate().sources!.transformer);
     expect(loadGeneratorTemplateSettings()).toEqual(migrated);
     migrated.templates = [migrated.templates[0]];
@@ -167,7 +167,7 @@ describe("generator templates", () => {
     saveGeneratorTemplateSettings({ ...settings, catalogVersion: 29, templates: [ace, copy] });
     const upgraded = loadGeneratorTemplateSettings();
     expect(upgraded.templates.map(t => t.name)).toEqual(["ACE Music Flash", "Ace Music Flash", "Drama 3"]);
-    expect(upgraded.catalogVersion).toBe(31);
+    expect(upgraded.catalogVersion).toBe(32);
 
     saveGeneratorTemplateSettings({ ...settings, catalogVersion: 29, templates: [{ ...ace, name: "My composer" }] });
     expect(loadGeneratorTemplateSettings().templates[0].name).toBe("My composer");
@@ -212,7 +212,7 @@ describe("generator templates", () => {
       sources: { ...template.sources, transformer: [{ ...int8, downloadedPath: cached }, customFp16, custom] } };
     saveGeneratorTemplateSettings({ templates: [previous], defaultTemplateId: previous.id, catalogVersion: 18 });
     const upgraded = loadGeneratorTemplateSettings();
-    expect(upgraded.catalogVersion).toBe(31);
+    expect(upgraded.catalogVersion).toBe(32);
     expect(upgraded.templates[0]).toMatchObject({ name: "My music", paths: { transformer: cached },
       sources: { transformer: [fp32, { ...int8, downloadedPath: cached }, customFp16, custom] } });
     expect(loadGeneratorTemplateSettings()).toEqual(upgraded);
@@ -232,7 +232,7 @@ describe("generator templates", () => {
     const music3 = musicTemplates()[1];
     saveGeneratorTemplateSettings({ templates: [yue, custom, music3], defaultTemplateId: yue.id, catalogVersion: 21 });
     const updated = loadGeneratorTemplateSettings();
-    expect(updated.catalogVersion).toBe(31);
+    expect(updated.catalogVersion).toBe(32);
     expect(updated.templates.map(template => template.defaultSteps)).toEqual([6, 12, 30, 6, 8, 2, 4, 6, 6, 12, 16, drama3Template().defaultSteps]);
     saveGeneratorTemplateSettings({ ...updated, templates: updated.templates.map(template => ({ ...template, defaultSteps: 32 })) });
     expect(loadGeneratorTemplateSettings().templates.filter(template => template.modelType !== "h3_image").every(template => template.defaultSteps === 32)).toBe(true);
@@ -246,7 +246,7 @@ describe("generator templates", () => {
       sources: { transformer: [{ ...int8, downloadedPath: cached }] } };
     saveGeneratorTemplateSettings({ templates: [previous], defaultTemplateId: previous.id, catalogVersion: 16 });
     const upgraded = loadGeneratorTemplateSettings();
-    expect(upgraded.catalogVersion).toBe(31);
+    expect(upgraded.catalogVersion).toBe(32);
     expect(upgraded.templates[0]).toMatchObject({ name: "My music", paths: { transformer: cached },
       sources: { transformer: [template.sources!.transformer![0], { ...int8, downloadedPath: cached }] } });
     expect(loadGeneratorTemplateSettings()).toEqual(upgraded);
@@ -432,7 +432,8 @@ describe("generator templates", () => {
     expect(original.name).toBe("First/Last Frame");
     expect(references).toEqual({ ...original, id: "minimax-h3-references", name: "References",
       paths: { ...original.paths, transformer },
-      sources: { ...original.sources, transformer: [{ ...original.sources!.transformer![0], url: transformer }, { url: "https://huggingface.co/koongrizzly/MiniMax_H3_int4_W4A8_ConvRot_Pruned/resolve/main/diffusion_models/minimax_h3_ref2va_hybrid_b20-49_pruned_w4a8_mixed.safetensors", gpuModel: "", minVramGb: 13 }, { url: "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_w6a8.safetensors", gpuModel: "", minVramGb: 16 }] },
+      sources: { ...original.sources, transformer: [{ ...original.sources!.transformer![0], url: transformer }, { url: "https://huggingface.co/koongrizzly/MiniMax_H3_int4_W4A8_ConvRot_Pruned/resolve/main/diffusion_models/minimax_h3_ref2va_hybrid_b20-49_pruned_w4a8_mixed.safetensors", gpuModel: "", minVramGb: 13 }, { url: "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_w6a8.safetensors", gpuModel: "", minVramGb: 16 },
+        ...original.sources!.transformer!.slice(3).map((source) => ({ ...source, url: source.url.replace("fl2va", "ref2va") }))] },
     });
     expect(loadGeneratorTemplateSettings().templates.map(({ name }) => name)).toEqual(["Default", "First/Last Frame", "References", "FastH3 Omni", "Singularity", "Animate", "MOSS Image", "Fibo 2.0 Edit Turbo", "Fibo 2.0 Base", "YuE2", "MiniMax Music3", "ACE Music Flash", "Krea 2 Turbo", "Krea 2 Raw", "Singularity v2", "MiniMax H3 Image", ...newH3Templates().map(({ name }) => name), "Ideogram 4.6", "Drama 3"]);
   });
@@ -451,7 +452,7 @@ describe("generator templates", () => {
     expect(generatorOwned(settings.templates[2])).toEqual(generatorOwned(minimaxFastTemplate()));
     expect(generatorOwned(settings.templates[3])).toEqual(generatorOwned(minimaxSingularityTemplate()));
     expect(settings.defaultTemplateId).toBe(template.id);
-    expect(settings.catalogVersion).toBe(31);
+    expect(settings.catalogVersion).toBe(32);
     expect(loadGeneratorTemplateSettings()).toEqual(settings);
     saveGeneratorTemplateSettings({ ...settings, templates: [settings.templates[0]] });
     expect(loadGeneratorTemplateSettings().templates).toHaveLength(1);
@@ -472,7 +473,7 @@ describe("generator templates", () => {
     const settings = loadGeneratorTemplateSettings();
     expect(generatorOwned(settings.templates)).toEqual(generatorOwned([custom, minimaxSingularityTemplate(), viggleAnimateTemplate(), mossImageTemplate(), fiboImageTemplate(), fiboBaseTemplate(), ...musicTemplates(), ...kreaImageTemplates(), minimaxSingularityV2Template(), minimaxImageTemplate(), ...newH3Templates(), ideogramImageTemplate(), drama3Template()]));
     expect(settings.defaultTemplateId).toBe(custom.id);
-    expect(settings.catalogVersion).toBe(31);
+    expect(settings.catalogVersion).toBe(32);
     expect(loadGeneratorTemplateSettings()).toEqual(settings);
     saveGeneratorTemplateSettings({ ...settings, templates: [custom] });
     expect(generatorOwned(loadGeneratorTemplateSettings().templates)).toEqual(generatorOwned([custom]));
@@ -514,7 +515,8 @@ describe("generator templates", () => {
     const videoVae = "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors";
     expect(fast).toEqual({ ...original, id: "minimax-h3-fast", name: "FastH3 Omni", defaultSteps: 8,
       paths: { ...original.paths, transformer, videoVae },
-      sources: { ...original.sources, transformer: [{ url: transformer, gpuModel: "", minVramGb: 22 }, { url: "https://huggingface.co/berryber09/FastH3-OmniRef-8step-pruned-w4a8/resolve/main/fasth3_omniref_8step_pruned_w4a8.safetensors", gpuModel: "", minVramGb: 17 }],
+      sources: { ...original.sources, transformer: [{ url: transformer, gpuModel: "", minVramGb: 22 }, { url: "https://huggingface.co/berryber09/FastH3-OmniRef-8step-pruned-w4a8/resolve/main/fasth3_omniref_8step_pruned_w4a8.safetensors", gpuModel: "", minVramGb: 17 },
+        { url: transformer.replace("int8_convrot", "bf16"), gpuModel: "", minVramGb: 45, manualOnly: true }],
         videoVae: [{ url: videoVae, gpuModel: "", minVramGb: 3 }] },
     });
     saveGeneratorTemplateSettings({ templates: [fast], defaultTemplateId: "", catalogVersion: 4 });
@@ -537,7 +539,7 @@ describe("generator templates", () => {
     localStorage.setItem("slopus.generator-templates.v1", JSON.stringify({ templates: [template], catalogVersion: 8 }));
     const settings = loadGeneratorTemplateSettings();
     expect(generatorOwned(settings.templates)).toEqual(generatorOwned([minimaxFastTemplate(), mossImageTemplate(), fiboImageTemplate(), fiboBaseTemplate(), ...musicTemplates(), ...kreaImageTemplates(), minimaxSingularityV2Template(), minimaxImageTemplate(), ...newH3Templates(), ideogramImageTemplate(), drama3Template()]));
-    expect(settings.catalogVersion).toBe(31);
+    expect(settings.catalogVersion).toBe(32);
     expect(templateNeedsDownload(settings.templates[0])).toBe(true);
     expect(loadGeneratorTemplateSettings()).toEqual(settings);
   });
@@ -552,11 +554,11 @@ describe("generator templates", () => {
     const otherPaths = { ...template.paths };
     localStorage.setItem("slopus.generator-templates.v1", JSON.stringify({ templates: [template], catalogVersion: 10 }));
     const settings = loadGeneratorTemplateSettings();
-    expect(settings.catalogVersion).toBe(31);
+    expect(settings.catalogVersion).toBe(32);
     expect(settings.templates).toHaveLength(17);
     expect(settings.templates[0]).toMatchObject({ id: template.id, name: "FastH3 Omni", defaultSteps: 8,
       paths: { ...otherPaths, transformer: minimaxFastTemplate().paths.transformer },
-      sources: { transformer: [{ url: minimaxFastTemplate().paths.transformer, gpuModel: "RTX 5090", minVramGb: 24 }, minimaxFastTemplate().sources!.transformer![1]] } });
+      sources: { transformer: [{ url: minimaxFastTemplate().paths.transformer, gpuModel: "RTX 5090", minVramGb: 24 }, ...minimaxFastTemplate().sources!.transformer!.slice(1)] } });
     expect(settings.templates[0].sources!.transformer![0].downloadedPath).toBeUndefined();
     expect(loadGeneratorTemplateSettings()).toEqual(settings);
   });
@@ -648,7 +650,7 @@ describe("generator templates", () => {
     template.paths[field] = downloadedPath;
     localStorage.setItem("slopus.generator-templates.v1", JSON.stringify({ templates: [template], catalogVersion: 1 }));
     const settings = loadGeneratorTemplateSettings();
-    expect(settings.catalogVersion).toBe(31);
+    expect(settings.catalogVersion).toBe(32);
     expect(settings.templates[0].paths[field]).toBe(downloadedPath);
     expect(settings.templates[0].sources![field]).toEqual(minimaxOriginalTemplate().sources![field]!.map((source, index) =>
       index === 0 ? { ...source, downloadedPath } : source));
@@ -683,7 +685,7 @@ describe("generator templates", () => {
     localStorage.setItem("slopus.generator-templates.v1", JSON.stringify({ templates: [template], defaultTemplateId: template.id, catalogVersion: 2 }));
     const settings = loadGeneratorTemplateSettings();
     const migrated = settings.templates[0];
-    expect(settings.catalogVersion).toBe(31);
+    expect(settings.catalogVersion).toBe(32);
     expect(migrated.sources!.textEncoder).toEqual([
       { url: originalUrl, gpuModel: "", minVramGb: 16, ...(selection === "cached original" ? { downloadedPath: cachedOriginal } : {}) },
       custom,

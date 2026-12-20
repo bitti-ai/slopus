@@ -27,6 +27,15 @@ template. The menu shows which variants are downloaded and their minimum VRAM.
 Use **Download weights** to fetch missing files. Switching back to a downloaded
 variant reuses its local copy. Selecting **Auto** restores hardware selection.
 
+**FP8** groups plain FP8, scaled FP8 and MXFP8 downloads. When several files
+share a label, GPU and VRAM rules choose among them. **INT4** and **W4A8**
+remain separate. Each file still needs a compatible runtime.
+
+The new BF16, scaled FP8 and H3 Image NVFP4 alternatives are manual choices.
+They leave the existing Auto tiers unchanged. The new VRAM thresholds are
+estimates based on file size. Actual usage depends on the backend, offloading
+and generation settings. You can adjust the thresholds in **Download variants**.
+
 Single-format files show their precision when known. The H3 video VAE menu
 lists separate FP16 and INT8 models. Choosing a text encoder precision affects
 only the current template. Changing the shared encoder itself still affects
@@ -127,7 +136,8 @@ Generator payloads carry no machine IDs or paths. `sources` maps the existing
 weight roles (`transformer`, `textEncoder`, `videoVae`, `audioVae`, optional
 `tokenizer`) to ordered variant arrays. Each variant has `url`, optional
 `gpuModel` (default empty), optional `minVramGb` (default zero) and optional
-`quantization` for explicitly labeled files. The template's optional
+`quantization` for explicitly labeled files. A source with `manualOnly` set to
+true is excluded from Auto while automatic sources exist. The template's optional
 `quantization` object maps model roles to selected types. Omitted roles use Auto.
 Prompt mode
 requires the four model roles; Animate requires transformer and both VAEs, plus
