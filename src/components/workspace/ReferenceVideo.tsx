@@ -1,3 +1,4 @@
+import { ReferenceMediaControls } from "./ReferenceMediaControls";
 import { Add16, Cut16, Delete14, Pause14, Play14 } from "../ui/icons";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ContentDialog, SelectorBar } from "../ui";
@@ -179,7 +180,7 @@ function ReferenceVideoEditor({ folderPath, reference, onChange, onSavingChange 
     }} />
     {error && <p role="alert">{error}</p>}
     {!url && !error && <p>Loading video preview…</p>}
-    {url && <video ref={video} className="reference-video-preview" src={url} controls preload="metadata" aria-label={`${reference.name} video preview`}
+    {url && <video ref={video} className="reference-video-preview" src={url} preload="metadata" aria-label={`${reference.name} video preview`}
       muted={mode === "frames" || reference.video?.includeAudio === false}
       onLoadedMetadata={(event) => {
         const duration = event.currentTarget.duration;
@@ -203,6 +204,8 @@ function ReferenceVideoEditor({ folderPath, reference, onChange, onSavingChange 
       onLoadedData={() => setFrameReady(true)}
       onPause={() => { selectionPlayback.current = false; setPreviewing(false); }}
       onError={() => { setFrameReady(false); setError("This computer cannot preview this video codec."); }} />}
+    {url && <ReferenceMediaControls media={video} onError={setError} disabled={capturing} showSeek={mode === "video"}
+      sound={mode === "video" && reference.video?.includeAudio !== false} onSeek={() => { if (selectionPlayback.current) stop(); }} />}
     {mode === "frames" && <section className="reference-frames" aria-label="Reference frames">
       <p>Scrub the video and add the frames you want to use as image references. Select up to 9 frames.</p>
       {sourceDuration !== null && <>

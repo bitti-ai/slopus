@@ -731,6 +731,7 @@ fn validator_accepts_every_boundary_the_frontend_schema_allows() {
         "location",
         "style",
         "audio",
+        "speaker",
     ] {
         let mut config = fixture();
         config.references[0].intended_use = vec![intent.into()];

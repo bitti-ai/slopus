@@ -1,3 +1,4 @@
+import { ReferenceMediaControls } from "./ReferenceMediaControls";
 import { useEffect, useRef, useState } from "react";
 import { videoHasAudio } from "../../lib/lipsync";
 import { readMediaFileUrl } from "../../lib/persistence";
@@ -70,12 +71,11 @@ export function LipsyncPreview({ reference, folderPath }: { reference: ProjectRe
   return <>
     <PropSection title="Vocal track" persistKey="references.vocals" summary={referenceTime(data.durationSeconds)}>
       {error && <InfoBar severity="error" title="Couldn’t play vocals" message={error} />}
-      <audio className="lipsync-player" ref={player} src={url} controls aria-label="Vocal track"
+      <audio ref={player} src={url} preload="metadata" aria-label="Vocal track"
         onTimeUpdate={event => setPosition(event.currentTarget.currentTime)} onEnded={() => setPosition(-1)} />
+      {url && <ReferenceMediaControls media={player} onError={setError} />}
     </PropSection>
     <PropSection title="Transcript" persistKey="references.transcript" summary={data.language.toUpperCase()}>
-      <div className="lipsync-transcript">
-        <p>{data.text}</p>
         <div className="lipsync-cues" aria-label="Timed words">
           {data.cues.map(({ startSeconds, endSeconds, text }, index) =>
             <button type="button" key={index} disabled={!url}
@@ -89,7 +89,6 @@ export function LipsyncPreview({ reference, folderPath }: { reference: ProjectRe
               <span>{referenceTime(startSeconds)} – {referenceTime(endSeconds)}</span>{text}
             </button>)}
         </div>
-      </div>
     </PropSection>
   </>;
 }

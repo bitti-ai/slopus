@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { SliderNumberInput } from "./SliderNumberInput";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
 import { isReferenceDescribed, projectItemPath, referenceImages, sceneFrameInputs, type ProjectConfig, type ProjectReference, type ProjectReferenceImage } from "../../lib/project";
-import { activeReferenceRefmods, isVideoReference } from "../../lib/project";
+import { activeReferenceRefmods, isProjectSpeaker, isVideoReference } from "../../lib/project";
 import {
   composeLocationPrompt,
   composeClothingPrompt,
@@ -52,6 +52,7 @@ import { isMenuKey } from "./SceneBoard";
  *  it used to be printed: a path is a fact about the disk, not about the
  *  reference, and neither the card nor the inspector does anything with it. */
 const referenceCategory = (reference: ProjectReference) =>
+  reference.kind === "audio" ? (isProjectSpeaker(reference) ? "Speaker" : "Uncategorized") :
   reference.kind === "lipsync" ? "Lipsync" : referenceTypeLabel(referenceType(reference));
 
 const referenceKindLabel = (reference: ProjectReference) => {
@@ -357,7 +358,7 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
         id: `refmod-${crypto.randomUUID()}`, name: file.name, relativePath: file.relativePath, sourcePath: file.sourcePath, strength: 1, copies: 1,
       }));
       const patch: Partial<ProjectReference> = sound ? {
-        kind: "audio", relativePath: null, sourcePath: sound.sourcePath, audio, video: undefined, images: [],
+        kind: "audio", intendedUse: isProjectSpeaker(target) ? ["speaker"] : [], subcategory: "", relativePath: null, sourcePath: sound.sourcePath, audio, video: undefined, images: [],
       } : {
         ...(clip ? { kind: "video", relativePath: null, sourcePath: clip.sourcePath, video } : {}),
         images: [...(clip ? referenceImages(target) : target.images ?? []), ...images],
@@ -462,7 +463,6 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
   };
 
   const openLibraryMenu = (source: MouseEvent | KeyboardEvent) => menu.open(source, [
-    { label: "Reference browser", icon: <Add16 />, onSelect: openReferenceBrowser },
     { label: "Add file…", icon: <ImageAdd16 />, disabled: importingFiles, onSelect: () => void addFiles() },
     { label: "Add empty", icon: <TextFile16 />, onSelect: addEmptyReference },
     { separator: true },
@@ -583,7 +583,7 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
                 role="option"
                 className="reference-tile ui-selectable ui-selectable--card"
                 aria-label={`${ref.name} ${referenceKindLabel(ref)}`}
-                data-tooltip={ref.lipsync?.text ?? (isReferenceDescribed(ref) ? ref.description : `${ref.name} · not described yet`)}
+                data-tooltip={ref.lipsync ? ref.name : (isReferenceDescribed(ref) ? ref.description : `${ref.name} · not described yet`)}
                 {...itemProps(ref)}
               >
                 {art(ref)}
@@ -604,7 +604,7 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
                   {ordered.map((ref) => {
                     const users = usedBy(ref.id).length;
                     return <tr key={ref.id} className={selectedIds.has(ref.id) ? "reference-row--selected" : undefined} aria-label={`${ref.name} ${referenceKindLabel(ref)}`} {...itemProps(ref)}>
-                      <td><span className="reference-row__name"><span className="reference-row__icon" aria-hidden="true">{ref.lipsync ? <Audio16 /> : referenceImages(ref).length || ref.kind === "video" ? <ImageAdd14 /> : <TextFile14 />}</span><span>{ref.name}</span></span></td>
+                      <td><span className="reference-row__name"><span className="reference-row__icon" aria-hidden="true">{ref.lipsync || ref.kind === "audio" ? <Audio16 /> : referenceImages(ref).length || ref.kind === "video" ? <ImageAdd14 /> : <TextFile14 />}</span><span>{ref.name}</span></span></td>
                       <td>{referenceCategory(ref)}</td>
                       <td>{referenceContents(ref)}</td>
                       <td>{users === 0 ? "—" : users === 1 ? "1 scene" : `${users} scenes`}</td>
@@ -637,7 +637,7 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
             onChange={(event) => update(selected.id, { name: event.target.value || "Untitled reference" })}
           /></h2>}
         meta={[
-          ...(selected.lipsync ? [] : [selectedType === "custom" ? "Uncategorized" : referenceTypeLabel(selectedType)]),
+          ...(selected.lipsync ? [] : [referenceCategory(selected)]),
           referenceKindLabel(selected),
           jobs.length === 0 ? "Not used" : jobs.length === 1 ? "1 scene" : `${jobs.length} scenes`,
         ].join(" · ")}
@@ -657,7 +657,7 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
             <section className="reference-video" aria-label="Sound reference">
               <ReferenceAudio key={`${selected.id}:${selected.sourcePath ?? selected.relativePath}`} folderPath={folderPath} reference={selected}
                 onChange={(audio) => update(selected.id, { audio })} />
-              <button className="secondary-button inspector-action" onClick={() => update(selected.id, { kind: "text", sourcePath: null, relativePath: null, audio: undefined })}><Delete16 aria-hidden="true" /> Remove sound</button>
+              <button className="secondary-button inspector-action" onClick={() => update(selected.id, { kind: "text", sourcePath: null, relativePath: null, audio: undefined, intendedUse: [] })}><Delete16 aria-hidden="true" /> Remove sound</button>
             </section>
           </PropSection>}
           {/* The picture at a readable size, where the chip is only a glance:
@@ -704,10 +704,10 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
               <button type="button" className="icon-button" aria-label="Next reference image" data-tooltip="Next image" disabled={currentImagePage === selectedImages.length - 1} onClick={() => setImagePage(currentImagePage + 1)}><ChevronRight16 aria-hidden="true" /></button>
             </div>}
           </PropSection>}
-          <PropSection title="Prompt" persistKey="references.prompt" summary={hasRefmods ? "Locked by refmods" : isReferenceDescribed(selected) ? undefined : "Not described"}
+          {selected.kind !== "lipsync" && <PropSection title="Prompt" persistKey="references.prompt" summary={hasRefmods ? "Locked by refmods" : isReferenceDescribed(selected) ? undefined : "Not described"}
             tooltip={hasRefmods ? "Remove the refmods to edit the prompt or add files."
               : isVideoReference(selected) ? "The clip is sent as a reference. Add a prompt to describe what to keep."
-              : selected.kind === "audio" || selected.kind === "lipsync" ? "The sound is sent as a reference. Describe its role, such as the voice timbre for a character."
+              : selected.kind === "audio" ? "The sound is sent as a reference. Describe its role, such as the voice timbre for a character."
               : !isReferenceDescribed(selected) ? selectedImages.length > 0
                 ? "Not described yet — the picture is sent, but nothing tells the engine what to keep."
                 : "Not described yet — it won’t be used until you add a definition."
@@ -716,7 +716,7 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
               {/* The section header names the field on screen. */}
               <label><span className="sr-only">Prompt</span><textarea className="text-field" disabled={hasRefmods} value={selected.description} placeholder="Describe what should stay consistent — the traits, materials, colours, or wardrobe Slopus should preserve across shots." onChange={(event) => update(selected.id, { description: event.target.value, content: event.target.value || null, subcategory: selectedSubcategory })} /></label>
             </div>
-          </PropSection>
+          </PropSection>}
           {hasRefmods && <PropSection
             title="Refmods"
             tooltip="Needs a Ref2VA generator."
@@ -769,7 +769,11 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
           {!selected.lipsync && <PropSection title="Classification" persistKey="references.classification">
             <section className="reference-type" aria-label="Reference classification">
               <PropRow label="Category">
-                <ComboBox
+                {selected.kind === "audio" ? <ComboBox aria-label="Category"
+                  value={isProjectSpeaker(selected) ? "speaker" : "uncategorized"}
+                  options={[{ value: "uncategorized", label: "Uncategorized" }, { value: "speaker", label: "Speaker" }]}
+                  onChange={value => update(selected.id, { intendedUse: value === "speaker" ? ["speaker"] : [], subcategory: "" })}
+                /> : <ComboBox
                   aria-label="Category"
                   value={selectedType}
                   options={[
@@ -777,9 +781,9 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
                     ...REFERENCE_TYPES.map((type) => ({ value: type.id, label: type.label })),
                   ]}
                   onChange={(value) => update(selected.id, { intendedUse: [value as PresetReferenceType], subcategory: "" })}
-                />
+                />}
               </PropRow>
-              {selectedType !== "custom" && <PropRow label="Subcategory">
+              {selected.kind !== "audio" && selectedType !== "custom" && <PropRow label="Subcategory">
                 <ComboBox
                   aria-label="Subcategory"
                   value={selectedSubcategory}

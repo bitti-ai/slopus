@@ -39,7 +39,7 @@ it("shows picked frames as images, keeps unrelated attachments on removal, and c
   expect(latest.generationJobs[0].startFrameReferenceId).toBeUndefined();
   expect(referenceImages(latest.references[0])).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "Edit video clip" }));
-  await screen.findByLabelText("Runner video preview");
+  expect(await screen.findByLabelText("Runner video preview")).not.toHaveAttribute("controls");
   fireEvent.click(screen.getByRole("tab", { name: "Video" }));
   expect(usableVideoReferences(parseProjectConfig(latest).references)).toHaveLength(1);
 });
@@ -200,6 +200,33 @@ it.each([true, false])("offers Lipsync according to the actual video audio track
   expect(submit).toHaveBeenCalledWith("ref");
 });
 
+it("classifies project speakers and controls audio through the themed player", async () => {
+  let latest = createProjectConfig({ name: "Audio", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 10 });
+  latest.references = [{ id: "sound", name: "Mira", kind: "audio", sourcePath: "C:/voice.wav", description: "", intendedUse: ["audio"], createdAt: latest.createdAt }];
+  function Harness() {
+    const [config, setConfig] = useState(latest); latest = config;
+    return <ReferencesView folderPath="C:/project" config={config} onChange={setConfig} />;
+  }
+  render(<Harness />);
+  const audio = await screen.findByLabelText("Mira preview") as HTMLAudioElement;
+  expect(audio.controls).toBe(false);
+  Object.defineProperty(audio, "duration", { value: 10 });
+  fireEvent.loadedMetadata(audio);
+  fireEvent.change(screen.getByLabelText("Playback position"), { target: { value: "3.25" } });
+  expect(audio.currentTime).toBe(3.25);
+  fireEvent.click(screen.getByLabelText("Mute preview"));
+  expect(audio.muted).toBe(true);
+  expect(screen.getByLabelText("Category")).toHaveTextContent("Uncategorized");
+  expect(screen.queryByLabelText("Subcategory")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Category"));
+  expect(within(screen.getByRole("listbox", { name: "Category" })).getAllByRole("option")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("option", { name: "Speaker" }));
+  expect(parseProjectConfig(latest).references[0].intendedUse).toEqual(["speaker"]);
+  fireEvent.click(screen.getByLabelText("Category"));
+  fireEvent.click(screen.getByRole("option", { name: "Uncategorized" }));
+  expect(latest.references[0].intendedUse).toEqual([]);
+});
+
 it("generates Lipsync from audio, opens the result and seeks through its timed transcript", async () => {
   const config = createProjectConfig({ name: "Speech", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 10 });
   config.references = [{ id: "sound", name: "Song", kind: "audio", sourcePath: "C:/song.wav", description: "", intendedUse: [], createdAt: config.createdAt }];
@@ -217,7 +244,10 @@ it("generates Lipsync from audio, opens the result and seeks through its timed t
   const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   const word = await screen.findByRole("button", { name: /world/ });
   await waitFor(() => expect(word).toBeEnabled());
-  expect(screen.getByText("Hello world")).toBeInTheDocument();
+  expect(screen.queryByText("Hello world")).toBeNull();
+  expect(screen.queryByLabelText("Prompt")).toBeNull();
+  expect(screen.getByLabelText("Vocal track")).not.toHaveAttribute("controls");
+  expect(screen.getByRole("button", { name: "Play preview" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Generate Lipsync" })).toBeNull();
   expect(screen.getByRole("button", { name: "Add file" })).toBeDisabled();
   fireEvent.click(word);

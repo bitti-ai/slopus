@@ -643,6 +643,7 @@ describe("Reference library views and selection", () => {
     const library = screen.getByRole("region", { name: "Reference library" });
     fireEvent.keyDown(library, { key: "F10", shiftKey: true });
     const menu = within(screen.getByRole("menu", { name: "Reference library actions" }));
+    expect(menu.queryByRole("menuitem", { name: "Reference browser" })).toBeNull();
     expect(menu.getByRole("menuitem", { name: /^Select all/ })).toBeDisabled();
     fireEvent.click(menu.getByRole("menuitem", { name: "Add empty" }));
     expect(state.latest().references).toHaveLength(1);

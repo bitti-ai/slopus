@@ -5,6 +5,7 @@ import { readMediaFileUrl } from "../../lib/persistence";
 import type { ProjectReference } from "../../lib/project";
 import { editReferenceVideoTrim, normalizeReferenceVideoTrim, referenceTime, MAX_REFERENCE_SECONDS, MIN_REFERENCE_SECONDS, type TrimAction } from "../../lib/referenceVideoTrim";
 import { CommittedNumberInput } from "./CommittedNumberInput";
+import { ReferenceMediaControls } from "./ReferenceMediaControls";
 
 type AudioOptions = NonNullable<ProjectReference["audio"]>;
 
@@ -54,7 +55,7 @@ export function ReferenceAudio({ folderPath, reference, onChange }: { folderPath
   };
 
   return <div className="reference-audio">
-    {url && <audio ref={audio} src={url} controls preload="metadata" aria-label={`${reference.name} preview`}
+    {url && <audio ref={audio} src={url} preload="metadata" aria-label={`${reference.name} preview`}
       onLoadedMetadata={(event) => {
         const duration = event.currentTarget.duration;
         setSourceDuration(Number.isFinite(duration) ? duration : null);
@@ -63,6 +64,7 @@ export function ReferenceAudio({ folderPath, reference, onChange }: { folderPath
       onTimeUpdate={(event) => { if (previewing && event.currentTarget.currentTime >= start + length) stop(); }}
       onPause={() => setPreviewing(false)}
       onError={() => setError("This sound file cannot be played in Slopus.")} />}
+    {url && <ReferenceMediaControls media={audio} onError={setError} onSeek={() => setPreviewing(false)} />}
     <div className="reference-trim__summary"><strong>{referenceTime(start)} – {referenceTime(start + length)}</strong><span>{Number(length.toFixed(2))} s selected</span></div>
     <PropRow label="Start" htmlFor={`${reference.id}-audio-start`}>
       <CommittedNumberInput id={`${reference.id}-audio-start`} className="text-field" aria-label="Sound start in seconds" step={0.1} disabled={!trim}

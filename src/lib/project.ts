@@ -409,7 +409,7 @@ export const projectReferenceSchema = z.object({
     })).min(1),
   }).refine(data => data.cues.every(cue => cue.startSeconds <= cue.endSeconds && cue.endSeconds <= data.durationSeconds),
     "Lipsync timestamps must be within the vocal track.").optional(),
-  intendedUse: z.array(z.enum(["character", "animal", "clothing", "accessory", "product", "location", "style", "audio"])).default([]),
+  intendedUse: z.array(z.enum(["character", "animal", "clothing", "accessory", "product", "location", "style", "audio", "speaker"])).default([]),
   subcategory: z.string().optional(),
   // Generated library artwork is not an image conditioning attachment.
   iconRelativePath: projectRelativePathSchema.optional(),
@@ -927,6 +927,10 @@ export function referenceTypeLabel(reference: ProjectReference): "Refmod" | "Vid
   if (reference.kind === "lipsync") return "Lipsync";
   if (reference.kind === "audio") return "Audio";
   return reference.kind === "image" || referenceImages(reference).length ? "Image" : "Text";
+}
+
+export function isProjectSpeaker(reference: ProjectReference) {
+  return reference.kind === "audio" && reference.intendedUse.includes("speaker");
 }
 
 export function isVisualReference(reference: ProjectReference): boolean {
