@@ -1,4 +1,5 @@
-// Slopfab 0260b13c exposes Drama 3 through C++ only.
+// Slopfab exposes Drama 3 and the H3 WAV destination through C++ only.
+#include "capi/internal.h"
 #include "drama3.h"
 #include "slopfab/safetensors.h"
 #include <algorithm>
@@ -11,6 +12,16 @@
 #else
 #define EXPORT __attribute__((visibility("default")))
 #endif
+
+// Slopfab uses the extension to skip video decoding. The C API's samples
+// hook consumes the audio in memory, so this path is never written.
+extern "C" EXPORT int slopus_request_h3_speech_v1(slopfab_request* request) noexcept {
+  if (!request) return SLOPFAB_ERR_INVALID_ARGUMENT;
+  return slopfab::capi::guarded([&] {
+    request->request.out_path = "speech.wav";
+    return SLOPFAB_OK;
+  });
+}
 
 struct Voice {
   const char* transcript;

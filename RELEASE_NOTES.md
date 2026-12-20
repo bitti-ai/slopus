@@ -16,7 +16,7 @@
 - Import a song from the Music toolbar or context menu to keep a playable recording and transcribe its melody and chords to ABC. Download SheetSage2 in Settings → Generators → Other.
 - Generated songs show the seed, composer and renderer used. Copy the seed or reuse an available template from the Generation panel.
 - On Windows, Slopus and LAN workers support DirectStorage for eligible H3 and Qwen weights on CUDA and Vulkan. MOSS and Fibo also use it for diffusion weights on Vulkan.
-- Updated SlopFab to revision `0260b13c` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 39.
+- Updated SlopFab to revision `3fdcb5df` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 39.
 
 ## 0.4.3
 

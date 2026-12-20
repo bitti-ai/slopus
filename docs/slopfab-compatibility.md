@@ -1,9 +1,9 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 0260b13c (API 1.56.0)
+## Bundled SlopFab 3fdcb5df (API 1.56.0)
 
 Windows and Linux use SlopFab commit
-`0260b13c349697af84a706117845b3cf92d2d27a`, 161 commits after v0.3.1,
+`3fdcb5df52bc17e6693fbe3e3e1a8a95f80bb3a4`, 164 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
 Worker protocol 39 supports score-only jobs and separate music renderers. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
@@ -14,6 +14,11 @@ runtime, configure SlopFab with CUDA, the C API and
 The extension links SlopFab's Drama 3 prompt builder and CUDA code into
 `slopfab_c` and exports the synchronous `slopus_speech_v1` bridge. The webview
 decodes voice clips and sends mono 44.1 kHz PCM and paired transcripts.
+MiniMax H3 speech uses the same local runtime. The extension exports
+`slopus_request_h3_speech_v1` to select WAV delivery before plan resolution.
+SlopFab returns 32 kHz stereo samples through its normal C API and skips video
+decoding. Ref2VA voice conditioning pairs the audio with a blank 64x64 image
+because the model requires visual context. This needs the video VAE encoder.
 Slopus saves the resulting WAV alongside generated songs. LAN workers keep
 their existing protocol and do not accept speech jobs.
 
