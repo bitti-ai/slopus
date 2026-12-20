@@ -197,6 +197,18 @@ fn generate(
     call.result
 }
 
+fn speech_error(detail: String) -> String {
+    // CUDA 719 leaves this process unable to run more kernels. Retrying in
+    // the same Slopus instance will just report the original fault again.
+    if detail.contains("cudaErrorLaunchFailure") {
+        return format!(
+            "CUDA stopped during speech generation. Restart Slopus before retrying. \
+             If another render is using the GPU, let it finish first.\n\n{detail}"
+        );
+    }
+    detail
+}
+
 #[tauri::command]
 pub(crate) async fn generate_speech(
     app: AppHandle,
@@ -219,7 +231,8 @@ pub(crate) async fn generate_speech(
         if path.exists() {
             return Err("This speech file already exists.".into());
         }
-        let (wav, duration_ms, truncated) = generate(&crate::default_dll_path(), &body, progress)?;
+        let (wav, duration_ms, truncated) =
+            generate(&crate::default_dll_path(), &body, progress).map_err(speech_error)?;
         if !progress(1.) {
             return Err("Speech generation cancelled.".into());
         }
@@ -236,6 +249,17 @@ pub(crate) async fn generate_speech(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn launch_failure_explains_recovery_and_preserves_native_diagnostics() {
+        let detail = "transformer loading: cuda: cudaErrorLaunchFailure: unspecified launch failure\n  at weight_uploader.h:59";
+        let message = speech_error(detail.into());
+        assert!(message.contains("Restart Slopus"));
+        assert!(message.ends_with(detail));
+        for other in ["Speech generation cancelled.", "cudaErrorMemoryAllocation"] {
+            assert_eq!(speech_error(other.into()), other);
+        }
+    }
 
     #[test]
     #[ignore = "requires local H3 weights and SLOPUS_H3_WEIGHTS"]
