@@ -114,7 +114,7 @@ pub(crate) fn validate(config: &mut super::ProjectConfig) -> Result<(), String> 
         if let Some(speech) = &song.speech {
             if speech.text.chars().count() > 30000 || speech.text.contains('\0')
                 || speech.language.as_ref().is_some_and(|s| s.chars().count() > 80 || s.contains('\0'))
-                || speech.duration.is_some_and(|d| !(2.0..=15.0).contains(&d))
+                || speech.duration.is_some_and(|d| !slopus_core::slopfab::speech::DURATION_SECONDS.contains(&d))
                 || speech.voices.len() > 16 || speech.voices.iter().any(|voice| voice.reference_id.is_empty()
                     || voice.transcript.chars().count() > 10000 || voice.transcript.contains('\0'))
                 || !(1..=8192).contains(&speech.max_frames) || !(0.0..=10.0).contains(&speech.temperature)

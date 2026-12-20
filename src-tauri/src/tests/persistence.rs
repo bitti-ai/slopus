@@ -38,6 +38,26 @@ fn generation_types_survive_create_save_and_reopen() {
 }
 
 #[test]
+fn h3_speech_duration_round_trips_up_to_three_minutes() {
+    let root = tempfile::tempdir().unwrap();
+    let mut value = serde_json::to_value(created_fixture()).unwrap();
+    value["musicSongs"] = serde_json::json!([{
+        "id": "speech", "title": "Narration", "generatorId": "minimax-h3-original",
+        "settings": {}, "steps": 9, "seed": -1, "status": "draft", "createdAt": value["createdAt"],
+        "speech": { "duration": 180, "text": "Hello.", "voices": [], "maxFrames": 2048,
+                    "temperature": 1, "topK": 30, "topP": 0.9 }
+    }]);
+    let config: ProjectConfig = serde_json::from_value(value.clone()).unwrap();
+    let created = create_project_in(root.path(), &config).unwrap();
+    let reopened = read_project(Path::new(&created.folder_path)).unwrap();
+    assert_eq!(reopened.config.music_songs, config.music_songs);
+
+    value["musicSongs"][0]["speech"]["duration"] = serde_json::json!(180.5);
+    let invalid = serde_json::from_value(value).unwrap();
+    assert!(validate_and_normalize_config(invalid).is_err());
+}
+
+#[test]
 fn invalid_explicit_generation_types_are_rejected() {
     for generation_type in [
         serde_json::Value::Null,

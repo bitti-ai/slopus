@@ -937,6 +937,11 @@ it("offers H3 speech controls and accepts a voice clip without a transcript", ()
   fireEvent.click(within(screen.getByRole("toolbar", { name: "Audio tools" })).getByRole("button", { name: "New speech" }));
   const inspector = within(screen.getByLabelText("Speech settings"));
   choose("Speech generator", /MiniMax H3 .*References/);
+  const duration = inspector.getByRole("slider", { name: "Speech duration slider" });
+  expect(duration).toHaveAttribute("max", "180");
+  expect(duration).toHaveValue("4.5");
+  fireEvent.change(duration, { target: { value: "180" } });
+  expect(inspector.getByLabelText("Speech duration")).toHaveValue(180);
   fireEvent.change(inspector.getByLabelText("Speech script"), { target: { value: "Bonjour !" } });
   fireEvent.change(inspector.getByLabelText("Speech language"), { target: { value: "French" } });
   fireEvent.change(inspector.getByLabelText("Voice and delivery"), { target: { value: "Cheerful" } });
@@ -947,7 +952,7 @@ it("offers H3 speech controls and accepts a voice clip without a transcript", ()
   fireEvent.click(submit);
   const draft = latest.musicSongs![0];
   expect(generateSpeech).toHaveBeenCalledWith(draft.id, expect.objectContaining({ id: refs.id }));
-  expect(draft).toMatchObject({ style: "Cheerful", speech: { text: "Bonjour !", language: "French", voices: [{ referenceId: "guest", transcript: "" }] } });
+  expect(draft).toMatchObject({ style: "Cheerful", speech: { text: "Bonjour !", language: "French", duration: 180, voices: [{ referenceId: "guest", transcript: "" }] } });
   choose("Speech generator", /Drama 3/);
   expect(inspector.getByLabelText("Speaker 0 transcript")).toBeInTheDocument();
   expect(inspector.queryByLabelText("Voice and delivery")).toBeNull();

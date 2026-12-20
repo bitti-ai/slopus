@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ProjectAsset, ProjectConfig, ProjectReference } from "./project";
 
 export const YUE2_DEFAULT_STEPS = 6;
+export const H3_SPEECH_MAX_SECONDS = 180;
 export const ACE_MUSIC_MODEL_TYPE = "ace_music_v1_flash";
 
 export function canRenderMusic(composer: string, renderer: string): boolean {
@@ -30,7 +31,7 @@ export const musicSettingsSchema = z.object({
   .refine((value) => value.planning !== "off" || !value.abc, "ABC requires full or melody planning.");
 export const speechSettingsSchema = z.object({
   language: z.string().max(80).optional(),
-  duration: z.number().min(2).max(15).optional(),
+  duration: z.number().min(2).max(H3_SPEECH_MAX_SECONDS).optional(),
   text: z.string().max(30000).default(""),
   voices: z.array(z.object({ referenceId: z.string().min(1), transcript: z.string().max(10000) })).max(16).default([]),
   maxFrames: z.number().int().min(1).max(8192).default(2048),

@@ -1,4 +1,4 @@
-import type { MusicSong, SpeechSettings } from "../../lib/music";
+import { H3_SPEECH_MAX_SECONDS, type MusicSong, type SpeechSettings } from "../../lib/music";
 import { isTauri } from "../../lib/persistence";
 import type { ProjectReference } from "../../lib/project";
 import { MINIMAX_H3_MODEL_TYPE, type GeneratorTemplate } from "../../lib/settings";
@@ -38,7 +38,7 @@ export function SpeechInspector({ song, templates, references, work, edit, gener
         <PropRow label="Title"><input className="text-field" aria-label="Speech title" value={song.title} maxLength={200}
           disabled={busy} onChange={event => edit({ title: event.target.value || "New speech" })} /></PropRow>
         <label className="music-prompt">Script
-          <textarea className="text-field" aria-label="Speech script" placeholder={h3 ? "Enter a short line of dialogue." : "Enter the words to speak. Add cues like [laughs] for delivery."}
+          <textarea className="text-field" aria-label="Speech script" placeholder={h3 ? "Enter the script to speak." : "Enter the words to speak. Add cues like [laughs] for delivery."}
             value={speech.text} disabled={busy} maxLength={30000} rows={7} onChange={event => update({ text: event.target.value })} />
         </label>
         {h3 && <>
@@ -51,11 +51,11 @@ export function SpeechInspector({ song, templates, references, work, edit, gener
               placeholder="A warm, low voice with a gentle Irish accent, speaking slowly." value={song.style}
               onChange={event => edit({ style: event.target.value })} />
           </label>
-          <PropRow label="Duration" tooltip="H3 rounds to the nearest supported clip length. Long lines may be cut off.">
-            <SliderNumberInput aria-label="Speech duration" minimum={2} maximum={15} step={0.5} disabled={busy}
+          <PropRow label="Duration" tooltip="H3 rounds to the nearest supported clip length. Allow time for pauses so the script fits.">
+            <SliderNumberInput aria-label="Speech duration" minimum={2} maximum={H3_SPEECH_MAX_SECONDS} step={0.5} disabled={busy}
               value={speech.duration ?? 4.5} onCommit={duration => update({ duration })} />
           </PropRow>
-          <p className="speech-note">Allow about {speech.duration ?? 4.5} seconds for the line, including pauses.</p>
+          <p className="speech-note">The script has about {speech.duration ?? 4.5} seconds, including pauses.</p>
         </>}
       </PropSection>
       <PropSection title="Voice references" persistKey="audio.speech.voices">

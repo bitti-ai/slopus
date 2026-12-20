@@ -1,4 +1,4 @@
-//! Short H3 dialogue using the normal H3 sampler and in-memory WAV delivery.
+//! H3 speech using the normal H3 sampler and in-memory WAV delivery.
 use super::{
     config::Configuration, ffi, h3, planning::RequestPurpose, platform::detect_platform,
     references::ReferenceVideos, GenerationRequest, MODEL_ACCESS,
@@ -13,6 +13,7 @@ use std::{
 };
 
 pub const RATE: u32 = 32_000;
+pub const DURATION_SECONDS: std::ops::RangeInclusive<f64> = 2.0..=180.0;
 
 #[derive(serde::Deserialize)]
 pub struct H3Speech {
@@ -37,7 +38,7 @@ pub fn generate(
     config.dll_path = library.to_owned();
     if config.model_type != "minimax-h3"
         || !matches!(config.mode.as_str(), "prompt" | "pi-h3" | "h3-hybrid")
-        || !(2.0..=15.0).contains(&input.duration)
+        || !DURATION_SECONDS.contains(&input.duration)
         || !(2..=100).contains(&input.steps)
         || input.seed < 0
         || input.prompt.len() > 1024 * 1024

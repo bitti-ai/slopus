@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import { newSpeech } from "./music";
+import { newSpeech, speechSettingsSchema } from "./music";
 import type { ProjectReference } from "./project";
 import { minimaxOriginalTemplate, minimaxReferencesTemplate, newH3Templates } from "./settings";
 import { prepareSpeech, speechGenerators, speechProblem, speechTemplateReady } from "./speech";
@@ -25,6 +25,18 @@ it("uses the embedded tokenizer and skips the video VAE for plain H3 speech", ()
   expect(h3?.duration).toBe(4.5);
   expect(speechTemplateReady({ ...template, paths: { ...template.paths, audioVae: "" } })).toBe(false);
   expect(speechGenerators(newH3Templates()).some(t => t.mode?.startsWith("remake"))).toBe(false);
+});
+
+it("passes up to three minutes of speech through draft validation and generation", () => {
+  const template = { ...minimaxReferencesTemplate(), paths };
+  const song = newSpeech(template.id);
+  for (const duration of [2, 15.5, 179.5, 180]) {
+    song.speech = speechSettingsSchema.parse({ text: "Hello.", duration });
+    expect(prepareSpeech(song, template).h3?.duration).toBe(duration);
+  }
+  for (const duration of [1.5, 180.5]) {
+    expect(speechSettingsSchema.safeParse({ duration }).success).toBe(false);
+  }
 });
 
 it("checks reference compatibility and clip limits before queuing H3 speech", () => {

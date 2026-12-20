@@ -261,17 +261,44 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "requires local H3 weights and SLOPUS_H3_WEIGHTS"]
-    fn h3_speech_with_and_without_voice() {
-        let root = std::path::PathBuf::from(std::env::var("SLOPUS_H3_WEIGHTS").unwrap());
-        let library = Path::new(env!("CARGO_MANIFEST_DIR"))
+    fn speech_library() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../lib/slopfab")
             .join(if cfg!(windows) {
                 "slopfab.dll"
             } else {
                 "libslopfab.so"
-            });
+            })
+    }
+
+    #[test]
+    #[ignore = "requires local H3 weights and SLOPUS_H3_WEIGHTS"]
+    fn h3_speech_three_minutes() {
+        let root = std::path::PathBuf::from(std::env::var("SLOPUS_H3_WEIGHTS").unwrap());
+        let script = "The train leaves the station at seven tonight. Please remember to bring your umbrella. ".repeat(24);
+        let options = json!({
+            "engine":"h3", "duration":180, "steps":3, "seed":42, "voices":[],
+            "provider":{"enabled":true, "options":{
+                "modelType":"minimax-h3", "attention":"sage2",
+                "transformer":root.join("transformer/MiniMax_H3_FL2VA_pruned_nvfp4.safetensors"),
+                "textEncoder":root.join("text_encoder/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"),
+                "audioVae":root.join("vae/minimax_h3_audio_vae_fp32.safetensors")
+            }},
+            "prompt":format!("integrated_multimodal_description: [Shot 1] A speaker (S1) recording a podcast. (S1) says <d>[English] {script}</d>\n\noverall_soundscape: Clear speech.\n\nnon_diegetic_music: N/A")
+        }).to_string();
+        let mut body = (options.len() as u32).to_le_bytes().to_vec();
+        body.extend_from_slice(options.as_bytes());
+        let (wav, ms, _) = generate(&speech_library(), &body, &|_| true).unwrap();
+        // The H3 frame grid rounds a 180-second request to 4323 frames.
+        assert!(ms.abs_diff(180_000) < 400, "generated {ms} ms");
+        assert!(wav[44..].iter().any(|&b| b != 0));
+    }
+
+    #[test]
+    #[ignore = "requires local H3 weights and SLOPUS_H3_WEIGHTS"]
+    fn h3_speech_with_and_without_voice() {
+        let root = std::path::PathBuf::from(std::env::var("SLOPUS_H3_WEIGHTS").unwrap());
+        let library = speech_library();
         let mut reference = Vec::new();
         for (transformer, speaker, line) in [
             (
@@ -335,13 +362,7 @@ mod tests {
     #[ignore = "requires CUDA and SLOPUS_DRAMA3_WEIGHTS"]
     fn synthesizes_speech_and_a_reference_guided_take() {
         let root = std::path::PathBuf::from(std::env::var("SLOPUS_DRAMA3_WEIGHTS").unwrap());
-        let library = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../lib/slopfab")
-            .join(if cfg!(windows) {
-                "slopfab.dll"
-            } else {
-                "libslopfab.so"
-            });
+        let library = speech_library();
         let mut reference = Vec::new();
         for text in ["Hello there.", "Good morning."] {
             let options = json!({
