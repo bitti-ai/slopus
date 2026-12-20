@@ -120,7 +120,7 @@ export interface SlopfabGenerationRequest {
   /** Override the runtime's unchanged-region restoration for image templates. */
   imageSnapback?: boolean;
   steps: number;
-  audioSteps?: number;
+  audioRefineSteps?: number;
   guidanceScale?: number;
   negativePrompt?: string;
   generationEffects?: import("./generationEffects").GenerationEffects;

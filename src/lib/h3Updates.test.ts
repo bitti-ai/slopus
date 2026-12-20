@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from "vitest";
 import { loadLoras, PI_H3_LORAS, saveLoras } from "./loras";
-import { engineProviderSetting, loadGeneratorTemplateSettings, newH3Templates, saveGeneratorTemplateSettings, templateSamplingOptions, templateSupportsImages } from "./settings";
+import { engineProviderSetting, loadGeneratorTemplateSettings, minimaxFastTemplate, newH3Templates, saveGeneratorTemplateSettings, templateSamplingOptions, templateSupportsImages } from "./settings";
 import { createDraftGenerationJob, createProjectConfig, parseProjectConfig, projectReferenceSchema, sceneGenerationSnapshot } from "./project";
 import { sceneGenerationRequest, sendBlocker, templateSceneBlocker } from "./sceneGeneration";
 import { portableGenerator } from "./slop";
@@ -9,6 +9,29 @@ import { portableGenerator } from "./slop";
 beforeEach(() => localStorage.clear());
 const project = () => createProjectConfig({ name: "H3", prompt: "A robot waves", resolution: "544p", aspectRatio: "16:9", targetDurationSeconds: 5 });
 const picture = (id: string) => projectReferenceSchema.parse({ id, name: id, description: "", createdAt: new Date().toISOString(), kind: "image", relativePath: `references/${id}.png` });
+
+it("discards old audio schedules and preserves newly chosen refinement steps across sessions", () => {
+  const original = project();
+  Object.assign(original.generationJobs[0], { audioSteps: 28, steps: 12 });
+  const config = parseProjectConfig(JSON.parse(JSON.stringify(original)));
+  const job = config.generationJobs[0];
+  expect(job).not.toHaveProperty("audioSteps");
+  const request = () => sceneGenerationRequest(job, config, "C:/Project", 20);
+  expect(request().steps).toBe(12);
+  expect(request().audioRefineSteps ?? 0).toBe(0);
+  const initial = sceneGenerationSnapshot(job, request());
+  job.audioRefineSteps = 0;
+  expect(sceneGenerationSnapshot(job, request())).toBe(initial);
+  for (const steps of [1, 17, 64]) {
+    job.audioRefineSteps = steps;
+    expect(parseProjectConfig(JSON.parse(JSON.stringify(config))).generationJobs[0].audioRefineSteps).toBe(steps);
+    expect(request()).toMatchObject({ steps: 12, audioRefineSteps: steps });
+    expect(sceneGenerationSnapshot(job, request())).not.toBe(initial);
+  }
+  expect(sceneGenerationRequest(job, config, "C:/Project", 8, minimaxFastTemplate()).audioRefineSteps).toBeUndefined();
+  job.sceneType = "continue";
+  expect(request().audioRefineSteps).toBeUndefined();
+});
 
 it("adds the five new templates once and preserves removals and the selected default", () => {
   const initial = loadGeneratorTemplateSettings();

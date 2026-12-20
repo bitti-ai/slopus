@@ -862,7 +862,7 @@ describe("Generator scene controls", () => {
     expect(state.latest().generationJobs.map((job) => job.status)).toEqual(["queued", "queued"]);
   });
 
-  it.each([[false, false], [false, true], [true, false], [true, true]])("saves audio controls %s without applying legacy latent upscale %s", async (separateAudio, latentUpscale) => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])("saves audio controls %s without applying legacy latent upscale %s", async (refineAudio, latentUpscale) => {
     const initial = project();
     initial.settings = { ...initial.settings, resolution: "416p", frameRate: 60 };
     initial.generationJobs[0].latentUpscale = latentUpscale;
@@ -875,7 +875,7 @@ describe("Generator scene controls", () => {
     fireEvent.change(within(generation).getByRole("spinbutton", { name: "Generation step count" }), { target: { value: "28" } });
     fireEvent.change(within(generation).getByRole("spinbutton", { name: "Generation seed" }), { target: { value: "9173" } });
     expect(within(generation).getByRole("switch", { name: "Advanced options" })).not.toBeChecked();
-    expect(within(generation).queryByRole("spinbutton", { name: "Audio step count" })).toBeNull();
+    expect(within(generation).queryByRole("spinbutton", { name: "Audio Refine Steps" })).toBeNull();
     expect(within(generation).queryByRole("spinbutton", { name: "Video sigma shift" })).toBeNull();
     expect(within(generation).queryByRole("spinbutton", { name: "Audio sigma shift" })).toBeNull();
     expect(within(generation).getAllByRole("switch").at(-1)).toHaveAccessibleName("Advanced options");
@@ -885,15 +885,15 @@ describe("Generator scene controls", () => {
     fireEvent.change(within(generation).getByRole("spinbutton", { name: "Video sigma shift" }), { target: { value: "8.5" } });
     fireEvent.change(within(generation).getByRole("spinbutton", { name: "Audio sigma shift" }), { target: { value: "2.5" } });
     expect(parseProjectConfig(JSON.parse(JSON.stringify(state.latest()))).generationJobs[0]).toMatchObject({ videoSigmaShift: 8.5, audioSigmaShift: 2.5 });
-    expect(within(generation).getByRole("spinbutton", { name: "Audio step count" })).toHaveValue(28);
-    fireEvent.change(within(generation).getByRole("spinbutton", { name: "Audio step count" }), { target: { value: "17" } });
-    if (!separateAudio) fireEvent.click(within(generation).getByRole("switch", { name: "Advanced options" }));
-    expect(parseProjectConfig(JSON.parse(JSON.stringify(state.latest()))).generationJobs[0].audioSteps).toBe(separateAudio ? 17 : undefined);
+    expect(within(generation).getByRole("spinbutton", { name: "Audio Refine Steps" })).toHaveValue(0);
+    fireEvent.change(within(generation).getByRole("spinbutton", { name: "Audio Refine Steps" }), { target: { value: "17" } });
+    if (!refineAudio) fireEvent.click(within(generation).getByRole("switch", { name: "Advanced options" }));
+    expect(parseProjectConfig(JSON.parse(JSON.stringify(state.latest()))).generationJobs[0].audioRefineSteps).toBe(refineAudio ? 17 : undefined);
     expect(state.latest().generationJobs[0]).toEqual(expect.objectContaining({ steps: 28, seed: 9173 }));
 
     fireEvent.click(within(screen.getByRole("region", { name: "First scene" })).getByRole("button", { name: "Generate" }));
     await waitFor(() => expect(state.latest().generationJobs[0].generationSnapshot).toEqual(expect.any(String)));
-    expect(JSON.parse(state.latest().generationJobs[0].generationSnapshot!).audioSteps).toBe(separateAudio ? 17 : undefined);
+    expect(JSON.parse(state.latest().generationJobs[0].generationSnapshot!).audioRefineSteps).toBe(refineAudio ? 17 : undefined);
     expect(JSON.parse(state.latest().generationJobs[0].generationSnapshot!).latentUpscale).toBeUndefined();
     expect(JSON.parse(state.latest().generationJobs[0].generationSnapshot!)).toEqual(expect.objectContaining({
       steps: 28,

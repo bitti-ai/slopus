@@ -11,7 +11,13 @@ import {
 } from "./project";
 import type { SlopfabGenerationRequest } from "./runtime";
 import { sceneVideoSettings, videoGuidedScene } from "./videoLibrary";
-import { generationSigmaShifts, isRemakeTemplate, templateSupportsVideo, type GeneratorTemplate } from "./settings";
+import { generationSigmaShifts, isFastH3Omni, isRemakeTemplate, templateSupportsVideo, type GeneratorTemplate } from "./settings";
+
+export function supportsAudioRefinement(job: GenerationJob, template?: GeneratorTemplate, lockedAudio = false) {
+  if (isFastH3Omni(template) || isRemakeTemplate(template) || template?.mode === "pi-h3" || template?.mode === "animate") return false;
+  if (job.sceneType === "animate" || job.sceneType === "remake" || job.sceneType === "single-shot" || job.sceneType === "continue") return false;
+  return !isVideoTransition(job) && !job.usePreviousSceneLastFrame && !lockedAudio;
+}
 
 export function sceneGenerationRequest(job: GenerationJob, config: ProjectConfig, folderPath: string, defaultGenerationSteps: number, template?: GeneratorTemplate): SlopfabGenerationRequest {
   const guided = videoGuidedScene(job, config);
@@ -60,7 +66,7 @@ export function sceneGenerationRequest(job: GenerationJob, config: ProjectConfig
     steps: sceneGenerationSteps(job, defaultGenerationSteps),
     ...generationSigmaShifts(job, template),
     generationEffects: activeGenerationEffects(job.generationEffects),
-    ...(job.audioSteps != null ? { audioSteps: job.audioSteps } : {}),
+    ...(job.audioRefineSteps && supportsAudioRefinement(job, template, !!longShot || !!inputs.previousSceneId) ? { audioRefineSteps: job.audioRefineSteps } : {}),
     seed: sceneGenerationSeed(job),
     canvasWidth: canvas.width,
     canvasHeight: canvas.height,

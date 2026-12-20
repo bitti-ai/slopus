@@ -1080,3 +1080,7 @@
 .scene-generation-controls--split:has(> .scene-generate-button:disabled) > .scene-generation-options:is(:hover, [aria-expanded="true"]) { background: var(--fill-subtle-hover); }
 .scene-generation-controls--split:has(> .scene-generate-button:disabled) > .scene-generation-options:active { background: var(--fill-subtle-pressed); }
 .scene-generation-actions { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); }
+
+.scene-audio-refinement .ui-prop-row__label {
+  white-space: normal;
+}

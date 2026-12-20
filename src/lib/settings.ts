@@ -139,6 +139,11 @@ export interface WeightSource {
   downloadedPath?: string;
 }
 
+export function isFastH3Omni(template?: Partial<GeneratorTemplate>) {
+  return template?.modelType === MINIMAX_H3_MODEL_TYPE && [template.paths?.transformer ?? "", ...(template.sources?.transformer ?? []).map((source) => source.url)]
+    .some((path) => path.toLowerCase().includes("fasth3_omniref_8step_pruned_"));
+}
+
 export function templateSamplingOptions(template: Partial<GeneratorTemplate>, overrides: TemplateLora[] = []) {
   const model = generatorModel(template.modelType);
   const library = loadLoras();
@@ -147,8 +152,7 @@ export function templateSamplingOptions(template: Partial<GeneratorTemplate>, ov
   const adapters = library.filter((entry) => active.has(entry.id));
   const preset = adapters.some((entry) => entry.samplingPreset);
   const fixed = isRemakeTemplate(template) || template.mode === "pi-h3";
-  const omni = template.modelType === MINIMAX_H3_MODEL_TYPE && [template.paths?.transformer ?? "", ...(template.sources?.transformer ?? []).map((source) => source.url)]
-    .some((path) => path.includes("fasth3_omniref_8step_pruned_int8_convrot.safetensors"));
+  const omni = isFastH3Omni(template);
   const samplers: Sampler[] = ["default", ...(preset ? [] : fixed || omni || template.mode === "animate" ? ["euler"] : model.samplers) as Sampler[]];
   const schedulers: Scheduler[] = ["default", ...(!fixed && !omni && !preset ? model.schedulers : []) as Scheduler[]];
   const reason = fixed ? "This generator uses its trained Euler schedule."

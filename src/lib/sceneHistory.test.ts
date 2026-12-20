@@ -212,10 +212,10 @@ describe("scene generation history", () => {
   });
   it("removes optional settings when restoring a take that never had them", () => {
     let config = finish(initial(), "one");
-    config = { ...config, generationJobs: config.generationJobs.map(j => ({ ...j, audioSteps: 8, latentUpscale: true, backdropColor: "green" as const })) };
+    config = { ...config, generationJobs: config.generationJobs.map(j => ({ ...j, audioRefineSteps: 8, latentUpscale: true, backdropColor: "green" as const })) };
     const selected = selectSceneGeneration(config, config.generationJobs[0].id, "one").generationJobs[0];
-    expect(selected.audioSteps).toBeUndefined(); expect(selected.latentUpscale).toBeUndefined(); expect(selected.backdropColor).toBeUndefined();
-    expect(selected.generationHistory!.draft).toMatchObject({ audioSteps: 8, latentUpscale: true });
+    expect(selected.audioRefineSteps).toBeUndefined(); expect(selected.latentUpscale).toBeUndefined(); expect(selected.backdropColor).toBeUndefined();
+    expect(selected.generationHistory!.draft).toMatchObject({ audioRefineSteps: 8, latentUpscale: true });
   });
   it("promotes an older take on the stable timeline asset without overwriting the draft", () => {
     let config = finish(edit(initial(), "First"), "one"); config = finish(edit(config, "Second"), "two"); config = edit(config, "Pending");

@@ -27,7 +27,7 @@ import {
   sceneTypeFor,
   sceneGenerationSeed,
   sceneGenerationSteps,
-  MAX_AUDIO_GENERATION_STEPS,
+  MAX_AUDIO_REFINE_STEPS,
   sceneGenerationReferences,
   splitActionText,
   DEFAULT_SPEECH_LANGUAGE,
@@ -48,6 +48,7 @@ import {
   type ShotTagSelection,
 } from "../../lib/shot-tags";
 import { CommittedNumberInput } from "./CommittedNumberInput";
+import { supportsAudioRefinement } from "../../lib/sceneGeneration";
 import { SliderNumberInput, GENERATION_STEPS_RANGE, SIGMA_SHIFT_RANGE } from "./SliderNumberInput";
 import { DEFAULT_CONTINUATION_OVERLAP, MAX_CONTINUATION_OVERLAP } from "../../lib/project";
 import { PromptTextField } from "./PromptTextField";
@@ -350,6 +351,7 @@ export function SceneInspector({ job, shots, references, folderPath = "", scenes
   const continuing = sceneType === "continue";
   const backdrop = sceneType === "backdrop";
   const longShot = longShotPosition(job, neighborScenes);
+  const canRefineAudio = supportsAudioRefinement(job, template, longShot?.bridge || longShot?.continuation);
   const pose = sceneType === "pose";
   const characterReplace = sceneType === "character-replace";
   const transition = isVideoTransition({ sceneType });
@@ -614,16 +616,17 @@ export function SceneInspector({ job, shots, references, folderPath = "", scenes
           <UsedSeed id={`${id}-used-seed`} seed={usedGeneration.seed} onError={onCopyError ?? (() => {})} />
           <UsedGenerator id={`${id}-used-generator`} name={usedGeneration.generatorName} onUse={onUseGenerator} />
         </>}
-        <PropRow label="Advanced options" htmlFor={`${id}-advanced-options`} tooltip="Show sigma shifts, a separate audio step count and LoRAs.">
-          <ToggleSwitch id={`${id}-advanced-options`} aria-label="Advanced options" checked={job.audioSteps != null} disabled={disabled || fixedRecipe}
-            onChange={(checked) => onChange({ audioSteps: checked ? Math.min(sceneGenerationSteps(job, defaultSteps), MAX_AUDIO_GENERATION_STEPS) : undefined })} />
+        <PropRow label="Advanced options" htmlFor={`${id}-advanced-options`} tooltip={canRefineAudio ? "Show sigma shifts, audio refinement and LoRAs." : "Show sigma shifts and LoRAs."}>
+          <ToggleSwitch id={`${id}-advanced-options`} aria-label="Advanced options" checked={job.audioRefineSteps != null} disabled={disabled || fixedRecipe}
+            onChange={(checked) => onChange({ audioRefineSteps: checked ? 0 : undefined })} />
         </PropRow>
-        {!fixedRecipe && job.audioSteps != null && <>
+        {!fixedRecipe && job.audioRefineSteps != null && <>
           <SceneSigmaShift stream="video" job={job} template={template} disabled={disabled} onChange={onChange} />
-          <PropRow label="Audio steps" htmlFor={`${id}-audio-steps`}>
-            <SliderNumberInput id={`${id}-audio-steps`} {...GENERATION_STEPS_RANGE}
-              value={job.audioSteps} integer disabled={disabled} aria-label="Audio step count" onCommit={(value) => onChange({ audioSteps: value })} />
-          </PropRow>
+          {canRefineAudio && <PropRow className="scene-audio-refinement" label="Audio Refine Steps"
+            tooltip="Extra audio refinement steps after video generation. Set to 0 to turn refinement off." htmlFor={`${id}-audio-refine-steps`}>
+            <SliderNumberInput id={`${id}-audio-refine-steps`} minimum={0} maximum={MAX_AUDIO_REFINE_STEPS}
+              value={job.audioRefineSteps} integer disabled={disabled} aria-label="Audio Refine Steps" onCommit={(value) => onChange({ audioRefineSteps: value })} />
+          </PropRow>}
           <SceneSigmaShift stream="audio" job={job} template={template} disabled={disabled} onChange={onChange} />
           {generatorModel(template?.modelType).loras && <SceneLoras key={job.id} template={template} value={job.loraOverrides} disabled={disabled} onChange={(loraOverrides) => onChange({ loraOverrides })} />}
         </>}

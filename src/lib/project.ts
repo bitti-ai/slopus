@@ -23,7 +23,7 @@ export const DEFAULT_GENERATION_STEPS = 20;
  * target; higher rates are produced later by interpolation and retiming. */
 export const GENERATION_FRAME_RATE = 24;
 export const MAX_GENERATION_STEPS = 2_147_483_647;
-export const MAX_AUDIO_GENERATION_STEPS = 1_000_000;
+export const MAX_AUDIO_REFINE_STEPS = 64;
 export const RANDOM_GENERATION_SEED = -1;
 
 /** Languages MiniMax H3 documents as stable for dialogue generation. These are
@@ -635,7 +635,8 @@ const generationJobBaseSchema = z.object({
    * without rewriting the file just because it was opened. */
   steps: z.number().int().min(2).max(MAX_GENERATION_STEPS).nullish(),
   latentUpscale: z.boolean().nullish(),
-  audioSteps: z.number().int().min(2).max(MAX_AUDIO_GENERATION_STEPS).nullish(),
+  // Legacy audioSteps changed the base schedule. Ignore it so existing sessions start with refinement off.
+  audioRefineSteps: z.number().int().min(0).max(MAX_AUDIO_REFINE_STEPS).nullish(),
   generationEffects: generationEffectsSchema.nullish(),
   videoSigmaShift: z.number().min(MIN_SIGMA_SHIFT).max(MAX_SIGMA_SHIFT).nullish(),
   audioSigmaShift: z.number().min(MIN_SIGMA_SHIFT).max(MAX_SIGMA_SHIFT).nullish(),
@@ -1304,7 +1305,7 @@ export interface SceneGenerationInput {
   videoTransition?: "extend" | "bridge";
   frames: number;
   steps: number;
-  audioSteps?: number;
+  audioRefineSteps?: number;
   videoSigmaShift?: number;
   audioSigmaShift?: number;
   latentUpscale?: boolean;
@@ -1348,7 +1349,7 @@ export function sceneGenerationSnapshot(job: GenerationJob, input: SceneGenerati
     ...(input.latentBridge ? { latentBridge: input.latentBridge } : {}),
     frames: input.frames,
     steps: loraStepOverride(input.loraSnapshot ?? []) ?? input.steps,
-    ...(input.audioSteps !== undefined ? { audioSteps: input.audioSteps } : {}),
+    ...(input.audioRefineSteps ? { audioRefineSteps: input.audioRefineSteps } : {}),
     ...(activeGenerationEffects(input.generationEffects) ? { generationEffects: activeGenerationEffects(input.generationEffects) } : {}),
     ...(input.videoSigmaShift !== undefined ? { videoSigmaShift: input.videoSigmaShift } : {}),
     ...(input.audioSigmaShift !== undefined ? { audioSigmaShift: input.audioSigmaShift } : {}),
