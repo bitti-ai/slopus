@@ -992,7 +992,7 @@
 
 .debug-prompt-dialog__field {
   margin: var(--space-3) 0 var(--space-1);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: var(--weight-semibold);
 }
 
