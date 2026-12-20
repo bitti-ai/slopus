@@ -12,4 +12,5 @@ mod audio;
 pub(crate) mod lipsync;
 pub(crate) mod mastering;
 pub(crate) mod song_import;
+pub(crate) mod speech;
 pub(crate) mod workers;

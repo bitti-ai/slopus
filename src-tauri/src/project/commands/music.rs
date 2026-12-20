@@ -15,7 +15,7 @@ pub(super) fn apply(project: &mut ProjectConfig, command: &ProjectCommand, times
         }
         ProjectCommand::MusicAdd { id, title, style, settings, folder_id, steps, seed } => {
             if id.trim().is_empty() || project.music_songs.iter().any(|s| s.id == *id) { return Err("Song requires a unique id.".into()); }
-            project.music_songs.push(MusicSong { id: id.clone(), title: title.clone(), style: style.clone(), settings: settings.clone(),
+            project.music_songs.push(MusicSong { speech: None, id: id.clone(), title: title.clone(), style: style.clone(), settings: settings.clone(),
                 folder_id: folder_id.clone(), steps: steps.unwrap_or(slopus_core::slopfab::music::YUE2_DEFAULT_STEPS), seed: seed.unwrap_or(-1), generator_id: String::new(),
                 renderer_id: None, status: "draft".into(), asset_id: None, cover_relative_path: None, error: None, generation: None, created_at: timestamp.into() });
         }

@@ -1,14 +1,23 @@
 # Slopfab compatibility
 
-## Bundled SlopFab e4b89cdf (API 1.56.0)
+## Bundled SlopFab 0260b13c (API 1.56.0)
 
 Windows and Linux use SlopFab commit
-`e4b89cdfc9ae5fd6740f2888a3b2fac2f62a66eb`, 157 commits after v0.3.1,
+`0260b13c349697af84a706117845b3cf92d2d27a`, 161 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
 Worker protocol 39 supports score-only jobs and separate music renderers. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
 
-Music export reads the mastering templates from the bundled SlopFab audio library.
+Drama 3 speech synthesis runs on the desktop CUDA device. To rebuild the bundled
+runtime, configure SlopFab with CUDA, the C API and
+`-DCMAKE_PROJECT_slopfab_INCLUDE=<absolute path to Slopus>/native/speech.cmake`.
+The extension links SlopFab's Drama 3 prompt builder and CUDA code into
+`slopfab_c` and exports the synchronous `slopus_speech_v1` bridge. The webview
+decodes voice clips and sends mono 44.1 kHz PCM and paired transcripts.
+Slopus saves the resulting WAV alongside generated songs. LAN workers keep
+their existing protocol and do not accept speech jobs.
+
+Audio export reads the mastering templates from the bundled SlopFab audio library.
 It analyzes and processes the selected song locally at 48 kHz. Playback and
 export share the temporary WAV while the project keeps its original audio.
 

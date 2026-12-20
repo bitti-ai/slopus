@@ -4,6 +4,8 @@ use slopus_core::slopfab::music::MusicSettings;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MusicSong {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speech: Option<SpeechSettings>,
     pub id: String,
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -52,6 +54,34 @@ pub(crate) struct MusicFolder {
     pub parent_id: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SpeechSettings {
+    text: String,
+    voices: Vec<SpeechVoice>,
+    max_frames: u32,
+    temperature: f64,
+    top_k: u32,
+    top_p: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    result: Option<SpeechResult>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SpeechVoice {
+    reference_id: String,
+    transcript: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SpeechResult {
+    seed: u64,
+    generator_name: String,
+    truncated: bool,
+}
+
 pub(crate) fn validate(config: &mut super::ProjectConfig) -> Result<(), String> {
     let mut folders = std::collections::HashMap::new();
     for folder in &config.music_folders {
@@ -77,6 +107,16 @@ pub(crate) fn validate(config: &mut super::ProjectConfig) -> Result<(), String> 
             return Err("Invalid music song.".into());
         }
         song.settings.validate()?;
+        if let Some(speech) = &song.speech {
+            if speech.text.chars().count() > 30000 || speech.text.contains('\0')
+                || speech.voices.len() > 16 || speech.voices.iter().any(|voice| voice.reference_id.is_empty()
+                    || voice.transcript.chars().count() > 10000 || voice.transcript.contains('\0'))
+                || !(1..=8192).contains(&speech.max_frames) || !(0.0..=10.0).contains(&speech.temperature)
+                || !(1..=4096).contains(&speech.top_k) || !(0.000001..=1.0).contains(&speech.top_p)
+                || speech.result.as_ref().is_some_and(|r| r.seed > 9_007_199_254_740_991) {
+                return Err("Invalid speech settings.".into());
+            }
+        }
         if let Some(generation) = &song.generation {
             generation.settings.validate()?;
             if !(2..=100).contains(&generation.steps) || !(0..=9_007_199_254_740_991).contains(&generation.seed)
