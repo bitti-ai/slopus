@@ -823,7 +823,7 @@ const PATHS = {
 
 const audioProject = () => parseProjectConfig(audioFixture);
 
-it("routes every composed frame through the selected upscaler while retaining the soundtrack", async () => {
+it.each(["realesrgan", "imagesr"] as const)("routes every composed frame through %s while retaining the soundtrack", async (upscaler) => {
   const harness = installWebCodecs({ decodes: true });
   const dispose = vi.fn().mockResolvedValue(undefined);
   const finish = vi.fn().mockResolvedValue(undefined);
@@ -832,14 +832,16 @@ it("routes every composed frame through the selected upscaler while retaining th
     return { push: async (frame) => options.output(frame, index++), finish, dispose };
   });
   try {
-    localStorage.setItem("slopus.other-weights.v1", JSON.stringify({ [OTHER_WEIGHT_TEMPLATES[0].files[0].url]: "C:/weights/model.safetensors" }));
+    const template = OTHER_WEIGHT_TEMPLATES.find(t => t.id === upscaler)!;
+    localStorage.setItem("slopus.other-weights.v1", JSON.stringify(Object.fromEntries(template.files.map(f => [f.url, "C:/weights/" + f.id + ".safetensors"]))));
     const config = audioProject();
-    const settings = { ...defaultExportSettings(config), upscaler: "realesrgan" as const };
+    const settings = { ...defaultExportSettings(config), upscaler, imageSrCreativity: 6 };
     serveFiles({ video: await sampleFile(120, 24), score: scoreFile(), voice: wavFile({ seconds: 3, sample: () => 0.2 }) });
     const plan = buildExportPlan(config, settings);
     const result = await runExport({ folderPath: AUDIO_FOLDER, config, settings, plan, bitrate: 5_000_000,
       onProgress: () => {}, cancelled: () => false });
-    expect(upscale).toHaveBeenCalledWith(expect.objectContaining({ config: { method: "realesrgan", modelPath: "C:/weights/model.safetensors" },
+    expect(upscale).toHaveBeenCalledWith(expect.objectContaining({ config: { method: upscaler, modelPath: "C:/weights/model.safetensors",
+      ...(upscaler === "imagesr" ? { vaePath: "C:/weights/vae.safetensors", creativity: 6 } : {}) },
       width: plan.width, height: plan.height, frameCount: plan.frameCount }));
     expect(harness.recorded.videoChunks).toBe(plan.frameCount);
     expect(result.audio).toBe(true);

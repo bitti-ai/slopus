@@ -1,3 +1,4 @@
+import { ImageSrCreativity } from "./ImageSrCreativity";
 import { ExitFullScreen16, FullScreen16, GoToEnd16, GoToStart16, NextFrame16, Pause16, Play16, PreviousFrame16 } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -449,6 +450,9 @@ export function ExportView({ config, folderPath, onClose }: {
               <ComboBox id="export-upscaler" value={settings.upscaler ?? "none"}
                 options={[...UPSCALERS]} onChange={(value) => setSettings({ ...settings, upscaler: value as Upscaler })} />
             </PropRow>
+
+            {settings.upscaler === "imagesr" && <ImageSrCreativity value={settings.imageSrCreativity ?? 4}
+              onChange={(imageSrCreativity) => setSettings({ ...settings, imageSrCreativity })} />}
 
             <PropRow label="Format" htmlFor="export-codec">
               <ComboBox

@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { OtherWeightsSettings } from "./OtherWeightsSettings";
-import { OTHER_WEIGHT_TEMPLATES, localOtherWeightPaths, otherWeightPaths, refreshOtherWeights, upscaleConfig, latentUpscalerPath, lipsyncPaths, sheetSagePaths } from "../lib/upscalers";
+import { OTHER_WEIGHT_TEMPLATES, localOtherWeightPaths, otherWeightPaths, refreshOtherWeights, resolveUpscaleConfig, upscaleConfig, latentUpscalerPath, lipsyncPaths, sheetSagePaths } from "../lib/upscalers";
 import { chooseEnginePath } from "../lib/runtime";
 import { SHEETSAGE, TAEH3_URL } from "../lib/upscalers";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -112,7 +112,8 @@ it.each(OTHER_WEIGHT_TEMPLATES.flatMap((template) => [false, true].map((remote) 
   else if (template.id === "taeh3" || template.id === "htdemucs" || template.id === "whisper") expect(otherWeightPaths()[template.files[0].url]).toBe("D:/custom/model.safetensors");
   else if (template.id === "sheetsage2") expect(sheetSagePaths()).toEqual(Object.fromEntries(template.files.map(file => [file.id, `D:/custom/${file.id}.safetensors`])));
   else expect(upscaleConfig(template.id)).toEqual({ method: template.id, modelPath: "D:/custom/model.safetensors",
-    ...(template.id === "seedvr2" ? { vaePath: "D:/custom/vae.safetensors" } : {}) });
+    ...(template.id !== "realesrgan" ? { vaePath: "D:/custom/vae.safetensors" } : {}),
+    ...(template.id === "imagesr" ? { creativity: 4 } : {}) });
   fireEvent.click(screen.getByRole("button", { name: `Edit ${template.name} weights` }));
   for (const file of template.files) {
     expect(screen.getByRole("textbox", { name: `${file.name} path` })).toHaveValue(`D:/custom/${file.id}.safetensors`);
@@ -122,8 +123,16 @@ it.each(OTHER_WEIGHT_TEMPLATES.flatMap((template) => [false, true].map((remote) 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(localOtherWeightPaths()).toEqual({});
   expect(otherWeightPaths()[template.files[0].url]).toBe("C:/cache/model.safetensors");
-  if (template.id === "seedvr2") expect(upscaleConfig("seedvr2")).toMatchObject(remote
+  if (template.id === "seedvr2" || template.id === "imagesr") expect(upscaleConfig(template.id)).toMatchObject(remote
     ? { modelPath: "", vaePath: undefined } : { modelPath: "C:/cache/model.safetensors", vaePath: "C:/cache/vae.safetensors" });
+});
+
+it("finds cached ImageSR weights on first export without opening Settings", async () => {
+  const [model, vae] = OTHER_WEIGHT_TEMPLATES.find(t => t.id === "imagesr")!.files;
+  vi.mocked(invoke).mockResolvedValueOnce({ [model.url]: "D:/model.safetensors", [vae.url]: "D:/flux1-ae.safetensors" });
+  expect(await resolveUpscaleConfig("imagesr", 0)).toEqual({
+    method: "imagesr", creativity: 0, modelPath: "D:/model.safetensors", vaePath: "D:/flux1-ae.safetensors",
+  });
 });
 
 it("allows worker SeedVR2 downloads without local weights but requires both weights locally", () => {

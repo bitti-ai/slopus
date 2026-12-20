@@ -1,3 +1,4 @@
+import { ImageSrCreativity } from "./ImageSrCreativity";
 import { SliderNumberInput } from "./SliderNumberInput";
 import { imageSettings } from "../../lib/imageSettings";
 import { invoke } from "@tauri-apps/api/core";
@@ -9,7 +10,7 @@ import { ComboBox, EmptyState, InfoBar, ProgressBar, PropRow, PropSection, Split
 import { Image32 } from "../ui/icons";
 import { ImageBar } from "./ImageBar";
 import { ReferenceImage } from "./ReferenceImage";
-import { UPSCALERS, upscaleConfig, type Upscaler } from "../../lib/upscalers";
+import { UPSCALERS, resolveUpscaleConfig, type Upscaler } from "../../lib/upscalers";
 import { cancelExportJob, exportFraction, isExportActive, startImageExportJob, useExportJob } from "../../lib/exportJob";
 
 /* The image project's Export tab: the same page as the video export (see
@@ -34,6 +35,7 @@ function loadPreferences(): { format: ImageFormat; quality: number } {
 export function ImageExportView({ config, folderPath }: { config: ProjectConfig; folderPath: string }) {
   const settingsPane = usePaneSize("export.settings", 340, { min: 280, max: 560 });
   const [exporting, setExporting] = useState(false);
+  const [imageSrCreativity, setImageSrCreativity] = useState(4);
   const [upscaler, setUpscaler] = useState<Upscaler>("none");
   const [error, setError] = useState<string | null>(null);
   const job = useExportJob(folderPath, "image");
@@ -72,7 +74,7 @@ export function ImageExportView({ config, folderPath }: { config: ProjectConfig;
     setExporting(true); setError(null);
     try {
       const options = { format: preferences.format, width: size?.width, height: size?.height, quality: preferences.format === "jpg" ? preferences.quality : undefined,
-        ...(upscaler !== "none" ? { upscale: upscaleConfig(upscaler) } : {}) };
+        ...(upscaler !== "none" ? { upscale: await resolveUpscaleConfig(upscaler, imageSrCreativity) } : {}) };
       const destination = await invoke<string | null>("choose_image_export_destination", { options });
       if (destination) void startImageExportJob({ folderPath, projectName: config.name, relativePath: output.relativePath, options, destination });
     }
@@ -124,6 +126,7 @@ export function ImageExportView({ config, folderPath }: { config: ProjectConfig;
               <ComboBox id="image-export-upscaler" value={upscaler} disabled={exporting}
                 options={[...UPSCALERS]} onChange={(value) => setUpscaler(value as Upscaler)} />
             </PropRow>
+            {upscaler === "imagesr" && <ImageSrCreativity value={imageSrCreativity} onChange={setImageSrCreativity} disabled={exporting} />}
             {preferences.format === "jpg" && <PropRow label="Quality" value={preferences.quality} defaultValue={DEFAULT_QUALITY} onReset={exporting ? undefined : () => choose({ quality: DEFAULT_QUALITY })} resetLabel="Reset quality">
               <SliderNumberInput aria-label="JPG quality value" sliderLabel="JPG quality" minimum={1} maximum={100} integer suffix="%" value={preferences.quality} disabled={exporting} onCommit={(quality) => choose({ quality })} />
             </PropRow>}

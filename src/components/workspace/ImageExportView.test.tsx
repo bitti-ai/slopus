@@ -46,7 +46,7 @@ it("refuses to export a draft and says why", () => {
   expect(screen.getByText("The image is a draft")).toBeInTheDocument();
 });
 
-it.each(OTHER_WEIGHT_TEMPLATES.filter((template) => ["realesrgan", "seedvr2"].includes(template.id)))("exports with the selected $name model paths", async (template) => {
+it.each(OTHER_WEIGHT_TEMPLATES.filter((template) => ["realesrgan", "seedvr2", "imagesr"].includes(template.id)))("exports with the selected $name model paths", async (template) => {
   vi.spyOn(persistence, "isTauri").mockReturnValue(true);
   vi.spyOn(persistence, "readMediaFileUrl").mockResolvedValue(null);
   vi.mocked(invoke).mockImplementation(async (command) => command === "choose_image_export_destination" ? "D:/out.jpg" : 123);
@@ -56,11 +56,16 @@ it.each(OTHER_WEIGHT_TEMPLATES.filter((template) => ["realesrgan", "seedvr2"].in
   const selector = screen.getByRole("combobox", { name: "Upscaler" });
   expect(selector).toHaveTextContent("None");
   fireEvent.click(selector);
-  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["None", "Real-ESRGAN", "SeedVR2"]);
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["None", "Real-ESRGAN", "SeedVR2", "ImageSR"]);
   fireEvent.click(screen.getByRole("option", { name: template.name }));
+  if (template.id === "imagesr") {
+    const creativity = screen.getByRole("spinbutton", { name: "ImageSR creativity" });
+    expect(creativity).toHaveValue(4);
+    fireEvent.change(creativity, { target: { value: "0" } });
+  }
   fireEvent.click(screen.getByRole("button", { name: "Export…" }));
   await waitFor(() => expect(invoke).toHaveBeenCalledWith("export_generated_image", expect.objectContaining({
-    options: expect.objectContaining({ width: 64, height: 32, upscale: { method: template.id, modelPath: template.id === "seedvr2" ? "" : "C:/weights/model" } }),
+    options: expect.objectContaining({ width: 64, height: 32, upscale: { method: template.id, modelPath: template.id === "realesrgan" ? "C:/weights/model" : "", ...(template.id === "imagesr" ? { creativity: 0 } : {}) } }),
   })));
 });
 

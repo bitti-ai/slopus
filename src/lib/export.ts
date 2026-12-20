@@ -36,6 +36,7 @@ export type QualityId = "draft" | "balanced" | "high";
 
 export interface ExportSettings {
   upscaler?: import("./upscalers").Upscaler;
+  imageSrCreativity?: number;
   /** The encoded frame, in pixels: the project's own size or a standard one. */
   width: number;
   height: number;

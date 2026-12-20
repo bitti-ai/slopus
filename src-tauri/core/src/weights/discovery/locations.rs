@@ -11,6 +11,7 @@ const WEIGHT_FOLDERS: &[&str] = &[
     "text_encoders",
     "vae",
     "loras",
+    "upscaler",
     "upscale_models",
     "latent_upscale_models",
 ];

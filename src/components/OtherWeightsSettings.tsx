@@ -89,6 +89,7 @@ function OtherWeightEditor({ template, desktop, busy, onDone }: {
       </span></label>)}
       {template.id === "latent-upscale" && <p>Upscale saved scene Takes from the Generate menu. Workers receive local files or download the standard weights.</p>}
       {template.id === "taeh3" && <p>A lightweight MiniMax H3 VAE for playable previews during generation. Enable Generation previews in Settings. Final videos use the Video VAE selected in the generator.</p>}
+      {template.id === "imagesr" && <p>ImageSR restores each frame independently. Use the Kandinsky ImageSR 2.0 INT8 model and the FLUX.1 VAE. Workers download any weights without a local path.</p>}
       {template.id === "seedvr2" && <p>SeedVR2 runs locally or on the selected worker. Workers receive local files and download any weights without a local path.</p>}
       {error && <InfoBar severity="error" message={error} />}
     </fieldset>

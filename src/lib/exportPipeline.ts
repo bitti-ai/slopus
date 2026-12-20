@@ -41,7 +41,7 @@ import { hasVideoEffects } from "./effectSettings";
 import { createVideoEffectsProcessor } from "./videoEffectsGpu";
 import { previewEngine } from "./previewEngine";
 import { outputDimensions } from "./export";
-import { upscaleConfig } from "./upscalers";
+import { resolveUpscaleConfig } from "./upscalers";
 import { startUpscaleExport } from "./upscaleExport";
 
 /* ---------------------------------------------------------------------------
@@ -1020,7 +1020,8 @@ function describeSoundtrack(
 
 export async function runExport(options: ExportRunOptions): Promise<ExportResult> {
   const { plan, settings, config, folderPath, bitrate, onProgress, cancelled } = options;
-  const upscale = upscaleConfig(settings.upscaler ?? "none");
+  const upscale = settings.upscaler && settings.upscaler !== "none"
+    ? await resolveUpscaleConfig(settings.upscaler, settings.imageSrCreativity) : undefined;
   const projectSize = outputDimensions(config.settings.resolution, config.settings.aspectRatio);
   const renderScale = upscale ? Math.min(1, projectSize.width / plan.width, projectSize.height / plan.height,
     upscale.method === "realesrgan" ? 4096 / Math.max(plan.width, plan.height) : 1) : 1;
@@ -1372,7 +1373,7 @@ export async function runExport(options: ExportRunOptions): Promise<ExportResult
   try {
     encoder.configure(encoderConfig(probe.codecString, plan, bitrate));
     if (upscale) {
-      report("preparing", 0, upscale.method === "seedvr2" ? "Preparing SeedVR2…" : "Loading upscaler weights…");
+      report("preparing", 0, upscale.method === "seedvr2" ? "Preparing SeedVR2…" : upscale.method === "imagesr" ? "Preparing ImageSR…" : "Loading upscaler weights…");
       upscaler = await startUpscaleExport({ config: upscale, inputWidth: renderWidth, inputHeight: renderHeight,
         width: plan.width, height: plan.height, frameRate: plan.frameRate, frameCount: plan.frameCount, cancelled,
         output: async (frame, index) => {

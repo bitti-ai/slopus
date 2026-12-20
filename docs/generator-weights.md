@@ -47,6 +47,19 @@ Set **Quantization** if the filename does not identify the type. This labels the
 existing file and does not convert it. Browsing for a local file clears the
 precision override for that field.
 
+## ImageSR export
+
+In **Settings → Generators → Other → Other weights**, download **ImageSR** or
+choose both local files. Slopus uses the [NidAll INT8 ConvRot checkpoint](https://huggingface.co/NidAll/Kandinsky-ImageSR-2.0-ComfyUI)
+and the [FLUX.1 VAE](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/tree/main/vae).
+SlopFab names the local VAE file **flux1-ae.safetensors**. The FLUX.2 VAE is incompatible.
+
+Choose **ImageSR** under **Upscaler** in image or video export. The export
+resolution determines the native pass (1×, 2× or 4×), followed by resizing
+to the exact dimensions when necessary. Creativity defaults to 4. Higher
+values allow more generated detail. Video frames are restored independently,
+so fine detail can vary between frames. The original timing and audio are preserved.
+
 ## Sampler and scheduler
 
 Open a generator template's **Sampling** section to choose its sampler and
@@ -286,7 +299,7 @@ and YuE2 both available, choose **Renderer** just below it.
 and guidance. Changing the renderer sets its default flow sampler and steps.
 You can then adjust the steps, and YuE2 also offers a choice of flow sampler.
 Both combinations support CUDA and Vulkan. Rendering YuE2 compositions with ACE is
-experimental. For LAN generation, update the worker to protocol 40.
+experimental. For LAN generation, update the worker to protocol 41.
 
 MiniMax Music3 selects FP32 at 10 GB or more, FP16 at 5 GB or more, and INT8
 below 5 GB. Its text encoder still requires 9 GB; smaller GPUs receive the

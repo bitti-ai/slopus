@@ -94,5 +94,22 @@
     "sources": [
       "AI-Joe-git/Ideogram-4.6-dev-ComfyUI-INT8/resolve/main/qwen3vl_8b_ideogram46_int8_convrot.safetensors"
     ]
+  },
+  {
+    "bytes": 4032334688,
+    "sha256": "fcc47f8ec15c32a1241acb5254b8a473b4ce4b7c59e4a1d9c5e6b383178e4b49",
+    "sources": [
+      "NidAll/Kandinsky-ImageSR-2.0-ComfyUI/resolve/main/kandinsky-imagesr-2.0-int8-convrot.safetensors"
+    ]
+  },
+  {
+    "bytes": 167666902,
+    "sha256": "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3",
+    "sources": [
+      "kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/diffusion_pytorch_model.safetensors"
+    ],
+    "aliases": [
+      "flux1-ae.safetensors"
+    ]
   }
 ]

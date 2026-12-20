@@ -199,6 +199,28 @@ fn image_settings_survive_save_without_changing_video_settings() {
 }
 
 #[test]
+#[ignore = "Requires ImageSR weights and a GPU"]
+fn imagesr_export_preserves_alpha_and_exact_png_size() {
+    use crate::commands::artifacts::{export_image_file_with, ImageExportOptions};
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join("source.png");
+    let destination = folder.path().join("export.png");
+    ::image::RgbaImage::from_pixel(64, 48, ::image::Rgba([40, 80, 120, 100])).save(&source).unwrap();
+    let options: ImageExportOptions = serde_json::from_value(serde_json::json!({
+        "width": 150, "height": 113, "format": "png",
+        "upscale": {
+            "method": "imagesr", "creativity": 0,
+            "modelPath": std::env::var("SLOPFAB_IMAGESR_MODEL").unwrap(),
+            "vaePath": std::env::var("SLOPFAB_IMAGESR_VAE").unwrap()
+        }
+    })).unwrap();
+    export_image_file_with(&source, &destination, options).unwrap();
+    let pixels = ::image::open(destination).unwrap().to_rgba8();
+    assert_eq!(pixels.dimensions(), (150, 113));
+    assert!(pixels.pixels().all(|p| p[3] == 100));
+}
+
+#[test]
 fn image_export_does_not_silently_skip_a_selected_upscaler() {
     use crate::commands::artifacts::{export_image_file_with, ImageExportOptions};
     use crate::slopfab::upscale::{UpscaleConfig, UpscaleMethod};

@@ -94,8 +94,14 @@ describe("the export view where nothing can encode", () => {
     fireEvent.click(screen.getByRole("option", { name: "30 fps" }));
     expect(screen.getByText("60 frames at 30 fps")).toBeTruthy();
     const upscaler = screen.getByRole("combobox", { name: "Upscaler" });
-    expect(optionNames(upscaler)).toEqual(["None", "Real-ESRGAN", "SeedVR2"]);
+    expect(optionNames(upscaler)).toEqual(["None", "Real-ESRGAN", "SeedVR2", "ImageSR"]);
+    chooseOption(upscaler, "ImageSR");
+    const creativity = screen.getByRole("spinbutton", { name: "ImageSR creativity" }) as HTMLInputElement;
+    expect(creativity.value).toBe("4");
+    fireEvent.change(creativity, { target: { value: "8" } });
+    expect(creativity.value).toBe("8");
     chooseOption(upscaler, "SeedVR2");
+    expect(screen.queryByRole("spinbutton", { name: "ImageSR creativity" })).toBeNull();
     expect(upscaler.textContent).toContain("SeedVR2");
     expect(screen.queryByText(/Select a worker.*SeedVR2/)).toBeNull();
   });
