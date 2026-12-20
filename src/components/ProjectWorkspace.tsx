@@ -72,7 +72,7 @@ const writeAgentPane = (open: boolean) => {
 };
 
 const VIEW_LABELS: Record<ShownView, string> = {
-  music: "Music", timeline: "Timeline", generator: "Video", references: "References", export: "Export", editor: "Image",
+  music: "Audio", timeline: "Timeline", generator: "Video", references: "References", export: "Export", editor: "Image",
 };
 
 /* The project window.
@@ -293,7 +293,7 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
           controls: `${panelId}-view`,
           label: id === "generator" && running > 0
             ? <span className="project-views__label" data-tooltip={`${running} generation${running === 1 ? "" : "s"} running or queued`} data-tooltip-shortcut={shortcutOf(views.indexOf(id))}><span className="project-views__name" data-label={VIEW_LABELS[id]}>{VIEW_LABELS[id]}</span><InfoBadge value={running} severity="informational" /></span>
-            : <span className="project-views__label" data-tooltip={id === "music" && musicPlaying ? "Music playing" : VIEW_LABELS[id]} data-tooltip-shortcut={shortcutOf(views.indexOf(id))}><span className="project-views__name" data-label={VIEW_LABELS[id]}>{VIEW_LABELS[id]}</span>{id === "music" && musicPlaying && <Speaker14 role="img" aria-label="Playing" className="project-views__playing" />}</span>,
+            : <span className="project-views__label" data-tooltip={id === "music" && musicPlaying ? "Audio playing" : VIEW_LABELS[id]} data-tooltip-shortcut={shortcutOf(views.indexOf(id))}><span className="project-views__name" data-label={VIEW_LABELS[id]}>{VIEW_LABELS[id]}</span>{id === "music" && musicPlaying && <Speaker14 role="img" aria-label="Playing" className="project-views__playing" />}</span>,
           icon: viewIcon(id, id === view),
         }))}
       />
@@ -309,7 +309,7 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
         if (["timeline", "generator", "export"].includes(view) && event.target instanceof Element && !event.target.closest(".music-view")) notifyPreviewPlayback();
       }}>
         {musicVisited && <div hidden={view !== "music"} style={{ height: "100%", display: view === "music" ? "block" : "none" }}>
-          <MusicView active={view === "music"} onPlayingChange={setMusicPlaying} openSong={musicNavigation} onSongOpened={() => setMusicNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onGenerate={(id, template, count) => queue.enqueueMusic(session, id, template, count)} onImportSong={(song, file) => queue.enqueueSongImport(session, song, file)} onGenerateAbc={(id, template) => queue.enqueueMusicAbc(session, id, template)} onGenerateCover={(id) => queue.enqueueAlbumCover(session, id)} onCancel={(id) => void queue.cancel(id)} workItems={projectItems.filter((item) => item.kind === "music" || item.kind === "album-cover")} />
+          <MusicView active={view === "music"} onPlayingChange={setMusicPlaying} openSong={musicNavigation} onSongOpened={() => setMusicNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onGenerate={(id, template, count) => queue.enqueueMusic(session, id, template, count)} onGenerateSpeech={(id, template) => queue.enqueueSpeech(session, id, template)} onImportSong={(song, file) => queue.enqueueSongImport(session, song, file)} onGenerateAbc={(id, template) => queue.enqueueMusicAbc(session, id, template)} onGenerateCover={(id) => queue.enqueueAlbumCover(session, id)} onCancel={(id) => void queue.cancel(id)} workItems={projectItems.filter((item) => item.kind === "music" || item.kind === "speech" || item.kind === "album-cover")} />
         </div>}
         {view === "editor" && <ImageEditor onBackNavigationChange={setBackNavigation} openImage={imageNavigation} onImageOpened={() => setImageNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onGenerate={(template, count) => queue.enqueueImage(session, template, count)} onGenerateCharacterSheet={(template, sourceId, options, draftId) => draftId ? queue.enqueueCharacterSheet(session, template, sourceId, options, draftId) : queue.enqueueCharacterSheet(session, template, sourceId, options)} onGenerateExtend={(template, sourceId, options, draftId) => draftId ? queue.enqueueExtendImage(session, template, sourceId, options, draftId) : queue.enqueueExtendImage(session, template, sourceId, options)} onCancel={(id) => queue.cancel(id)} workItems={projectItems.filter((item) => item.kind === "image")} onOpenGenerator={(jobId) => { setSelectedGenerationJobId(jobId); setVideoNavigation(jobId ? { id: jobId } : undefined); setView("generator"); }} onOpenReferences={() => setView("references")} />}
         {view === "timeline" && <TimelineView config={config} openSceneId={selectedGenerationJobId} folderPath={project.folderPath} generationCompletionTimes={generationCompletionTimes} onChange={changeConfig} onMeasured={recordMeasurement} onOpenGenerator={(jobId) => { setSelectedGenerationJobId(jobId); setVideoNavigation(jobId ? { id: jobId } : undefined); setView("generator"); }} />}
@@ -318,7 +318,7 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
           onGenerateLipsync={(id) => queue.enqueueLipsync(session, id)} onCancel={(id) => void queue.cancel(id)}
           workItems={projectItems.filter((item) => item.kind === "lipsync")} openReference={referenceNavigation} onReferenceOpened={() => setReferenceNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onRegenerateIcon={(id) => queue.regenerateReferenceIcon(session, id)} onExportRefmod={(id, outputPath) => queue.exportReferenceRefmod(session, id, outputPath)} onGenerateBuiltinIcons={() => queue.generateBuiltinReferenceIcons(session)} onRegenerateBuiltinIcon={(id) => queue.regenerateBuiltinReferenceIcon(session, id)} pendingBuiltinIconIds={queue.pendingBuiltinIconIds()} pendingIconIds={new Set(config.references.filter((reference) => queue.isReferenceIconPending(session, reference.id)).map((reference) => reference.id))} onOpenGenerator={(jobId) => { setSelectedGenerationJobId(jobId); setVideoNavigation(jobId ? { id: jobId } : undefined); setView("generator"); }} />}
         {view === "export" && <div className="project-export">
-          <SelectorBar aria-label="Export type" className="project-export__types" value={mediaMode} onChange={chooseExportMode} items={[{ value: "video", label: "Video" }, { value: "image", label: "Image" }, { value: "music", label: "Music" }]} />
+          <SelectorBar aria-label="Export type" className="project-export__types" value={mediaMode} onChange={chooseExportMode} items={[{ value: "video", label: "Video" }, { value: "image", label: "Image" }, { value: "music", label: "Audio" }]} />
           {mediaMode === "music" ? <MusicExportView config={config} folderPath={project.folderPath} /> : mediaMode === "image"
             ? <ImageExportView config={config} folderPath={project.folderPath} />
             : <ExportView config={config} folderPath={project.folderPath} onClose={() => setView("timeline")} />}

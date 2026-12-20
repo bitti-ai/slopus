@@ -42,7 +42,7 @@ async function start() {
   const audio = document.querySelector<HTMLAudioElement>(".music-view audio")!;
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/First.wav"));
   fireEvent.canPlay(audio);
-  expect(screen.getByRole("tab", { name: "Music Playing" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Audio Playing" })).toBeInTheDocument();
   return audio;
 }
 
@@ -56,38 +56,38 @@ it("keeps music and its playlist alive across tabs, preserves position and stops
   expect(audio).toBeInTheDocument();
   expect(audio).not.toBeVisible();
   expect(audio.pause).not.toHaveBeenCalled();
-  expect(screen.getByRole("tab", { name: "Music Playing" })).toHaveAttribute("aria-selected", "false");
+  expect(screen.getByRole("tab", { name: "Audio Playing" })).toHaveAttribute("aria-selected", "false");
   expect(screen.getByText("2 songs")).not.toBeVisible();
-  fireEvent.click(screen.getByRole("tab", { name: "Music Playing" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Audio Playing" }));
   expect(document.querySelector(".music-view audio")).toBe(audio);
   expect(audio.currentTime).toBe(12);
-  expect(screen.getByRole("button", { name: "Pause music" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Pause audio" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "Video" }));
   fireEvent.ended(audio);
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/Second.wav"));
   fireEvent.canPlay(audio);
-  expect(screen.getByRole("tab", { name: "Music Playing" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Audio Playing" })).toBeInTheDocument();
   vi.mocked(audio.pause).mockClear();
   view.unmount();
   expect(audio.pause).toHaveBeenCalled();
 });
 
-it.each([["Timeline", "Timeline preview"], ["Video", "Shot"], ["Video", "Popout"], ["Export", "Export preview"], ["Export", "Music export playback"]])(
+it.each([["Timeline", "Timeline preview"], ["Video", "Shot"], ["Video", "Popout"], ["Export", "Export preview"], ["Export", "Audio export playback"]])(
   "pauses background music when %s playback starts (%s), then allows manual resume", async (tab, preview) => {
     workspace();
     const audio = await start();
     audio.currentTime = 7;
     fireEvent.click(screen.getByRole("tab", { name: tab }));
     if (preview === "Export preview") fireEvent.click(within(screen.getByRole("tablist", { name: "Export type" })).getByRole("tab", { name: "Video" }));
-    expect(screen.getByRole("tab", { name: "Music Playing" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Audio Playing" })).toBeInTheDocument();
     fireEvent.play(screen.getByLabelText(preview));
-    const musicTab = within(screen.getByRole("tablist", { name: "Project views" })).getByRole("tab", { name: "Music" });
+    const musicTab = within(screen.getByRole("tablist", { name: "Project views" })).getByRole("tab", { name: "Audio" });
     expect(within(musicTab).queryByRole("img", { name: "Playing" })).not.toBeInTheDocument();
     expect(audio.currentTime).toBe(7);
     fireEvent.click(musicTab);
-    expect(screen.getByRole("button", { name: "Play music" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Play music" }));
-    expect(screen.getByRole("tab", { name: "Music Playing" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play audio" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Play audio" }));
+    expect(screen.getByRole("tab", { name: "Audio Playing" })).toBeInTheDocument();
   },
 );
 
@@ -103,7 +103,7 @@ it("cancels pending autoplay and late playback/ended events when another player 
   expect(audio.play).not.toHaveBeenCalled();
   fireEvent.play(audio);
   fireEvent.ended(audio);
-  expect(screen.getByRole("tab", { name: "Music" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Audio" })).toBeInTheDocument();
   expect(audio).toHaveAttribute("src", "blob:media/First.wav");
   expect(readMediaFileUrl).toHaveBeenCalledTimes(1);
 });

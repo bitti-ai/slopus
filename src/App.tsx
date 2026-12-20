@@ -243,7 +243,7 @@ function App({ initialLibrary }: { initialLibrary?: ProjectLibrary }) {
       if (item.kind === "image") {
         const imageId = [item.imageDraftId, item.id, item.imageAssetId].find((id) => record.config.assets.some((asset) => asset.kind === "image" && asset.id === id));
         navigation = { view: "editor", imageId: imageId ?? undefined };
-      } else if (item.kind === "music" || item.kind === "album-cover") {
+      } else if (item.kind === "music" || item.kind === "speech" || item.kind === "album-cover") {
         navigation = { view: "music", songId: item.sceneId };
       } else if (item.kind === "refmod" || item.kind === "lipsync" || item.kind === "reference-icons") {
         navigation = { view: "references", referenceId: item.sceneId };

@@ -15,7 +15,7 @@ import { cancelWeightDiscovery, clearWeightDiscovery, getWeightDiscovery, subscr
    it runs, a 3px bar. The render settings a row was queued with sit in its
    tooltip rather than on a third line. */
 
-const settingsLine = (item: WorkItem) => item.kind === "lipsync" ? "HTDemucs · Whisper Small" : item.kind === "music" ? `Music · ${item.settings.steps} steps · Seed ${item.settings.seed}` : item.kind === "refmod" ? "Safetensors refmod" : `${item.settings.canvasWidth} × ${item.settings.canvasHeight} · ${item.kind === "reference-icons" ? "JPG icons" : item.kind === "album-cover" ? "Album cover" : item.kind === "image" ? "JPG image" : `${(item.settings.frames / GENERATION_FRAME_RATE).toFixed(1)}s`} · ${item.settings.steps} steps${item.settings.audioSteps !== undefined ? ` · ${item.settings.audioSteps} audio steps` : ""} · ${item.settings.seed === -1 ? "Random seed" : `Seed ${item.settings.seed}`}`;
+const settingsLine = (item: WorkItem) => item.kind === "speech" ? `Speech \u00b7 Seed ${item.settings.seed}` : item.kind === "lipsync" ? "HTDemucs · Whisper Small" : item.kind === "music" ? `Music · ${item.settings.steps} steps · Seed ${item.settings.seed}` : item.kind === "refmod" ? "Safetensors refmod" : `${item.settings.canvasWidth} × ${item.settings.canvasHeight} · ${item.kind === "reference-icons" ? "JPG icons" : item.kind === "album-cover" ? "Album cover" : item.kind === "image" ? "JPG image" : `${(item.settings.frames / GENERATION_FRAME_RATE).toFixed(1)}s`} · ${item.settings.steps} steps${item.settings.audioSteps !== undefined ? ` · ${item.settings.audioSteps} audio steps` : ""} · ${item.settings.seed === -1 ? "Random seed" : `Seed ${item.settings.seed}`}`;
 
 function StateGlyph({ item }: { item: WorkItem }) {
   if (item.status === "completed") return <Check16 />;
@@ -97,7 +97,7 @@ export function WorkQueuePanel({ queue, items, open = true, anchor = null, onClo
           {searching && <button type="button" className="icon-button work-queue__cancel" aria-label="Cancel local weight search" data-tooltip="Cancel" disabled={search.cancelling} onClick={() => void cancelWeightDiscovery()}><Dismiss16 /></button>}
         </li></ul></section>}
         {exports.length > 0 && <section aria-label="Export"><ul>{exports.map((exportJob) => {
-          const exportTitle = exportJob.kind === "image" ? `Export image · ${exportJob.projectName}` : exportJob.kind === "music" ? `Export music · ${exportJob.projectName}` : `Export ${exportJob.projectName ?? ""}`;
+          const exportTitle = exportJob.kind === "image" ? `Export image · ${exportJob.projectName}` : exportJob.kind === "music" ? `Export audio · ${exportJob.projectName}` : `Export ${exportJob.projectName ?? ""}`;
           const exporting = exportJob.progress;
           const exportPercent = Math.floor(exportFraction(exporting) * 100);
           return <li key={exportJob.id} className={`work-queue__row${onNavigate && exportJob.folderPath ? " work-queue__row--navigable" : ""}`}>

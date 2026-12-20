@@ -92,12 +92,12 @@ it.each(["mp3", "flac"] as const)("exports %s with the correct destination and b
 it("has an empty state for drafts and stops preview playback on unmount", async () => {
   const draft = config(); draft.assets = [];
   const empty = render(<MusicExportView config={draft} folderPath="D:/Music" />);
-  expect(screen.getByText("No music to export yet")).toBeInTheDocument();
+  expect(screen.getByText("No audio to export yet")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Export…" })).toBeDisabled();
   empty.unmount();
   const view = render(<MusicExportView config={config()} folderPath="D:/Music" />);
-  await waitFor(() => expect(screen.getByLabelText("Music export playback")).toHaveAttribute("src", "blob:music"));
-  const audio = screen.getByLabelText("Music export playback") as HTMLAudioElement;
+  await waitFor(() => expect(screen.getByLabelText("Audio export playback")).toHaveAttribute("src", "blob:music"));
+  const audio = screen.getByLabelText("Audio export playback") as HTMLAudioElement;
   vi.mocked(audio.pause).mockClear(); view.unmount();
   expect(audio.pause).toHaveBeenCalled();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:music");
@@ -108,26 +108,26 @@ it("plays, seeks, adjusts volume and advances songs with the shared music contro
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) { this.dispatchEvent(new Event("play")); return Promise.resolve(); });
   vi.mocked(HTMLMediaElement.prototype.pause).mockImplementation(function (this: HTMLMediaElement) { this.dispatchEvent(new Event("pause")); });
   render(<MusicExportView config={config()} folderPath="D:/Music" />);
-  const audio = screen.getByLabelText("Music export playback") as HTMLAudioElement;
+  const audio = screen.getByLabelText("Audio export playback") as HTMLAudioElement;
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/audio.wav"));
   expect(audio).not.toHaveAttribute("controls");
   Object.defineProperty(audio, "duration", { configurable: true, value: 30 });
   fireEvent.loadedMetadata(audio);
-  fireEvent.click(screen.getByRole("button", { name: "Play music" }));
-  expect(screen.getByRole("button", { name: "Pause music" })).toBeInTheDocument();
-  fireEvent.change(screen.getByRole("slider", { name: "Song playback position" }), { target: { value: "12" } });
+  fireEvent.click(screen.getByRole("button", { name: "Play audio" }));
+  expect(screen.getByRole("button", { name: "Pause audio" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("slider", { name: "Audio playback position" }), { target: { value: "12" } });
   expect(audio.currentTime).toBe(12);
-  fireEvent.change(screen.getByRole("slider", { name: "Music volume" }), { target: { value: "0.4" } });
+  fireEvent.change(screen.getByRole("slider", { name: "Audio volume" }), { target: { value: "0.4" } });
   expect(audio.volume).toBe(0.4);
-  fireEvent.click(screen.getByRole("button", { name: "Pause music" }));
-  expect(screen.getByRole("button", { name: "Play music" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Next song" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pause audio" }));
+  expect(screen.getByRole("button", { name: "Play audio" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Next track" }));
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/second.wav"));
   fireEvent.canPlay(audio);
   expect(screen.getByRole("button", { name: "Export song Morning" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: "Pause music" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Pause audio" })).toBeInTheDocument();
   expect(audio.volume).toBe(0.4);
-  fireEvent.click(screen.getByRole("button", { name: "Previous song" }));
+  fireEvent.click(screen.getByRole("button", { name: "Previous track" }));
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/audio.wav"));
   fireEvent.canPlay(audio);
   fireEvent.ended(audio);
@@ -136,7 +136,7 @@ it("plays, seeks, adjusts volume and advances songs with the shared music contro
   vi.mocked(audio.play).mockClear();
   fireEvent.ended(audio);
   expect(audio.play).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Play music" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Play audio" })).toBeInTheDocument();
 });
 
 it("previews the selected master, preserves position and exports the version heard", async () => {
@@ -144,7 +144,7 @@ it("previews the selected master, preserves position and exports the version hea
   vi.mocked(masterSong).mockResolvedValue(blob);
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   const view = render(<MusicExportView config={config()} folderPath="D:/Music" />);
-  const audio = screen.getByLabelText("Music export playback") as HTMLAudioElement;
+  const audio = screen.getByLabelText("Audio export playback") as HTMLAudioElement;
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:music"));
   Object.defineProperty(audio, "duration", { configurable: true, value: 30 });
   fireEvent.loadedMetadata(audio);
@@ -181,12 +181,12 @@ it("cancels a pending master on song change and never exports a stale result or 
     .mockRejectedValueOnce(new Error("Cannot process this recording"));
   vi.mocked(readMediaFileUrl).mockImplementation(async (_, asset) => "blob:" + asset.relativePath);
   render(<MusicExportView config={config()} folderPath="D:/Music" />);
-  const audio = screen.getByLabelText("Music export playback");
+  const audio = screen.getByLabelText("Audio export playback");
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/audio.wav"));
   fireEvent.click(screen.getByRole("button", { name: "Enable mastering" }));
   expect(masterSong).toHaveBeenCalledWith("blob:media/audio.wav", "D:/Music", "universal", expect.any(AbortSignal));
   expect(screen.getByRole("button", { name: "Export…" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Play music" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Play audio" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Export song Morning" }));
   await screen.findByText(/Cannot process this recording/);
   expect(vi.mocked(masterSong).mock.calls[0][3].aborted).toBe(true);

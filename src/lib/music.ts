@@ -28,9 +28,21 @@ export const musicSettingsSchema = z.object({
   flow_sampler: z.enum(["default", "midpoint", "dpmpp_2m"]).default("default"),
 }).refine((value) => value.semantic_guidance === 0 || value.semantic_guidance >= 1, "Semantic guidance must be zero (automatic) or at least one.")
   .refine((value) => value.planning !== "off" || !value.abc, "ABC requires full or melody planning.");
+export const speechSettingsSchema = z.object({
+  text: z.string().max(30000).default(""),
+  voices: z.array(z.object({ referenceId: z.string().min(1), transcript: z.string().max(10000) })).max(16).default([]),
+  maxFrames: z.number().int().min(1).max(8192).default(2048),
+  temperature: z.number().min(0).max(10).default(1),
+  topK: z.number().int().min(1).max(4096).default(30),
+  topP: z.number().min(0.000001).max(1).default(0.9),
+  result: z.object({ seed: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), generatorName: z.string(), truncated: z.boolean() }).optional(),
+});
+export type SpeechSettings = z.infer<typeof speechSettingsSchema>;
+
 export const musicSongSchema = z.object({
   id: z.string().min(1), title: z.string().min(1).max(200),
   folderId: z.string().min(1).nullish(),
+  speech: speechSettingsSchema.optional(),
   style: z.string().max(10000).default(""),
   generatorId: z.string().default("yue2"),
   rendererId: z.string().min(1).optional(),
@@ -70,6 +82,10 @@ export function newSong(generatorId = "yue2", steps = musicDefaultSteps(generato
     ...(folderId ? { folderId } : {}), createdAt: new Date().toISOString() });
 }
 
+export function newSpeech(generatorId: string, folderId?: string | null): MusicSong {
+  return { ...newSong(generatorId, undefined, folderId), title: "New speech", speech: speechSettingsSchema.parse({}) };
+}
+
 // Older renders stored generated ABC only on the immutable generation record.
 export function songSettings(song: MusicSong): MusicSettings {
   const abc = song.settings.abc || song.generation?.abc || song.generation?.settings.abc;
@@ -77,7 +93,9 @@ export function songSettings(song: MusicSong): MusicSettings {
 }
 
 export function duplicateSong(source: MusicSong): MusicSong {
-  return { ...structuredClone(source), settings: { ...songSettings(source) }, id: `song-${crypto.randomUUID()}`,
+  const copy = structuredClone(source);
+  if (copy.speech) delete copy.speech.result;
+  return { ...copy, settings: { ...songSettings(source) }, id: `song-${crypto.randomUUID()}`,
     status: "draft", assetId: null, error: null, generation: null, createdAt: new Date().toISOString() };
 }
 

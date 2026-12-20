@@ -2,6 +2,7 @@
 
 ## 0.4.4
 
+- Music is now Audio. Choose New speech to generate a voice or dialogue with Drama 3 on local CUDA. Pair recordings with transcripts to guide each voice, or use a Lipsync reference to fill in the words. Songs and speech share playback and export.
 - Set separate VRAM and RAM limits in Settings → Diagnostics to emulate smaller machines during local CUDA generation. Restart Slopus to apply changes.
 - Choose a SlopFab mastering template in Music export and switch between the original and mastered sound in the player. Export saves the version you hear.
 - Generate a separate Lipsync reference from a full audio file or a selected video clip with audio. HTDemucs isolates vocals and Whisper Small creates a transcript with clickable word timestamps. Both models are available under Other weights.
@@ -15,7 +16,7 @@
 - Import a song from the Music toolbar or context menu to keep a playable recording and transcribe its melody and chords to ABC. Download SheetSage2 in Settings → Generators → Other.
 - Generated songs show the seed, composer and renderer used. Copy the seed or reuse an available template from the Generation panel.
 - On Windows, Slopus and LAN workers support DirectStorage for eligible H3 and Qwen weights on CUDA and Vulkan. MOSS and Fibo also use it for diffusion weights on Vulkan.
-- Updated SlopFab to revision `e4b89cdf` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 39.
+- Updated SlopFab to revision `0260b13c` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 39.
 
 ## 0.4.3
 

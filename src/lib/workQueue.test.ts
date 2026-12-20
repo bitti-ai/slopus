@@ -26,8 +26,8 @@ import { createEmptyImage, imageGenerationSnapshot, makeImagePrimary, restoreGen
 import { sceneGenerationRequest } from "./sceneGeneration";
 import { sceneUpscaleSubmission } from "./sceneUpscale";
 import { completeSceneGeneration, sceneInput } from "./sceneHistory";
-import { newSong } from "./music";
-import { musicTemplates } from "./settings";
+import { newSong, newSpeech } from "./music";
+import { musicTemplates, drama3Template } from "./settings";
 import { bridgeGapFrames, currentLongShotArchives } from "./longShot";
 import { DMAD_LORA, saveLoras, loadLoras, moveLibraryLora } from "./loras";
 
@@ -2468,4 +2468,69 @@ it("archives the submitted scene, retains edits made in flight, and preserves hi
   first.undo();
   expect(first.getSnapshot().config.generationJobs[0].generationHistory!.versions.map(v => v.id)).toEqual([id]);
   expect(first.getSnapshot().config.assets[0].relativePath).toBe("media/generated/result.mp4");
+});
+
+describe("speech generation", () => {
+  const local = () => ({ ...drama3Template(), paths: { ...EMPTY_ENGINE_SETTINGS,
+    transformer: "D:/model.safetensors", audioVae: "D:/codec.safetensors", tokenizer: "D:/tokenizer.json" } });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends trimmed mono audio with the transcript and saves a playable take with its settings", async () => {
+    const { queue, first } = setup();
+    const draft = newSpeech("drama3");
+    draft.seed = 44;
+    draft.speech!.text = "Hello!";
+    draft.speech!.voices = [{ referenceId: "voice", transcript: "Say hello." }];
+    first.update(current => ({ ...current, musicSongs: [draft], references: [{ id: "voice", kind: "audio", sourcePath: "D:/example.wav",
+      name: "Voice", description: "", intendedUse: [], createdAt: current.createdAt, audio: { startSeconds: 1, durationSeconds: 2 } }] }));
+    vi.stubGlobal("OfflineAudioContext", class {
+      async decodeAudioData() {
+        return { sampleRate: 44100, length: 44100 * 4, numberOfChannels: 2,
+          getChannelData: (i: number) => new Float32Array(44100 * 4).fill(i, 44100) };
+      }
+    });
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "read_external_media_file") return new ArrayBuffer(16);
+      if (command !== "generate_speech") return;
+      const bytes = args as Uint8Array;
+      const offset = new DataView(bytes.buffer).getUint32(0, true) + 4;
+      expect(JSON.parse(new TextDecoder().decode(bytes.slice(4, offset)))).toMatchObject({
+        model: "D:/model.safetensors", codec: "D:/codec.safetensors", seed: 44, text: "Hello!",
+        voices: [{ count: 88200, transcript: "Say hello." }],
+      });
+      const samples = new Float32Array(bytes.slice(offset).buffer);
+      expect(samples.length).toBe(88200);
+      expect(samples[0]).toBe(0.5);
+      return { relativePath: "media/generated/speech.wav", durationMs: 1200, truncated: false };
+    });
+    expect(queue.enqueueSpeech(first, draft.id, local())).toBe(draft.id);
+    await waitFor(() => expect(queue.getSnapshot()[0]).toMatchObject({ kind: "speech", status: "completed" }));
+    const saved = parseProjectConfig(first.getSnapshot().config);
+    expect(saved.assets[0]).toMatchObject({ kind: "audio", durationMs: 1200, mimeType: "audio/wav" });
+    expect(saved.musicSongs![0]).toMatchObject({ status: "completed", assetId: saved.assets[0].id,
+      speech: { text: "Hello!", result: { generatorName: "Drama 3", seed: 44, truncated: false } } });
+    expect(queue.enqueueSpeech(first, draft.id, local())).not.toBe(draft.id);
+    await waitFor(() => expect(queue.getSnapshot()[1].status).toBe("completed"));
+    expect(first.getSnapshot().config.musicSongs).toHaveLength(2);
+  });
+
+  it("cancels a take without losing the script", async () => {
+    const { queue, first } = setup();
+    const draft = newSpeech("drama3");
+    draft.speech!.text = "Keep this script.";
+    first.update(current => ({ ...current, musicSongs: [draft] }));
+    let reject!: (e: Error) => void;
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === "generate_speech") return new Promise((_, no) => { reject = no; });
+    });
+    queue.enqueueSpeech(first, draft.id, local());
+    await waitFor(() => expect(reject).toBeDefined());
+    const id = queue.getSnapshot()[0].id;
+    await queue.cancel(id);
+    expect((await import("@tauri-apps/api/event")).emit).toHaveBeenCalledWith("cancel-" + id);
+    reject(new Error("Speech cancelled"));
+    await waitFor(() => expect(queue.getSnapshot()[0].status).toBe("cancelled"));
+    expect(first.getSnapshot().config.musicSongs![0]).toMatchObject({ status: "cancelled", speech: { text: "Keep this script." } });
+    expect(first.getSnapshot().config.assets).toHaveLength(0);
+  });
 });

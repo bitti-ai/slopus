@@ -57,6 +57,8 @@
 .music-inspector .generator-template { flex: 1; min-width: 0; max-width: none; }
 .music-prompt { display: flex; flex-direction: column; gap: var(--space-1); color: var(--text-secondary); margin-top: var(--space-2); }
 .music-prompt textarea { width: 100%; height: auto; padding: var(--space-2); line-height: var(--leading-normal); resize: vertical; }
+.speech-voice { margin-bottom: var(--space-3); }
+.speech-note { font-size: var(--text-xs); color: var(--text-secondary); line-height: var(--leading-normal); margin: var(--space-2) 0 0; }
 .music-inspector__empty { color: var(--text-secondary); font-size: var(--text-xs); }
 .music-inspector__empty { padding: var(--space-3); }
 .music-error { grid-column: 1; grid-row: 2; min-width: 0; margin: var(--space-2); }

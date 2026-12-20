@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 
 export async function invokeAudioJob<T>(
-  command: "import_song" | "generate_lipsync" | "master_song", samples: Float32Array, folderPath: string, id: string,
+  command: "import_song" | "generate_lipsync" | "master_song" | "generate_speech", samples: Float32Array | Uint8Array, folderPath: string, id: string,
   signal: AbortSignal, progress: (fraction: number) => void, headers: Record<string, string>,
 ) {
   const cancel = () => { void emit("cancel-" + id); };

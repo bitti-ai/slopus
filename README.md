@@ -27,13 +27,14 @@ Slopus combines an AI assistant, local image, video and music generation, reusab
 - **Agent.** Plan scenes, generate media, inspect frames and song inputs, and match Motions to music with Claude Code, Codex, OpenRouter or a local OpenAI-compatible model. Toggle the pane with Ctrl+Shift+A.
 - **Video.** Organize Videos → Scenes → Shots, share prompts and timed references, split songs into scenes and play scenes together. Generate with [multiple scene types](docs/scene-types.md), keep four takes plus a Draft, choose the primary take and upscale 1.5x/2x/4x.
 - **Images.** Generate with MiniMax H3, MOSS Image, Krea 2 Turbo/Raw or Fibo 2.0 Base/Edit Turbo, in batches of up to 100. Supported models offer whole-image, box, lasso and Zoom edits, plus character sheets. Bounded edits preserve the original resolution; drafts and versions retain earlier work.
-- **Music.** Generate with ACE Music Flash (CUDA), YuE2 or MiniMax Music3, edit lyrics and style, organize songs in folders and play them in sequence. Reuse songs as references or timeline audio. Right-click a song to generate album artwork; select its generator under **Settings → Generators → Icons**.
+- **Audio.** Choose **New speech** for Drama 3 text to speech on local CUDA. Download the FP8 model, codec and tokenizer under **Settings → Generators → Drama 3**. For a reference voice, select a recording and enter the words spoken in the clip. Lipsync references supply the transcript. For dialogue, add voices in order and mark turns with `<|speaker:0|>` and `<|speaker:1|>`. Songs and speech share folders, playback and export.
+- **Songs.** Generate with ACE Music Flash (CUDA), YuE2 or MiniMax Music3, edit lyrics and style, organize songs in folders and play them in sequence. Reuse songs as references or timeline audio. Right-click a song to generate album artwork; select its generator under **Settings → Generators → Icons**.
 - **References.** Reuse descriptions, images, trimmed video/audio clips and [H3 RefMods](docs/refmods.md) across scenes, with generated reference icons.
 - **Generators.** Manage shared weights, LoRAs, attention, generation effects and compatible sampler/scheduler choices, including ER-SDE and Beta. Get VRAM download warnings and live H3 image/video previews. Share [generator templates](docs/generator-weights.md#sharing-generator-templates) as `.slop` bundles or run jobs on LAN workers.
 - **Timeline.** Arrange video and audio with trimming, splitting, snapping, waveforms, transitions, chroma key and GPU effects.
 - **Motions.** Ask the agent to create JavaScript animations, edit elements and parameters, and render them on the timeline or as reference videos.
 - **Export.** Save MP4 video, JPG/PNG images, or music as WAV, MP3, lossless FLAC, AAC/M4A or Opus in WebM/Ogg. MP3/FLAC encoders are bundled; AAC/Opus depend on device support. Exports run in the background.
-- **Project editing.** Timeline, Video, Image, Music, References and Export views share Save, Undo and Redo. Projects and media are stored locally; agent requests go to the selected provider. API keys stay outside project files.
+- **Project editing.** Timeline, Video, Image, Audio, References and Export views share Save, Undo and Redo. Projects and media are stored locally; agent requests go to the selected provider. API keys stay outside project files.
 
 ## Setup
 

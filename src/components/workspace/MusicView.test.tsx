@@ -20,13 +20,14 @@ vi.mock("../../lib/audioWaveform", async original => ({ ...await original<typeof
   loadAudioWaveform: vi.fn(async () => ({ durationSeconds: 30, levels: new Float32Array([0.3, 0.6]) })) }));
 let latest: ProjectConfig;
 const generate = vi.fn();
+const generateSpeech = vi.fn((id: string) => id);
 const generateAbc = vi.fn((id: string) => id);
 const generateCover = vi.fn();
 const importSong = vi.fn();
 const createConfig = () => createProjectConfig({ name: "Music", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 30 });
 function Harness({ initial = createConfig(), workItems = [] }: { initial?: ProjectConfig; workItems?: WorkItem[] }) {
   const [config, setConfig] = useState(initial); latest = config;
-  return <MusicView config={config} folderPath="C:/Music" onChange={setConfig} onGenerate={generate} onGenerateAbc={generateAbc} onGenerateCover={generateCover} onImportSong={importSong} onCancel={() => {}} workItems={workItems} />;
+  return <MusicView config={config} folderPath="C:/Music" onChange={setConfig} onGenerate={generate} onGenerateSpeech={generateSpeech} onGenerateAbc={generateAbc} onGenerateCover={generateCover} onImportSong={importSong} onCancel={() => {}} workItems={workItems} />;
 }
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear();
@@ -44,21 +45,21 @@ it.each(["Grid", "List"])("clears song selection on empty %s space and allows se
   fireEvent.click(screen.getByRole("button", { name: `${mode} view` }));
   const first = screen.getByRole("button", { name: "Select First" });
   const second = screen.getByRole("button", { name: "Select Second" });
-  for (const surface of [screen.getByLabelText("Music library"), screen.getByRole("list", { name: "Music contents" }), within(screen.getByLabelText("Music library")).getByText("2 songs")]) {
+  for (const surface of [screen.getByLabelText("Audio library"), screen.getByRole("list", { name: "Audio contents" }), within(screen.getByLabelText("Audio library")).getByText("2 songs")]) {
     fireEvent.click(second.querySelector("strong")!);
     fireEvent.click(screen.getByLabelText("Song title"));
     expect(second).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Music" }));
+    fireEvent.click(screen.getByRole("button", { name: "Audio" }));
     fireEvent.click(surface);
     expect(first).toHaveAttribute("aria-pressed", "false");
     expect(second).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByLabelText("Song title")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Generate" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: `${mode} view` }));
-    expect(screen.getByText("Select a song to edit its lyrics, style and generation settings.")).toBeInTheDocument();
+    expect(screen.getByText("Select a song or speech clip to edit its settings.")).toBeInTheDocument();
   }
   fireEvent.click(first);
-  fireEvent.click(screen.getByRole("button", { name: "Music" }));
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
   fireEvent.click(screen.getByRole("button", { name: "New folder" }));
   fireEvent.click(screen.getByLabelText("Folder name"));
   expect(first).toHaveAttribute("aria-pressed", "true");
@@ -68,7 +69,7 @@ it.each(["Grid", "List"])("clears song selection on empty %s space and allows se
 it("offers song import in the toolbar and folder menu and explains missing SheetSage2 weights", () => {
   const folder = { id: "folder", name: "Jazz", parentId: null };
   render(<Harness initial={{ ...createConfig(), musicFolders: [folder] }} />);
-  const toolbar = within(screen.getByRole("toolbar", { name: "Music tools" }));
+  const toolbar = within(screen.getByRole("toolbar", { name: "Audio tools" }));
   const button = toolbar.getByRole("button", { name: "Import song" });
   const picker = screen.getByLabelText("Choose song file") as HTMLInputElement;
   const open = vi.spyOn(picker, "click");
@@ -91,7 +92,7 @@ it("offers song import in the toolbar and folder menu and explains missing Sheet
 
 it("starts YuE2 at six steps and lets the song select the Midpoint baseline", () => {
   render(<Harness />);
-  fireEvent.click(within(screen.getByRole("toolbar", { name: "Music tools" })).getByRole("button", { name: "New song" }));
+  fireEvent.click(within(screen.getByRole("toolbar", { name: "Audio tools" })).getByRole("button", { name: "New song" }));
   expect(latest.musicSongs![0]).toMatchObject({ steps: 6, settings: { flow_sampler: "dpmpp_2m" } });
   expect(screen.queryByLabelText("Music renderer")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
@@ -263,7 +264,7 @@ it("creates songs in the browsed folder and moves them between folders by drag a
   const dataTransfer = { effectAllowed: "", dropEffect: "", types: ["application/x-slopus-music-song"],
     setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "" };
   fireEvent.dragStart(screen.getByRole("listitem"), { dataTransfer });
-  const destination = within(screen.getByRole("navigation", { name: "Music path" })).getByRole("button", { name: "Jazz" });
+  const destination = within(screen.getByRole("navigation", { name: "Audio path" })).getByRole("button", { name: "Jazz" });
   fireEvent.dragOver(destination, { dataTransfer });
   expect(destination).toHaveAttribute("data-drop-target", "true");
   fireEvent.drop(destination, { dataTransfer });
@@ -272,7 +273,7 @@ it("creates songs in the browsed folder and moves them between folders by drag a
   fireEvent.click(destination);
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
   fireEvent.dragStart(screen.getAllByRole("button", { name: "Select New song" })[1].closest('[role="listitem"]')!, { dataTransfer });
-  const root = within(screen.getByRole("navigation", { name: "Music path" })).getByRole("button", { name: "Music" });
+  const root = within(screen.getByRole("navigation", { name: "Audio path" })).getByRole("button", { name: "Audio" });
   fireEvent.drop(root, { dataTransfer });
   expect(latest.musicSongs![1].folderId).toBeNull();
   fireEvent.click(root);
@@ -284,29 +285,29 @@ it("creates songs in the browsed folder and moves them between folders by drag a
   expect(latest.musicSongs![1].folderId).toBe(jazz.id);
 });
 
-it.each(["Grid", "List"])("browses folders as %s items with a Music path header and only the current contents", (view) => {
+it.each(["Grid", "List"])("browses folders as %s items with a Audio path header and only the current contents", (view) => {
   const parent = newMusicFolder("Jazz", null), child = newMusicFolder("Piano", parent.id);
   const rootSong = { ...newSong(), title: "Root song" }, nestedSong = { ...newSong("yue2", 32, child.id), title: "Piano song" };
   render(<Harness initial={{ ...createConfig(), musicFolders: [parent, child], musicSongs: [rootSong, nestedSong] }} />);
   fireEvent.click(screen.getByRole("button", { name: `${view} view` }));
-  expect(screen.getByRole("heading", { name: "Music", level: 2 })).toBeInTheDocument();
-  expect(screen.getByRole("list", { name: "Music contents" })).toHaveClass(`music-songs--${view.toLowerCase()}`);
+  expect(screen.getByRole("heading", { name: "Audio", level: 2 })).toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Audio contents" })).toHaveClass(`music-songs--${view.toLowerCase()}`);
   const folder = screen.getByRole("button", { name: "Open Jazz" });
   expect(folder).toHaveClass("music-song__select");
   expect(folder.querySelector(".music-song__art svg")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Open Piano" })).not.toBeInTheDocument();
   fireEvent.click(folder);
-  expect(screen.getByRole("heading", { name: "Music > Jazz", level: 2 })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Audio > Jazz", level: 2 })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Select Root song" })).not.toBeInTheDocument();
   expect(screen.queryByText("This folder is empty")).not.toBeInTheDocument();
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Open Piano" }));
-  expect(screen.getByRole("heading", { name: "Music > Jazz > Piano", level: 2 })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Audio > Jazz > Piano", level: 2 })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Select Piano song" })).toBeInTheDocument();
-  const path = within(screen.getByRole("navigation", { name: "Music path" }));
-  fireEvent.click(path.getByRole("button", { name: "Music" }));
+  const path = within(screen.getByRole("navigation", { name: "Audio path" }));
+  fireEvent.click(path.getByRole("button", { name: "Audio" }));
   expect(screen.getByRole("button", { name: "Select Root song" })).toBeInTheDocument();
-  expect(screen.queryByRole("navigation", { name: "Music folders" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Audio folders" })).not.toBeInTheDocument();
 });
 
 it("returns from the song breadcrumb to the selected song or an ancestor folder", () => {
@@ -320,28 +321,28 @@ it("returns from the song breadcrumb to the selected song or an ancestor folder"
   click("Open Jazz");
   click("Open Piano");
   click("Select Evening");
-  expect(screen.queryByRole("toolbar", { name: "Music tools" })).toBeNull();
+  expect(screen.queryByRole("toolbar", { name: "Audio tools" })).toBeNull();
   expect(screen.getByRole("combobox", { name: "Composer" })).toBeVisible();
-  const path = within(screen.getByRole("navigation", { name: "Music path" }));
-  expect(path.getByRole("heading", { name: "Music > Jazz > Piano > Evening" })).toBeVisible();
+  const path = within(screen.getByRole("navigation", { name: "Audio path" }));
+  expect(path.getByRole("heading", { name: "Audio > Jazz > Piano > Evening" })).toBeVisible();
   expect(path.getByText("Evening")).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("button", { name: "Back to music library" })).toBeNull();
   click("Piano");
-  expect(screen.getByRole("toolbar", { name: "Music tools" })).toBeVisible();
+  expect(screen.getByRole("toolbar", { name: "Audio tools" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Select Evening" })).toHaveAttribute("aria-pressed", "true");
   click("Select Evening");
   click("Jazz");
-  expect(screen.getByRole("heading", { name: "Music > Jazz" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Audio > Jazz" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Open Piano" })).toBeVisible();
 });
 
 it("creates songs and folders from the library and song context menus in the current folder", () => {
   render(<Harness />);
-  fireEvent.contextMenu(screen.getByLabelText("Music library"));
+  fireEvent.contextMenu(screen.getByLabelText("Audio library"));
   fireEvent.click(screen.getByRole("menuitem", { name: "New folder" }));
   fireEvent.change(screen.getByLabelText("Folder name"), { target: { value: "Jazz" } });
   fireEvent.click(screen.getByRole("button", { name: "Create folder" }));
-  fireEvent.keyDown(screen.getByLabelText("Music library"), { key: "F10", shiftKey: true });
+  fireEvent.keyDown(screen.getByLabelText("Audio library"), { key: "F10", shiftKey: true });
   fireEvent.click(screen.getByRole("menuitem", { name: "New song" }));
   expect(latest.musicSongs![0].folderId).toBe(latest.musicFolders![0].id);
   fireEvent.click(screen.getByRole("button", { name: "Jazz" }));
@@ -357,7 +358,7 @@ it("removes the context-clicked folder and moves its contents to the parent", ()
   const parent = newMusicFolder("Jazz", null), folder = newMusicFolder("Piano", parent.id), child = newMusicFolder("Solo", folder.id);
   const song = newSong("yue2", 32, folder.id), nested = newSong("yue2", 32, child.id);
   render(<Harness initial={{ ...createConfig(), musicFolders: [parent, folder, child], musicSongs: [song, nested] }} />);
-  const navigation = within(screen.getByRole("navigation", { name: "Music path" }));
+  const navigation = within(screen.getByRole("navigation", { name: "Audio path" }));
   fireEvent.click(screen.getByRole("button", { name: "Open Jazz" }));
   fireEvent.click(screen.getByRole("button", { name: "Open Piano" }));
   fireEvent.keyDown(navigation.getByRole("button", { name: "Piano" }), { key: "ContextMenu" });
@@ -366,7 +367,7 @@ it("removes the context-clicked folder and moves its contents to the parent", ()
   expect(latest.musicSongs).toEqual([{ ...song, folderId: parent.id }, nested]);
   expect(navigation.getByRole("button", { name: "Jazz" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("button", { name: "Open Solo" })).toBeInTheDocument();
-  fireEvent.contextMenu(navigation.getByRole("button", { name: "Music" }));
+  fireEvent.contextMenu(navigation.getByRole("button", { name: "Audio" }));
   expect(screen.queryByRole("menuitem", { name: "Remove folder" })).not.toBeInTheDocument();
 });
 
@@ -378,7 +379,7 @@ it("removes the context-clicked playing song, stops playback and preserves timel
   fireEvent.click(screen.getByRole("button", { name: "Play First" }));
   await waitFor(() => expect(container.querySelector("audio")).toHaveAttribute("src", "blob:song"));
   fireEvent.click(screen.getByRole("button", { name: "Select Second" }));
-  fireEvent.click(screen.getByRole("button", { name: "Music" }));
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Select First" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Remove song" }));
   expect(latest.musicSongs).toEqual([second]);
@@ -386,7 +387,7 @@ it("removes the context-clicked playing song, stops playback and preserves timel
   expect(latest.timeline).toEqual(config.timeline);
   expect(screen.getByLabelText("Song title")).toHaveValue("Second");
   await waitFor(() => expect(container.querySelector("audio")).not.toHaveAttribute("src"));
-  expect(screen.getByRole("button", { name: "Next song" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next track" })).toBeDisabled();
 });
 
 it("disables removal for a song with active generation", () => {
@@ -410,13 +411,13 @@ it("automatically plays the next generated song in the starting folder even afte
     relativePath: `media/${song.assetId}.wav`, durationMs: 30000, mimeType: "audio/wav", createdAt: song.createdAt }] : []);
   vi.mocked(readMediaFileUrl).mockImplementation(async (_, asset) => `blob:${asset.relativePath}`);
   const { container } = render(<Harness initial={{ ...createConfig(), musicFolders: [jazz, other], musicSongs: songs, assets }} />);
-  const path = within(screen.getByRole("navigation", { name: "Music path" }));
+  const path = within(screen.getByRole("navigation", { name: "Audio path" }));
   fireEvent.click(screen.getByRole("button", { name: "Open Jazz" }));
   fireEvent.click(screen.getByRole("button", { name: "Play First" }));
   const audio = container.querySelector("audio")!;
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/first.wav"));
   fireEvent.canPlay(audio);
-  fireEvent.click(path.getByRole("button", { name: "Music" }));
+  fireEvent.click(path.getByRole("button", { name: "Audio" }));
   fireEvent.click(screen.getByRole("button", { name: "Open Other" }));
   fireEvent.ended(audio);
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/second.wav"));
@@ -431,15 +432,15 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it("adds songs, edits lyrics and style, switches layout and queues the selected song", () => {
   render(<Harness />);
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
-  expect(screen.queryByRole("toolbar", { name: "Music tools" })).toBeNull();
+  expect(screen.queryByRole("toolbar", { name: "Audio tools" })).toBeNull();
   expect(screen.getByRole("combobox", { name: "Composer" })).toBeEnabled();
   fireEvent.change(screen.getByLabelText("Song title"), { target: { value: "Night drive" } });
   fireEvent.change(screen.getByLabelText("Music style"), { target: { value: "Synth pop" } });
   fireEvent.change(screen.getByLabelText("Music lyrics"), { target: { value: "[Verse]\nCity lights" } });
   expect(latest.musicSongs![0]).toMatchObject({ title: "Night drive", style: "Synth pop", settings: { lyrics: "[Verse]\nCity lights" } });
-  fireEvent.click(screen.getByRole("button", { name: "Music" }));
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
   fireEvent.click(screen.getByRole("button", { name: "List view" }));
-  expect(screen.getByRole("list", { name: "Music contents" })).toHaveClass("music-songs--list");
+  expect(screen.getByRole("list", { name: "Audio contents" })).toHaveClass("music-songs--list");
   fireEvent.click(screen.getByRole("button", { name: "Generate" }));
   expect(generate).toHaveBeenCalledWith(latest.musicSongs![0].id, expect.objectContaining({ modelType: "yue2" }), 1);
 });
@@ -447,11 +448,11 @@ it("adds songs, edits lyrics and style, switches layout and queues the selected 
 it("shows the composer first under Generation and keeps its model status in the inspector and status bar", () => {
   saveGeneratorTemplateSettings({ ...loadGeneratorTemplateSettings(), templates: musicTemplates() });
   render(<Harness initial={{ ...createConfig(), musicSongs: [{ ...newSong(), style: "Jazz" }] }} />);
-  const toolbar = screen.getByRole("toolbar", { name: "Music tools" });
+  const toolbar = screen.getByRole("toolbar", { name: "Audio tools" });
   expect(within(toolbar).queryByRole("combobox")).toBeNull();
   const inspector = screen.getByRole("complementary", { name: "Song settings" });
   expect(within(inspector).getByRole("img", { name: "Model weights missing" })).toHaveAttribute("data-tooltip", expect.stringContaining("Settings"));
-  expect(screen.getByLabelText("Music status")).toHaveTextContent("Download or select music model weights");
+  expect(screen.getByLabelText("Audio status")).toHaveTextContent("Download or select music model weights");
   expect(within(inspector).queryByText(/Download or select/)).not.toBeInTheDocument();
   expect(within(inspector).getByRole("button", { name: "Generate" })).toBeDisabled();
   expect(within(inspector).getByRole("button", { name: "Generate" })).toHaveClass("primary-button");
@@ -608,7 +609,7 @@ it("keeps the original audio playing when editing creates a draft", async () => 
   fireEvent.change(screen.getByLabelText("Music lyrics"), { target: { value: "New lyrics" } });
   expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(pauses);
   expect(readMediaFileUrl).toHaveBeenCalledOnce();
-  expect(screen.getByRole("button", { name: "Pause music" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Pause audio" })).toBeEnabled();
   expect(latest.musicSongs![0]).toEqual(original);
 });
 
@@ -669,7 +670,7 @@ it.each([
 
 it("edits draft ABC in the song view and offers score-only generation independently of batch size", () => {
   render(<Harness />);
-  fireEvent.click(within(screen.getByRole("toolbar", { name: "Music tools" })).getByRole("button", { name: "New song" }));
+  fireEvent.click(within(screen.getByRole("toolbar", { name: "Audio tools" })).getByRole("button", { name: "New song" }));
   const abc = "X:1\nK:C\nCDEF|\n";
   const editor = screen.getByRole("textbox", { name: "Source" });
   expect(screen.queryByRole("slider", { name: "Seek waveform" })).toBeNull();
@@ -677,7 +678,7 @@ it("edits draft ABC in the song view and offers score-only generation independen
   fireEvent.change(screen.getByLabelText("Music style"), { target: { value: "Folk" } });
   const song = latest.musicSongs![0];
   expect(song.settings.abc).toBe(abc);
-  fireEvent.click(screen.getByRole("button", { name: "Music" }));
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
   fireEvent.click(screen.getByRole("button", { name: "Select New song" }));
   expect(screen.getByRole("textbox", { name: "Source" })).toHaveValue(abc);
   fireEvent.click(screen.getByRole("button", { name: "Generation options" }));
@@ -779,7 +780,7 @@ G4|Z|`;
   audio.currentTime = 6.25;
   fireEvent.timeUpdate(audio);
   expect(screen.getByText("Bar 4 of 6")).toBeVisible();
-  expect(screen.getByRole("slider", { name: "Song playback position" })).toHaveValue("6.25");
+  expect(screen.getByRole("slider", { name: "Audio playback position" })).toHaveValue("6.25");
   expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveValue("6.25");
   expect(screen.getByRole("slider", { name: "Seek waveform" })).toHaveAttribute("aria-valuetext", "0:06 of 0:30");
   fireEvent.change(screen.getByRole("slider", { name: "Seek waveform" }), { target: { value: 22.5 } });
@@ -793,7 +794,7 @@ G4|Z|`;
   expect(container.querySelector("mark")).toHaveTextContent("G4");
   audio.currentTime = 0;
   fireEvent.ended(audio);
-  expect(await screen.findByRole("heading", { name: "Music > Second" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Audio > Second" })).toBeVisible();
   expect(screen.getByRole("img", { name: "ABC melody" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Next bars" }));
   const notes = [...container.querySelectorAll(".score-grid title")];
@@ -883,7 +884,7 @@ it("keeps the active song's card in sync with pause, resume and track changes", 
   fireEvent.click(button("Pause First"));
   expect(audio.pause).toHaveBeenCalledOnce();
   fireEvent.pause(audio);
-  expect(button("Play music")).toBeEnabled();
+  expect(button("Play audio")).toBeEnabled();
   fireEvent.click(button("List view"));
   fireEvent.click(button("Play First"));
   expect(audio.play).toHaveBeenCalledTimes(2);
@@ -891,13 +892,13 @@ it("keeps the active song's card in sync with pause, resume and track changes", 
   expect(readMediaFileUrl).toHaveBeenCalledOnce();
   fireEvent.play(audio);
   expect(button("Pause First")).toBeEnabled();
-  fireEvent.click(button("Next song"));
+  fireEvent.click(button("Next track"));
   await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/Second.wav"));
   fireEvent.canPlay(audio);
   fireEvent.play(audio);
   expect(button("Play First")).toBeEnabled();
   expect(button("Pause Second")).toBeEnabled();
-  fireEvent.click(button("Pause music"));
+  fireEvent.click(button("Pause audio"));
   fireEvent.pause(audio);
   expect(button("Play Second")).toBeEnabled();
 });
@@ -912,12 +913,52 @@ it("plays generated audio and creates a reference for the context-clicked song",
   fireEvent.canPlay(container.querySelector("audio")!);
   expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
   fireEvent.play(container.querySelector("audio")!);
-  expect(screen.getByRole("button", { name: "Pause music" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Pause audio" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Select Second" }));
   expect(readMediaFileUrl).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("textbox", { name: "Source" })).toHaveValue("");
-  fireEvent.click(screen.getByRole("button", { name: "Music" }));
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Select First" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Create Reference" }));
   expect(latest.references.at(-1)).toMatchObject({ kind: "audio", name: "First", relativePath: "media/song-a.wav", audio: { startSeconds: 0, durationSeconds: 15 } });
+});
+
+it("creates a speech draft with a right-panel generator and paired voice transcripts", () => {
+  const settings = loadGeneratorTemplateSettings();
+  const drama = settings.templates.find(item => item.modelType === "drama3")!;
+  const local = { ...drama, id: "local", name: "Local drama", paths: { ...drama.paths,
+    transformer: "D:/model.safetensors", audioVae: "D:/codec.safetensors", tokenizer: "D:/tokenizer.json" } };
+  saveGeneratorTemplateSettings({ ...settings, templates: [...settings.templates, local] });
+  const project = createConfig();
+  project.references = [
+    { id: "narrator", kind: "lipsync", relativePath: "references/narrator.wav", name: "Narrator", description: "", intendedUse: [], createdAt: project.createdAt,
+      lipsync: { language: "en", text: "Good evening", durationSeconds: 2, cues: [{ startSeconds: 0, endSeconds: 2, text: "Good evening" }] } },
+    { id: "guest", kind: "audio", relativePath: "references/guest.wav", name: "Guest", description: "", intendedUse: [], createdAt: project.createdAt },
+  ];
+  render(<Harness initial={project} />);
+  const toolbar = within(screen.getByRole("toolbar", { name: "Audio tools" }));
+  fireEvent.click(toolbar.getByRole("button", { name: "New speech" }));
+  const inspector = within(screen.getByLabelText("Speech settings"));
+  expect(inspector.getByRole("combobox", { name: "Speech generator" })).toHaveTextContent("Local drama");
+  expect(screen.queryByLabelText("Music lyrics")).toBeNull();
+  const submit = inspector.getByRole("button", { name: "Generate" });
+  expect(submit).toBeDisabled();
+  fireEvent.change(inspector.getByLabelText("Speech script"), { target: { value: "Hello!" } });
+  expect(submit).toBeEnabled();
+  for (const voice of ["Narrator", "Guest"]) {
+    fireEvent.click(screen.getByLabelText("Voice reference"));
+    fireEvent.click(screen.getByRole("option", { name: new RegExp(voice) }));
+  }
+  expect(screen.getByLabelText("Speaker 0 transcript")).toHaveValue("Good evening");
+  expect(submit).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Speaker 1 transcript"), { target: { value: "Welcome." } });
+  fireEvent.click(submit);
+  const draft = latest.musicSongs![0];
+  expect(draft.speech).toMatchObject({ text: "Hello!", voices: [{ referenceId: "narrator", transcript: "Good evening" }, { referenceId: "guest", transcript: "Welcome." }] });
+  expect(generateSpeech).toHaveBeenCalledWith(draft.id, expect.objectContaining({ id: "local" }));
+  expect(generate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("Remove speaker 1"));
+  expect(latest.musicSongs![0].speech?.voices).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Select New speech" }));
+  expect(toolbar.getByRole("button", { name: "New song" })).toBeVisible();
 });

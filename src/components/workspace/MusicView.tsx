@@ -4,8 +4,10 @@ import type { ProjectAsset, ProjectConfig } from "../../lib/project";
 import { isTauri, readMediaFileUrl } from "../../lib/persistence";
 import { SONG_FILE_TYPES } from "../../lib/songImport";
 import { sheetSagePaths } from "../../lib/upscalers";
-import { loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
-import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSong, newSongVariation, removeMusicFolder, songReference, songSettings, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
+import { SpeechInspector } from "./SpeechInspector";
+import { speechTemplateReady } from "../../lib/speech";
+import { DRAMA3_MODEL_TYPE, loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
+import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSpeech, newSong, newSongVariation, removeMusicFolder, songReference, songSettings, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
 import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/workQueue";
 import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing, PropRow, PropSection, Splitter, useContextMenu, usePaneSize, type MenuEntry } from "../ui";
 import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, Import16, ListView16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
@@ -22,6 +24,12 @@ import { PREVIEW_PLAYBACK_STARTED } from "../../lib/mediaPlayback";
 import { ReferenceImage } from "./ReferenceImage";
 
 const time = (seconds: number) => `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
+function audioCount(items: MusicSong[]) {
+  const speech = items.filter(item => item.speech).length;
+  const songs = items.length - speech;
+  return [songs || !speech ? `${songs} song${songs === 1 ? "" : "s"}` : "", speech ? `${speech} speech clip${speech === 1 ? "" : "s"}` : ""].filter(Boolean).join(" \u00b7 ");
+}
+
 const SONG_DRAG_TYPE = "application/x-slopus-music-song";
 
 function LivePlaybackControls({ audio, ...controls }: Omit<React.ComponentProps<typeof MusicPlaybackControls>, "position"> & { audio: MusicAudio }) {
@@ -29,18 +37,21 @@ function LivePlaybackControls({ audio, ...controls }: Omit<React.ComponentProps<
   return <MusicPlaybackControls {...controls} position={position} />;
 }
 
-export function MusicView({ config, folderPath, onChange, onGenerate, onGenerateAbc, onGenerateCover, onImportSong, onCancel, workItems, openSong, onSongOpened, active = true, onPlayingChange }: {
+export function MusicView({ config, folderPath, onChange, onGenerate, onGenerateSpeech, onGenerateAbc, onGenerateCover, onImportSong, onCancel, workItems, openSong, onSongOpened, active = true, onPlayingChange }: {
   active?: boolean; onPlayingChange?: (playing: boolean) => void;
   openSong?: { id: string }; onSongOpened?: () => void;
   config: ProjectConfig; folderPath: string; onChange: (update: ConfigUpdate, key?: string) => void;
   onGenerate: (songId: string, template: GeneratorTemplate, count: number) => string | void; onCancel: (id: string) => void;
+  onGenerateSpeech?: (id: string, template: GeneratorTemplate) => string;
   onGenerateAbc?: (songId: string, template: GeneratorTemplate) => string;
   onGenerateCover?: (songId: string) => void;
   onImportSong?: (song: MusicSong, file: File) => void;
   workItems: readonly WorkItem[];
 }) {
-  const [templates, setTemplates] = useState(() => loadGeneratorTemplateSettings().templates.filter(templateSupportsMusic));
-  useEffect(() => subscribeGeneratorTemplates(() => setTemplates(loadGeneratorTemplateSettings().templates.filter(templateSupportsMusic))), []);
+  const [catalog, setCatalog] = useState(() => loadGeneratorTemplateSettings().templates);
+  useEffect(() => subscribeGeneratorTemplates(() => setCatalog(loadGeneratorTemplateSettings().templates)), []);
+  const templates = catalog.filter(templateSupportsMusic);
+  const speechTemplates = catalog.filter(item => item.modelType === DRAMA3_MODEL_TYPE);
   const folders = config.musicFolders ?? [];
   const [folderId, setFolderId] = useState<string | null>(null);
   const currentFolder = folders.find((folder) => folder.id === folderId);
@@ -54,7 +65,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     const parentId = ancestor.parentId;
     ancestor = folders.find((folder) => folder.id === parentId);
   }
-  breadcrumbs.unshift({ id: null, name: "Music" });
+  breadcrumbs.unshift({ id: null, name: "Audio" });
   const visibleSongs = (config.musicSongs ?? []).filter((song) => (song.folderId ?? null) === currentFolderId);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
@@ -135,6 +146,13 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     setSelectedId(song.id); setError(null);
     if (supportsScore) setPreviewId(song.id);
   };
+  const addSpeech = (folder: string | null) => {
+    const generator = speechTemplates.find(speechTemplateReady) ?? speechTemplates[0];
+    const draft = newSpeech(generator?.id ?? DRAMA3_MODEL_TYPE, folder);
+    onChange(current => ({ ...current, musicSongs: [...(current.musicSongs ?? []), draft] }));
+    closePreview();
+    setFolderId(folder); setSelectedId(draft.id); setError(null); setCreatingFolder(false);
+  };
   const songPicker = useRef<HTMLInputElement>(null);
   const importFolder = useRef<string | null>(null);
   const canImport = isTauri() && Boolean(onImportSong);
@@ -163,6 +181,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const beginFolder = () => { closePreview(); setCreatingFolder(true); setFolderName(""); };
   const newItems = (folder = currentFolderId): MenuEntry[] => [
     { label: "New song", icon: <Add16 />, onSelect: add },
+    { label: "New speech", icon: <Add16 />, onSelect: () => addSpeech(folder) },
     { label: "Import song", icon: <Import16 />, disabled: !canImport, onSelect: () => chooseSong(folder) },
     { label: "New folder", icon: <FolderAdd16 />, onSelect: beginFolder },
   ];
@@ -172,7 +191,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
       { label: "Remove folder", icon: <Delete16 />, danger: true, onSelect: () => {
         onChange((current) => removeMusicFolder(current, folder.id));
         if (currentFolderId === folder.id) setFolderId(folder.parentId ?? null);
-      } }] : [])], { "aria-label": folder ? `${folder.name} actions` : "Music actions" });
+      } }] : [])], { "aria-label": folder ? `${folder.name} actions` : "Audio actions" });
   };
   const createFolder = (event: React.FormEvent) => {
     event.preventDefault();
@@ -317,7 +336,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   };
   const openPreview = (song: MusicSong, asset?: ProjectAsset) => {
     setSelectedId(song.id);
-    setPreviewId(song.id);
+    setPreviewId(song.speech ? undefined : song.id);
     setCreatingFolder(false);
     if (!asset) return;
     setPlaylist(visiblePlayable.map(item => item.asset.id));
@@ -348,16 +367,16 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         if (templates.some((item) => item.id === draft.generatorId)) saveActiveGeneratorId("music", draft.generatorId);
         setSelectedId(draft.id); setError(null);
       } },
-      { label: song.coverRelativePath ? "Regenerate album cover" : "Generate album cover", icon: <Sparkle16 />,
+      ...(!song.speech ? [{ label: song.coverRelativePath ? "Regenerate album cover" : "Generate album cover", icon: <Sparkle16 />,
         disabled: !isTauri() || !onGenerateCover || workItems.some((item) => item.sceneId === song.id && isWorkActive(item)),
-        onSelect: () => { setError(null); try { onGenerateCover?.(song.id); } catch (reason) { setError(String(reason)); } } },
+        onSelect: () => { setError(null); try { onGenerateCover?.(song.id); } catch (reason) { setError(String(reason)); } } }] : []),
       { label: "Create Reference", icon: <References16 />, disabled: !asset?.relativePath || (asset.durationMs ?? 0) < 2000,
       onSelect: () => {
         try {
           const reference = songReference(song, asset!);
           onChange((current) => ({ ...current, references: [...current.references, reference] }));
         } catch (reason) { setError(String(reason)); }
-      } }, { separator: true }, { label: "Remove song", icon: <Delete16 />, danger: true,
+      } }, { separator: true }, { label: song.speech ? "Remove speech" : "Remove song", icon: <Delete16 />, danger: true,
         disabled: workItems.some((item) => item.sceneId === song.id && isWorkActive(item)),
         onSelect: () => {
           onChange((current) => ({ ...current, musicSongs: current.musicSongs?.filter((item) => item.id !== song.id) }));
@@ -367,7 +386,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         } }], { "aria-label": `${song.title} actions` });
   };
 
-  const musicPath = <nav aria-label="Music path"><h2 className="music-path">
+  const musicPath = <nav aria-label="Audio path"><h2 className="music-path">
     {breadcrumbs.map((folder, index) => <span key={folder.id ?? "root"}>
       {index > 0 && <span className="music-path__separator">&gt;</span>}
       <button type="button" aria-current={!preview && currentFolderId === folder.id ? "page" : undefined}
@@ -385,12 +404,13 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   </h2></nav>;
 
   return <div className="music-view" style={inspector.style}>
-    <div className="music-toolbar" role="toolbar" aria-label="Music tools" hidden={Boolean(preview)}>
+    <div className="music-toolbar" role="toolbar" aria-label="Audio tools" hidden={Boolean(preview)}>
       <CommandBarButton icon={<Add16 />} label="New song" showLabel onClick={add} />
+      <CommandBarButton icon={<Add16 />} label="New speech" showLabel onClick={() => addSpeech(currentFolderId)} />
       <CommandBarButton icon={<Import16 />} label="Import song" showLabel disabled={!canImport} onClick={() => chooseSong(currentFolderId)} />
       <input hidden ref={songPicker} type="file" accept={SONG_FILE_TYPES} aria-label="Choose song file" onChange={event => importSelected(event.currentTarget)} />
       <CommandBarButton icon={<FolderAdd16 />} label="New folder" showLabel onClick={beginFolder} />
-      <div className="music-toolbar__views" role="group" aria-label="Song view">
+      <div className="music-toolbar__views" role="group" aria-label="Audio view">
         {(["grid", "list"] as const).map((mode) => <button type="button" className="icon-button" key={mode} aria-label={`${mode === "grid" ? "Grid" : "List"} view`} aria-pressed={view === mode}
           onClick={() => { closePreview(); setView(mode); localStorage.setItem("slopus.music.view", mode); }}>{mode === "grid" ? <GridView16 /> : <ListView16 />}</button>)}
       </div>
@@ -400,13 +420,13 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         audio={previewAsset ? audio : noAudio} playing={Boolean(previewAsset && playing && active)} duration={previewAsset ? length : 0}
         onSeek={seek} breadcrumb={musicPath} busy={busy} onEditAbc={supportsScore ? abc => setting({ abc,
           planning: preview.settings.planning === "off" ? "full" : preview.settings.planning }) : undefined} />}
-      <div className="music-library" hidden={Boolean(preview)} tabIndex={0} aria-label="Music library"
+      <div className="music-library" hidden={Boolean(preview)} tabIndex={0} aria-label="Audio library"
         onClick={(event) => { if (!(event.target as Element).closest(".music-song, button, form")) setSelectedId(null); }}
         onContextMenu={(event) => { if (!(event.target as HTMLElement).closest("input, textarea")) folderContext(event, currentFolderId); }}
         onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "ContextMenu" || event.shiftKey && event.key === "F10")) folderContext(event, currentFolderId); }}>
         <div className="music-library__heading">
           {!preview && musicPath}
-          <span>{visibleFolders.length > 0 && `${visibleFolders.length} folders · `}{visibleSongs.length} songs</span>
+          <span>{visibleFolders.length > 0 && `${visibleFolders.length} folders · `}{audioCount(visibleSongs)}</span>
         </div>
         {creatingFolder && <form className="music-new-folder" onSubmit={createFolder}>
           <input className="text-field" aria-label="Folder name" placeholder="Folder name" autoFocus maxLength={200} value={folderName} onChange={(event) => setFolderName(event.target.value)} />
@@ -414,14 +434,15 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
           <button type="button" className="secondary-button" onClick={() => setCreatingFolder(false)}>Cancel</button>
         </form>}
         {!visibleSongs.length && !visibleFolders.length ? <div className="music-empty">
-          <Audio16 /><h3>{currentFolder ? "This folder is empty" : "Create your first song"}</h3>
-          <p>Start a new song or import a recording to transcribe its melody and chords with SheetSage2.</p>
+          <Audio16 /><h3>{currentFolder ? "This folder is empty" : "Start a song or speech clip"}</h3>
+          <p>Create music or speech, or import a recording to transcribe its melody and chords with SheetSage2.</p>
           <div className="music-empty__actions">
             <button type="button" className="primary-button" onClick={add}><Add16 />New song</button>
+            <button type="button" className="secondary-button" onClick={() => addSpeech(currentFolderId)}><Add16 />New speech</button>
             <button type="button" className="secondary-button" disabled={!canImport} onClick={() => chooseSong(currentFolderId)}><Import16 />Import song</button>
           </div>
         </div> :
-          <div className={`music-songs music-songs--${view}`} role="list" aria-label="Music contents">
+          <div className={`music-songs music-songs--${view}`} role="list" aria-label="Audio contents">
             {visibleFolders.map((folder) => <div className="music-song music-folder" role="listitem" key={`folder:${folder.id}`}
               {...folderDropProps(folder.id)} onContextMenu={(event) => folderContext(event, folder.id)}>
               <button type="button" className="music-song__select" aria-label={`Open ${folder.name}`} onClick={() => browseFolder(folder.id)}
@@ -440,12 +461,12 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
                 draggable onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData(SONG_DRAG_TYPE, JSON.stringify({ projectId: config.id, songId: song.id })); }} onDragEnd={() => setDropFolder(undefined)}
                 onContextMenu={(event) => context(event, song)}>
                 <button type="button" className="music-song__select" aria-label={`Select ${song.title}`} aria-pressed={selected?.id === song.id} aria-describedby={`music-status-${song.id}`}
-                  onClick={() => { if (generated || supportsScore) openPreview(song, asset); else setSelectedId(song.id); }}
+                  onClick={() => { if (song.speech || generated || supportsScore) openPreview(song, asset); else setSelectedId(song.id); }}
                   onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") context(event, song); }}>
                   <span className="music-song__art" aria-hidden="true">{song.coverRelativePath
                     ? <ReferenceImage folderPath={folderPath} relativePath={song.coverRelativePath} alt="" />
                     : <>{generated ? <Audio16 /> : <Edit16 />}<span>{String(index + 1).padStart(2, "0")}</span></>}</span>
-                  <span className="music-song__info"><strong>{song.title}</strong><span>{song.style || "Add a style to get started"}</span></span>
+                  <span className="music-song__info"><strong>{song.title}</strong><span>{song.speech ? song.speech.text || "Add a script to get started" : song.style || "Add a style to get started"}</span></span>
                   <span className="music-song__status" id={`music-status-${song.id}`}>{work ? `${work.detail} · ${Math.round(work.progress * 100)}%` : asset ? `Ready · ${time((asset.durationMs ?? 0) / 1000)}` : generated ? "Audio unavailable" : song.status === "draft" ? "Draft · Not generated" : song.status}</span>
                 </button>
                 {work ? <span className="music-song__play music-song__progress"><ProgressRing size={20} value={work.status !== "queued" && work.progress > 0 ? work.progress * 100 : undefined} aria-label={`${song.title} generation progress`} /></span>
@@ -457,9 +478,17 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
             })}
           </div>}
       </div>
-      <Splitter {...inspector.splitterProps} reverse aria-label="Resize music inspector" aria-controls="music-inspector" />
-      <aside id="music-inspector" className="music-inspector" aria-label="Song settings">
-        {selected ? <>
+      <Splitter {...inspector.splitterProps} reverse aria-label="Resize audio inspector" aria-controls="music-inspector" />
+      <aside id="music-inspector" className="music-inspector" aria-label={selected?.speech ? "Speech settings" : "Song settings"}>
+        {selected?.speech ? <SpeechInspector song={selected} templates={speechTemplates} references={config.references}
+          work={activeWork} edit={edit} onCancel={onCancel} onError={setError}
+          generate={item => {
+            setError(null);
+            try {
+              if (!onGenerateSpeech) throw new Error("Speech generation is unavailable.");
+              setSelectedId(onGenerateSpeech(selected.id, item));
+            } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+          }} /> : selected ? <>
           <div className="music-inspector__fields">
             <PropSection title="Song">
               <PropRow label="Title"><input className="text-field" aria-label="Song title" value={selected.title} maxLength={200} disabled={busy} onChange={(event) => edit({ title: event.target.value || "New song" })} /></PropRow>
@@ -528,14 +557,14 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
                 </Flyout>
               </div>}
           </div>
-        </> : <p className="music-inspector__empty">{visibleSongs.length ? "Select a song to edit its lyrics, style and generation settings." : "Add a song to edit its lyrics, style and generation settings."}</p>}
+        </> : <p className="music-inspector__empty">{visibleSongs.length ? "Select a song or speech clip to edit its settings." : "Create a song or speech clip to get started."}</p>}
       </aside>
-      {error && <InfoBar className="music-error" severity="error" title="Couldn’t update music" message={error} onClose={() => setError(null)} />}
+      {error && <InfoBar className="music-error" severity="error" title="Couldn’t update audio" message={error} onClose={() => setError(null)} />}
       {(activeWork || selected?.error) && <div className="music-generation-status" role={selected?.error ? "alert" : "status"}>
-        {activeWork && <><ProgressBar value={activeWork.progress * 100} aria-label="Music generation progress" /><span>{activeWork.detail}</span></>}
+        {activeWork && <><ProgressBar value={activeWork.progress * 100} aria-label="Audio generation progress" /><span>{activeWork.detail}</span></>}
         {selected?.error && <span>{selected.error}</span>}
       </div>}
-      <div className="music-player" aria-label="Music player">
+      <div className="music-player" aria-label="Audio player">
         <LivePlaybackControls audio={audio} title={playerAsset?.name} folderPath={folderPath} coverRelativePath={playerSong?.coverRelativePath} playing={playing} duration={length} volume={volume}
           canPlay={Boolean(playable.length || playerAsset)} canNavigate={Boolean(playable.length)} canSeek={Boolean(url && length)}
           onToggle={toggle} onPrevious={() => move(-1)} onNext={() => move(1)} onVolume={setVolume}
@@ -545,12 +574,12 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
           onLoadedMetadata={(event) => { const duration = event.currentTarget.duration; setLength(Number.isFinite(duration) ? duration : 0); }}
           onCanPlay={() => { if (playWhenReady.current) { playWhenReady.current = false; void play(); } }}
           onEnded={() => { setPlaying(false); if (interrupted.current) return; const index = playable.findIndex(({ asset }) => asset.id === playerId); if (index >= 0 && index + 1 < playable.length) playAsset(playable[index + 1].asset); }}
-          onError={() => { if (url) { playWhenReady.current = false; setPlaying(false); setPlaybackError("This song could not be played."); } }} />
+          onError={() => { if (url) { playWhenReady.current = false; setPlaying(false); setPlaybackError("This audio could not be played."); } }} />
       </div>
     </div>
-    {active && <ProjectStatus label="Music status">
-      <span>{config.musicSongs?.length ?? 0} songs</span>
-      {generatorStatus.state !== "ready" && <span className="generator-status__runtime">{generatorStatus.detail}</span>}
+    {active && <ProjectStatus label="Audio status">
+      <span>{audioCount(config.musicSongs ?? [])}</span>
+      {!selected?.speech && generatorStatus.state !== "ready" && <span className="generator-status__runtime">{generatorStatus.detail}</span>}
     </ProjectStatus>}
     {active && menu.element}
   </div>;

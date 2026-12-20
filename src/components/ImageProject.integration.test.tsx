@@ -338,7 +338,7 @@ it("opens a legacy image project on Image with all six tabs and saves compositio
   const save = vi.fn(async () => undefined);
   render(<ProjectWorkspace project={record()} onBack={vi.fn()} onSave={save} />);
   const navigation = within(screen.getByRole("tablist", { name: "Project views" }));
-  expect(navigation.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Timeline", "Video", "Image", "Music", "References", "Export"]);
+  expect(navigation.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Timeline", "Video", "Image", "Audio", "References", "Export"]);
   expect(navigation.getByRole("tab", { name: "Image" })).toHaveAttribute("aria-selected", "true");
   fireEvent.contextMenu(screen.getByRole("button", { name: "Image" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "New Text" }));

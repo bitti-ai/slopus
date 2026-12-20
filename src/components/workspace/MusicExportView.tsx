@@ -57,7 +57,7 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
     if (selected) void readMediaFileUrl(folderPath, selected.asset, selected.asset.mimeType ?? "audio/wav").then((value) => {
       if (disposed) { if (value) URL.revokeObjectURL(value); return; }
       owned = value; setSource(value);
-      if (!value) { playWhenReady.current = false; setError("This song's audio file is unavailable."); }
+      if (!value) { playWhenReady.current = false; setError("This audio file is unavailable."); }
     }).catch((reason) => { if (!disposed) { playWhenReady.current = false; setError(String(reason)); } });
     return () => { disposed = true; player?.pause(); if (owned) URL.revokeObjectURL(owned); };
   }, [folderPath, selected?.asset.id, selected?.asset.relativePath, selected?.asset.sourcePath]);
@@ -67,7 +67,7 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
     const source = player?.src;
     try { await player?.play(); }
     catch (reason) {
-      if (player && audio.current === player && player.src === source) { setPlaying(false); setError(`Could not play song: ${String(reason)}`); }
+      if (player && audio.current === player && player.src === source) { setPlaying(false); setError(`Could not play audio: ${String(reason)}`); }
     }
   };
   const selectMastering = (name: string) => {
@@ -89,9 +89,9 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
       if (audio.current && url) { audio.current.currentTime = 0; setPosition(0); void play(); }
     } else { playWhenReady.current = true; setSelectedId(next.song.id); }
   };
-  const blocker = !selected ? "Generate a song in Music before exporting."
+  const blocker = !selected ? "Generate a song or speech clip in Audio before exporting."
     : !isTauri() ? "Exporting is available in the Slopus desktop app."
-      : mastering.enabled && !mastering.mastered ? (mastering.pending && source ? "Mastering song…" : "Choose another template or disable mastering to export.")
+      : mastering.enabled && !mastering.mastered ? (mastering.pending && source ? "Mastering audio…" : "Choose another template or disable mastering to export.")
       : support[settings.format] === undefined ? "Checking available audio formats…"
         : !support[settings.format] ? "This format is unavailable on this device. Choose another format." : null;
   const exportSong = async () => {
@@ -106,21 +106,21 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
   };
 
   return <div className="export-view" style={pane.style}>
-    <h1 className="sr-only">Export music</h1>
+    <h1 className="sr-only">Export audio</h1>
     <div className="export-body">
-      <section className="export-preview" aria-label="Music export preview">
+      <section className="export-preview" aria-label="Audio export preview">
         <div className="music-export-library">
-          {songs.length ? <div className="music-songs music-songs--list" role="list" aria-label="Songs to export">
+          {songs.length ? <div className="music-songs music-songs--list" role="list" aria-label="Audio to export">
             {songs.map(({ song, asset, label }) => <div role="listitem" key={song.id} className={`music-song music-song--playable${selected?.song.id === song.id ? " music-song--selected" : ""}`}>
-              <button type="button" className="music-song__select" aria-label={`Export song ${label}`} aria-pressed={selected?.song.id === song.id} onClick={() => { playWhenReady.current = false; setSelectedId(song.id); }}>
+              <button type="button" className="music-song__select" aria-label={`Export ${song.speech ? "speech" : "song"} ${label}`} aria-pressed={selected?.song.id === song.id} onClick={() => { playWhenReady.current = false; setSelectedId(song.id); }}>
                 <span className="music-song__art" aria-hidden="true"><Audio16 /></span>
-                <span className="music-song__info"><strong>{label}</strong><span>{song.style}</span></span>
+                <span className="music-song__info"><strong>{label}</strong><span>{song.speech?.text ?? song.style}</span></span>
                 <span className="music-song__status">{((asset.durationMs ?? 0) / 1000).toFixed(1)} s</span>
               </button>
             </div>)}
-          </div> : <EmptyState icon={<Audio16 />} title="No music to export yet" description="Generate a song in the Music tab first." />}
+          </div> : <EmptyState icon={<Audio16 />} title="No audio to export yet" description="Create a song or speech clip in the Audio tab first." />}
         </div>
-        {selected && <div className="music-player" aria-label="Music player">
+        {selected && <div className="music-player" aria-label="Audio player">
           <MusicPlaybackControls title={selected.song.title} folderPath={folderPath} coverRelativePath={selected.song.coverRelativePath} playing={playing} position={position} duration={duration} volume={volume}
             mastering={{ enabled: mastering.enabled, disabled: choosing || !mastering.templates.length,
               onToggle: () => selectMastering(mastering.enabled ? "" : mastering.defaultTemplate) }}
@@ -128,7 +128,7 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
             onToggle={() => { if (playing) audio.current?.pause(); else void play(); }}
             onPrevious={() => move(-1)} onNext={() => move(1)} onVolume={setVolume}
             onSeek={(value) => { if (audio.current) audio.current.currentTime = value; setPosition(value); }} />
-          <audio ref={audio} aria-label="Music export playback" src={url ?? undefined} preload={playWhenReady.current ? "auto" : "metadata"}
+          <audio ref={audio} aria-label="Audio export playback" src={url ?? undefined} preload={playWhenReady.current ? "auto" : "metadata"}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
             onLoadedMetadata={(event) => {
               const player = event.currentTarget;
@@ -142,7 +142,7 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
             onCanPlay={() => { if (url && playWhenReady.current) { playWhenReady.current = false; void play(); } }}
             onTimeUpdate={(event) => { if (url && resumeTime.current === null) setPosition(event.currentTarget.currentTime); }}
             onEnded={() => { setPlaying(false); move(1, false); }}
-            onError={() => { if (url) { playWhenReady.current = false; setPlaying(false); setError("This song could not be played."); } }} />
+            onError={() => { if (url) { playWhenReady.current = false; setPlaying(false); setError("This audio could not be played."); } }} />
         </div>}
       </section>
       <Splitter {...pane.splitterProps} reverse aria-label="Resize export settings" aria-controls="music-export-settings" />
@@ -166,12 +166,12 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
           <div className="export-messages">
             {mastering.error && <InfoBar severity="error" title="Mastering unavailable" message={mastering.error} />}
             {blocker && <InfoBar message={blocker} />}
-            {active && <InfoBar title={job.status === "queued" ? "Queued for export" : "Exporting music"} message={job.progress?.detail ?? "Waiting for the current export to finish."} />}
-            {job.progress && <ProgressBar aria-label="Music export progress" value={exportFraction(job.progress) * 100} />}
-            {job.outcome?.kind === "saved" && <InfoBar severity="success" title="Music exported" message={job.outcome.path} onClose={() => dismissExportOutcome(job.id)} />}
-            {job.outcome?.kind === "failed" && <InfoBar severity="error" title="Couldn’t export music" message={job.outcome.message} onClose={() => dismissExportOutcome(job.id)} />}
+            {active && <InfoBar title={job.status === "queued" ? "Queued for export" : "Exporting audio"} message={job.progress?.detail ?? "Waiting for the current export to finish."} />}
+            {job.progress && <ProgressBar aria-label="Audio export progress" value={exportFraction(job.progress) * 100} />}
+            {job.outcome?.kind === "saved" && <InfoBar severity="success" title="Audio exported" message={job.outcome.path} onClose={() => dismissExportOutcome(job.id)} />}
+            {job.outcome?.kind === "failed" && <InfoBar severity="error" title="Couldn’t export audio" message={job.outcome.message} onClose={() => dismissExportOutcome(job.id)} />}
             {job.outcome?.kind === "cancelled" && <InfoBar title="Export cancelled" onClose={() => dismissExportOutcome(job.id)} />}
-            {error && <InfoBar severity="error" title="Couldn’t export music" message={error} onClose={() => setError(null)} />}
+            {error && <InfoBar severity="error" title="Couldn’t export audio" message={error} onClose={() => setError(null)} />}
           </div>
         </div>
         <div className="export-settings__foot"><div className="export-settings__actions">

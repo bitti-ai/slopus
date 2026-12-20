@@ -1,4 +1,5 @@
 import { effectiveLoras, loraSnapshot } from "./loras";
+import { generateSpeech, speechProblem, speechTemplateReady } from "./speech";
 import { importSong } from "./songImport";
 import { generateLipsync } from "./lipsync";
 import { lipsyncPaths, sheetSagePaths } from "./upscalers";
@@ -60,7 +61,7 @@ export interface WorkItem {
   sourceWorkIds?: string[];
   imageAssetId?: string | null;
   imageDraftId?: string;
-  kind?: "reference-icons" | "lipsync" | "image" | "refmod" | "music" | "album-cover";
+  kind?: "reference-icons" | "lipsync" | "image" | "refmod" | "music" | "speech" | "album-cover";
   id: string;
   projectKey: string;
   folderPath: string;
@@ -81,6 +82,7 @@ export interface WorkItem {
 interface PendingWork {
   audioJob?: AbortController;
   songImport?: File;
+  speech?: { template: GeneratorTemplate; settings: NonNullable<MusicSong["speech"]> };
   lipsync?: ProjectConfig["references"][number];
   lastPreview?: GenerationPreview;
   cancellation?: Promise<void>;
@@ -346,6 +348,7 @@ export class WorkQueue {
     if (!templateSupportsMusic(template)) throw new Error("Choose a music generator.");
     const current = session.getSnapshot().config;
     const source = musicSongSchema.parse((current.musicSongs ?? []).find((item) => item.id === songId));
+    if (source.speech) throw new Error("Use the speech generator for this draft.");
     if (!source.style.trim()) throw new Error("Describe the song's style before generating.");
     const projectKey = projectQueueKey(session.record);
     if (this.items.some((item) => item.projectKey === projectKey && item.kind === "music" && item.sceneId === songId && isWorkActive(item))) return songId;
@@ -420,17 +423,40 @@ export class WorkQueue {
   enqueueSongImport(session: ProjectSession, song: MusicSong, file: File) {
     if (!isTauri()) throw new Error("Song import requires the desktop app.");
     sheetSagePaths();
+    this.enqueueAudioTrack(session, song, { songImport: file });
+  }
+
+  enqueueSpeech(session: ProjectSession, songId: string, template: GeneratorTemplate) {
+    if (!isTauri()) throw new Error("Speech generation requires the desktop app.");
+    if (!speechTemplateReady(template)) throw new Error("Download the Drama 3 model, codec and tokenizer in Settings > Generators.");
     const config = session.getSnapshot().config;
-    const id = "import-song-" + crypto.randomUUID();
-    const settings = { frames: 0, steps: 0, seed: 0, canvasWidth: 0, canvasHeight: 0 };
+    const songs = config.musicSongs ?? [];
+    const source = songs.find(item => item.id === songId);
+    if (!source?.speech) throw new Error("Choose a speech draft.");
+    if (this.items.some(item => item.projectKey === projectQueueKey(session.record) && item.sceneId === songId && isWorkActive(item))) return songId;
+    const problem = speechProblem(source.speech, config.references);
+    if (problem) throw new Error(problem);
+    const song = source.assetId || source.status === "completed" ? newSongVariation(source, songs) : source;
+    this.enqueueAudioTrack(session, { ...song, generatorId: template.id },
+      { speech: structuredClone({ template, settings: song.speech! }) });
+    return song.id;
+  }
+
+  private enqueueAudioTrack(session: ProjectSession, song: MusicSong, job: { songImport: File } | { speech: NonNullable<PendingWork["speech"]> }) {
+    const config = session.getSnapshot().config;
+    const speech = "speech" in job;
+    const id = (speech ? "speech-" : "import-song-") + crypto.randomUUID();
+    const settings = { frames: 0, steps: 0, seed: speech ? imageGenerationSeed(song.seed) : 0, canvasWidth: 0, canvasHeight: 0 };
     let finish!: () => void;
     const done = new Promise<void>(resolve => { finish = resolve; });
-    session.update(current => ({ ...current, musicSongs: [...(current.musicSongs ?? []), { ...song, status: "queued" }] }));
-    this.work.set(id, { id, session, sceneId: song.id, config, songImport: file, audioJob: new AbortController(),
+    const queued: MusicSong = { ...song, status: "queued", error: null };
+    session.update(current => current.musicSongs?.some(item => item.id === song.id) ? updateSong(current, song.id, queued)
+      : { ...current, musicSongs: [...(current.musicSongs ?? []), queued] });
+    this.work.set(id, { id, session, sceneId: song.id, config, ...job, audioJob: new AbortController(),
       request: { jobId: id, ...settings, prompt: "", referencePaths: [] }, snapshot: "", cancelled: false, submitted: false, done, finish });
-    this.items = [...this.items, { id, kind: "music", projectKey: projectQueueKey(session.record),
+    this.items = [...this.items, { id, kind: speech ? "speech" : "music", projectKey: projectQueueKey(session.record),
       folderPath: session.record.folderPath, projectName: config.name, sceneId: song.id, title: song.title,
-      submittedAt: new Date().toISOString(), status: "queued", progress: 0, detail: "Waiting to import song",
+      submittedAt: new Date().toISOString(), status: "queued", progress: 0, detail: speech ? "Waiting to generate speech" : "Waiting to import song",
       error: null, completionAt: null, cancelling: false, needsSave: false, settings }];
     this.publish(); this.icons.yieldToVideo(); void this.pump();
   }
@@ -659,7 +685,7 @@ export class WorkQueue {
     this.publish(); this.icons.yieldToVideo(); void this.pump();
   }
   private updateScene(work: PendingWork, patch: Partial<GenerationJob>, dirty = true) {
-    if (work.music || work.songImport) {
+    if (work.music || work.songImport || work.speech) {
       const id = work.sceneId;
       const status = patch.status === "ready" ? "generating" : patch.status;
       work.session.update((current) => updateSong(current, id, { ...(status ? { status } : {}), ...(patch.error !== undefined ? { error: patch.error } : {}) }), dirty);
@@ -692,7 +718,7 @@ export class WorkQueue {
           await work.session.save();
           if (work.cancelled) continue;
           if (work.lipsync) { await this.createLipsync(work, work.lipsync); continue; }
-          if (work.songImport) { await this.importMusic(work, work.songImport); continue; }
+          if (work.songImport || work.speech) { await this.createAudioTrack(work); continue; }
           if (work.characterSheet) { await this.generateCharacterSheet(work); continue; }
           if (work.extend) {
             await invoke("prepare_extend_image", { folderPath: next.folderPath, jobId: work.id, sourceId: work.extend.sourceId, bounds: work.extend.options.bounds,
@@ -840,7 +866,7 @@ export class WorkQueue {
       return;
     }
     if (work.audioJob) {
-      this.patch(id, { cancelling: true, detail: work.lipsync ? "Cancelling Lipsync" : "Cancelling song import" });
+      this.patch(id, { cancelling: true, detail: work.lipsync ? "Cancelling Lipsync" : work.speech ? "Cancelling speech" : "Cancelling song import" });
       work.audioJob.abort();
       return;
     }
@@ -1129,7 +1155,7 @@ export class WorkQueue {
     const item = this.items.find((candidate) => candidate.id === id);
     const session = item && this.projects.get(item.projectKey);
     if (!item?.needsSave || !session) return;
-    try { await session.save(); this.patch(id, { status: item.status === "cancelled" ? "cancelled" : "completed", needsSave: false, error: null, detail: item.status === "cancelled" ? "Cancelled; preview saved as Take" : item.kind === "lipsync" ? "Lipsync reference saved" : item.kind === "music" ? "Music saved" : item.kind === "album-cover" ? "Album cover saved" : item.kind === "image" ? "Image saved" : "Video saved" }); }
+    try { await session.save(); this.patch(id, { status: item.status === "cancelled" ? "cancelled" : "completed", needsSave: false, error: null, detail: item.status === "cancelled" ? "Cancelled; preview saved as Take" : item.kind === "lipsync" ? "Lipsync reference saved" : item.kind === "speech" ? "Speech saved" : item.kind === "music" ? "Music saved" : item.kind === "album-cover" ? "Album cover saved" : item.kind === "image" ? "Image saved" : "Video saved" }); }
     catch (reason) { this.patch(id, { error: describeDiagnosticError(reason) }); }
   }
   private async createLipsync(work: PendingWork, source: NonNullable<PendingWork["lipsync"]>) {
@@ -1154,13 +1180,19 @@ export class WorkQueue {
     work.finish();
   }
 
-  private async importMusic(work: PendingWork, file: File) {
+  private async createAudioTrack(work: PendingWork) {
     const { id, sceneId, session } = work;
-    this.patch(id, { status: "generating", detail: "Decoding song" });
+    const { speech, request: { seed } } = work;
+    const signal = work.audioJob!.signal;
+    this.patch(id, { status: "generating", detail: speech ? "Preparing speech" : "Decoding song" });
     this.updateScene(work, { status: "generating" }, false);
-    const { abc, durationMs, relativePath } = await importSong(file, session.record.folderPath, id, work.audioJob!.signal,
-      fraction => this.patch(id, { detail: "Transcribing with SheetSage2", progress: 0.05 + fraction * 0.9 }));
-    this.patch(id, { status: "encoding", detail: "Saving song and ABC", cancelling: false });
+    const track = speech
+      ? await generateSpeech(speech.settings, speech.template, seed, work.config.references, session.record.folderPath, id, signal,
+        fraction => this.patch(id, { detail: fraction >= 0.9 ? "Decoding speech" : "Generating speech", progress: fraction * 0.98 }))
+      : await importSong(work.songImport!, session.record.folderPath, id, signal,
+        fraction => this.patch(id, { detail: "Transcribing with SheetSage2", progress: 0.05 + fraction * 0.9 }));
+    const { durationMs, relativePath } = track;
+    this.patch(id, { status: "encoding", detail: speech ? "Saving speech" : "Saving song and ABC", cancelling: false });
     const createdAt = new Date().toISOString();
     session.update(current => {
       const song = current.musicSongs?.find(candidate => candidate.id === sceneId);
@@ -1169,13 +1201,15 @@ export class WorkQueue {
       const asset: ProjectAsset = { id, kind: "audio", name: song.title, mimeType: "audio/wav", hasAudio: true,
         durationMs, relativePath, createdAt };
       return { ...updateSong(current, sceneId, { status: "completed", assetId: id, error: null,
-        settings: { ...song.settings, duration, abc, planning: "full" } }), assets: [...current.assets, asset] };
+        ...("abc" in track ? { settings: { ...song.settings, duration, abc: track.abc, planning: "full" as const } }
+          : { speech: { ...speech!.settings, result: { seed, generatorName: speech!.template.name, truncated: track.truncated } } }) }),
+        assets: [...current.assets, asset] };
     });
     try {
       await session.save();
-      this.patch(id, { status: "completed", progress: 1, detail: "Song and ABC imported" });
+      this.patch(id, { status: "completed", progress: 1, detail: speech ? "Speech generated" : "Song and ABC imported" });
     } catch (reason) {
-      this.patch(id, { status: "failed", progress: 1, needsSave: true, detail: "Song imported but project save failed", error: describeDiagnosticError(reason) });
+      this.patch(id, { status: "failed", progress: 1, needsSave: true, detail: speech ? "Speech generated but project save failed" : "Song imported but project save failed", error: describeDiagnosticError(reason) });
     }
     work.finish();
   }
