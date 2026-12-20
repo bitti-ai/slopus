@@ -401,12 +401,15 @@ it("disables removal for a song with active generation", () => {
   expect(latest.musicSongs).toEqual([song]);
 });
 
-it("automatically plays the next generated song in the starting folder even after browsing elsewhere", async () => {
+it("autoplays only music in the starting folder even after browsing elsewhere", async () => {
   const jazz = newMusicFolder("Jazz", null), other = newMusicFolder("Other", null);
   const songs = [
     { ...newSong("yue2", 32, jazz.id), title: "First", assetId: "first" },
     { ...newSong("yue2", 32, jazz.id), title: "Draft" },
+    { ...newSpeech("drama3", jazz.id), title: "Intro", assetId: "intro" },
+    { ...newSpeech("minimax-h3-references", jazz.id), title: "Interview", assetId: "interview" },
     { ...newSong("yue2", 32, jazz.id), title: "Second", assetId: "second" },
+    { ...newSpeech("drama3", jazz.id), title: "Outro", assetId: "outro" },
     { ...newSong("yue2", 32, other.id), title: "Elsewhere", assetId: "other" },
   ];
   const assets = songs.flatMap((song) => song.assetId ? [{ id: song.assetId, kind: "audio" as const, name: song.title,
@@ -428,6 +431,31 @@ it("automatically plays the next generated song in the starting folder even afte
   fireEvent.ended(audio);
   expect(readMediaFileUrl).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("button", { name: "Select Elsewhere" })).toBeInTheDocument();
+});
+
+it("stops after speech while keeping speech and music reachable with manual Next", async () => {
+  const songs = [
+    { ...newSpeech("drama3"), title: "Narration", assetId: "narration" },
+    { ...newSpeech("drama3"), title: "Dialogue", assetId: "dialogue" },
+    { ...newSong(), title: "Music", assetId: "music" },
+  ];
+  const assets = songs.map(song => ({ id: song.assetId, kind: "audio" as const, name: song.title,
+    relativePath: `media/${song.assetId}.wav`, durationMs: 30000, mimeType: "audio/wav", createdAt: song.createdAt }));
+  vi.mocked(readMediaFileUrl).mockImplementation(async (_, asset) => `blob:${asset.relativePath}`);
+  const { container } = render(<Harness initial={{ ...createConfig(), musicSongs: songs, assets }} />);
+  const audio = container.querySelector("audio")!;
+  fireEvent.click(screen.getByRole("button", { name: "Play Narration" }));
+  for (const id of ["narration", "dialogue"]) {
+    await waitFor(() => expect(audio).toHaveAttribute("src", `blob:media/${id}.wav`));
+    fireEvent.canPlay(audio);
+    fireEvent.play(audio);
+    fireEvent.ended(audio);
+    expect(screen.getByRole("button", { name: "Play audio" })).toBeEnabled();
+    expect(audio).toHaveAttribute("src", `blob:media/${id}.wav`);
+    fireEvent.click(screen.getByRole("button", { name: "Next track" }));
+  }
+  await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/music.wav"));
+  expect(readMediaFileUrl).toHaveBeenCalledTimes(3);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

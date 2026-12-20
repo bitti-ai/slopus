@@ -306,9 +306,10 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   // Capture the folder's order when playback starts. Browsing other folders
   // does not change what plays next; drafts and unavailable assets are skipped.
   const playable = playlist.length ? playlist.flatMap((id) => {
-    if (!config.musicSongs?.some((song) => song.assetId === id)) return [];
+    const song = config.musicSongs?.find((song) => song.assetId === id);
+    if (!song) return [];
     const asset = config.assets.find((item) => item.id === id && item.kind === "audio" && item.relativePath);
-    return asset ? [{ asset }] : [];
+    return asset ? [{ song, asset }] : [];
   }) : visiblePlayable;
   useEffect(() => {
     let disposed = false, owned: string | null = null;
@@ -357,6 +358,14 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     if (!playlist.length) setPlaylist(visiblePlayable.map((item) => item.asset.id));
     const index = playable.findIndex(({ asset }) => asset.id === playerId);
     playAsset(playable[(Math.max(0, index) + direction + playable.length) % playable.length].asset);
+  };
+  const onEnded = () => {
+    setPlaying(false);
+    if (interrupted.current || !playerSong || playerSong.speech) return;
+    const index = playable.findIndex(({ asset }) => asset.id === playerId);
+    if (index < 0) return;
+    const next = playable.find(({ song }, i) => i > index && !song.speech);
+    if (next) playAsset(next.asset);
   };
   const toggle = () => {
     if (playing) { audio.current?.pause(); return; }
@@ -578,7 +587,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
         <audio ref={audio} src={url ?? undefined} preload="metadata" onPlay={() => { if (interrupted.current) audio.current?.pause(); else setPlaying(true); }} onPause={() => setPlaying(false)}
           onLoadedMetadata={(event) => { const duration = event.currentTarget.duration; setLength(Number.isFinite(duration) ? duration : 0); }}
           onCanPlay={() => { if (playWhenReady.current) { playWhenReady.current = false; void play(); } }}
-          onEnded={() => { setPlaying(false); if (interrupted.current) return; const index = playable.findIndex(({ asset }) => asset.id === playerId); if (index >= 0 && index + 1 < playable.length) playAsset(playable[index + 1].asset); }}
+          onEnded={onEnded}
           onError={() => { if (url) { playWhenReady.current = false; setPlaying(false); setPlaybackError("This audio could not be played."); } }} />
       </div>
     </div>
