@@ -2,6 +2,7 @@
 
 ## 0.4.4
 
+- Write multi-speaker dialogue in Audio with MiniMax H3 or Drama 3. Name speakers, preview and assign voice references, and reorder lines without typing speaker tags.
 - In Audio, choose MiniMax H3 to generate up to 180 seconds of speech. Set the language, delivery and duration. Use the References template to guide up to three voices with recordings, without typing transcripts.
 - Music is now Audio. Choose New speech to generate a voice or dialogue with Drama 3 on local CUDA. Pair recordings with transcripts to guide each voice, or use a Lipsync reference to fill in the words. Songs and speech share playback and export.
 - Set separate VRAM and RAM limits in Settings → Diagnostics to emulate smaller machines during local CUDA generation. Restart Slopus to apply changes.

@@ -7,7 +7,7 @@ import { MusicView } from "./MusicView";
 import { SongWaveform } from "./SongWaveform";
 import { choose, comboValue } from "./comboTestUtils";
 import { createProjectConfig, type ProjectConfig } from "../../lib/project";
-import { newMusicFolder, newSong, newSongVariation } from "../../lib/music";
+import { newMusicFolder, newSong, newSongVariation, newSpeech } from "../../lib/music";
 import { readMediaFileUrl } from "../../lib/persistence";
 import { parseMusicScore } from "../../lib/musicScore";
 import { SHEETSAGE, saveLocalOtherWeightPaths } from "../../lib/upscalers";
@@ -957,6 +957,84 @@ it("offers H3 speech controls and accepts a voice clip without a transcript", ()
   expect(inspector.getByLabelText("Speaker 0 transcript")).toBeInTheDocument();
   expect(inspector.queryByLabelText("Voice and delivery")).toBeNull();
   expect(submit).toBeDisabled();
+});
+
+it("edits dialogue, reorders lines, and keeps speaker references across generators", () => {
+  installH3TestDependencies();
+  const settings = loadGeneratorTemplateSettings();
+  const refs = settings.templates.find(item => item.id === "minimax-h3-references")!;
+  refs.paths.transformer = "D:/ref2va.safetensors";
+  saveGeneratorTemplateSettings(settings);
+  const project = createConfig();
+  project.musicSongs = [newSpeech(refs.id)];
+  project.references = [
+    { id: "host", kind: "audio", relativePath: "host.wav", name: "Studio", description: "", intendedUse: [],
+      createdAt: project.createdAt, audio: { startSeconds: 0, durationSeconds: 3 } },
+    { id: "guest", kind: "lipsync", relativePath: "guest.wav", name: "Interview", description: "", intendedUse: [],
+      createdAt: project.createdAt, lipsync: { language: "en", text: "Good evening.", durationSeconds: 3, cues: [] } },
+  ];
+  render(<Harness initial={project} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const fill = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  click("Dialogue editor");
+  fill("Speaker 1 name", "Leah");
+  fill("Speaker 2 name", "Jasper");
+  choose("Speaker 1 voice reference", /Studio/);
+  choose("Speaker 2 voice reference", /Interview/);
+  expect(screen.queryByLabelText("Speaker 1 reference transcript")).toBeNull();
+  fill("Dialogue line 1", "Hello!");
+  fill("Dialogue line 2", "Welcome.");
+  click("Add line");
+  expect(screen.getByLabelText("Dialogue line 3")).toHaveFocus();
+  fill("Dialogue line 3", "Thanks.");
+  click("Move line 3 up");
+  choose("Line 2 speaker", "Jasper");
+  expect(screen.getByRole("button", { name: "Remove speaker 2" })).toBeDisabled();
+  click("Add speaker");
+  click("Remove speaker 3");
+  click("Save dialogue");
+  expect(latest.musicSongs![0].speech).toMatchObject({
+    speakerNames: ["Leah", "Jasper"], text: "<|speaker:0|> Hello!\n<|speaker:1|> Thanks.\n<|speaker:1|> Welcome.",
+    voices: [{ speaker: 0, referenceId: "host", transcript: "" }, { speaker: 1, referenceId: "guest", transcript: "Good evening." }],
+  });
+  expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
+  choose("Speech generator", /Drama 3/);
+  click("Edit dialogue");
+  expect(screen.getByLabelText("Speaker 2 reference transcript")).toHaveValue("Good evening.");
+  expect(screen.getByLabelText("Line 2 speaker")).toHaveTextContent("Jasper");
+  expect(screen.getByRole("status")).toHaveTextContent(/transcript for Leah/);
+  fill("Speaker 1 reference transcript", "Hi there.");
+  click("Delete line 2");
+  click("Save dialogue");
+  click("Edit dialogue");
+  expect(screen.getByLabelText("Speaker 1 reference transcript")).toHaveValue("Hi there.");
+  expect(screen.getByLabelText("Dialogue line 2")).toHaveValue("Welcome.");
+  fireEvent.keyDown(screen.getByLabelText("Dialogue line 1"), { key: "Enter", ctrlKey: true });
+  expect(screen.getByLabelText("Dialogue line 2")).toHaveFocus();
+  expect(screen.getByLabelText("Dialogue line 3")).toHaveValue("Welcome.");
+  fill("Speaker 2 name", "Leah");
+  expect(screen.getByRole("button", { name: "Save dialogue" })).toBeDisabled();
+  choose("Speaker 1 voice reference", "No reference");
+  click("Cancel");
+  expect(latest.musicSongs![0].speech!.voices).toHaveLength(2);
+});
+
+it("keeps a completed dialogue intact and forks a draft only after an edit", () => {
+  const song = newSpeech("drama3");
+  song.status = "completed";
+  Object.assign(song.speech!, { speakerNames: ["Leah", "Jasper"], text: "<|speaker:0|> Hi!\n<|speaker:1|> Welcome.",
+    result: { generatorName: "Drama 3", seed: 1, truncated: false } });
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  click("Edit dialogue");
+  click("Save dialogue");
+  expect(latest.musicSongs).toEqual([song]);
+  click("Edit dialogue");
+  fireEvent.change(screen.getByLabelText("Dialogue line 2"), { target: { value: "Hello!" } });
+  click("Save dialogue");
+  expect(latest.musicSongs![0]).toEqual(song);
+  expect(latest.musicSongs![1].speech?.text).toBe("<|speaker:0|> Hi!\n<|speaker:1|> Hello!");
+  expect(latest.musicSongs![1].speech?.result).toBeUndefined();
 });
 
 it("creates a speech draft with a right-panel generator and paired voice transcripts", () => {

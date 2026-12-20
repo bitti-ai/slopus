@@ -6,6 +6,7 @@ import { SONG_FILE_TYPES } from "../../lib/songImport";
 import { sheetSagePaths } from "../../lib/upscalers";
 import { SpeechInspector } from "./SpeechInspector";
 import { speechGenerators, speechTemplateReady } from "../../lib/speech";
+import { speechPreview } from "../../lib/dialogue";
 import { DRAMA3_MODEL_TYPE, loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
 import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSpeech, newSong, newSongVariation, removeMusicFolder, songReference, songSettings, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
 import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/workQueue";
@@ -466,7 +467,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
                   <span className="music-song__art" aria-hidden="true">{song.coverRelativePath
                     ? <ReferenceImage folderPath={folderPath} relativePath={song.coverRelativePath} alt="" />
                     : <>{song.speech ? <Mic16 /> : generated ? <Audio16 /> : <Edit16 />}<span>{String(index + 1).padStart(2, "0")}</span></>}</span>
-                  <span className="music-song__info"><strong>{song.title}</strong><span>{song.speech ? song.speech.text || "Add a script to get started" : song.style || "Add a style to get started"}</span></span>
+                  <span className="music-song__info"><strong>{song.title}</strong><span>{song.speech ? speechPreview(song.speech) || "Add a script to get started" : song.style || "Add a style to get started"}</span></span>
                   <span className="music-song__status" id={`music-status-${song.id}`}>{work ? `${work.detail} · ${Math.round(work.progress * 100)}%` : asset ? `Ready · ${time((asset.durationMs ?? 0) / 1000)}` : generated ? "Audio unavailable" : song.status === "draft" ? "Draft · Not generated" : song.status}</span>
                 </button>
                 {work ? <span className="music-song__play music-song__progress"><ProgressRing size={20} value={work.status !== "queued" && work.progress > 0 ? work.progress * 100 : undefined} aria-label={`${song.title} generation progress`} /></span>
@@ -480,7 +481,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
       </div>
       <Splitter {...inspector.splitterProps} reverse aria-label="Resize audio inspector" aria-controls="music-inspector" />
       <aside id="music-inspector" className="music-inspector" aria-label={selected?.speech ? "Speech settings" : "Song settings"}>
-        {selected?.speech ? <SpeechInspector song={selected} templates={speechTemplates} references={config.references}
+        {selected?.speech ? <SpeechInspector song={selected} templates={speechTemplates} references={config.references} folderPath={folderPath}
           work={activeWork} edit={edit} onCancel={onCancel} onError={setError}
           generate={item => {
             setError(null);

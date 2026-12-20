@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { dialogueLines } from "../../lib/dialogue";
 import { H3_SPEECH_MAX_SECONDS, type MusicSong, type SpeechSettings } from "../../lib/music";
 import { isTauri } from "../../lib/persistence";
 import type { ProjectReference } from "../../lib/project";
@@ -5,18 +7,21 @@ import { MINIMAX_H3_MODEL_TYPE, type GeneratorTemplate } from "../../lib/setting
 import { referenceTranscript, speechGeneratorName, speechProblem, speechTemplateReady, supportsVoiceReferences, voiceReference } from "../../lib/speech";
 import type { WorkItem } from "../../lib/workQueue";
 import { ComboBox, PropRow, PropSection } from "../ui";
-import { Delete16, Sparkle16, Stop14 } from "../ui/icons";
+import { Delete16, Edit16, Sparkle16, Stop14 } from "../ui/icons";
+import { DialogueEditor, SpeakerBadge } from "./DialogueEditor";
 import { GeneratorSelector } from "./GeneratorSelector";
 import { SliderNumberInput } from "./SliderNumberInput";
 import { UsedGenerator, UsedSeed } from "./UsedGeneration";
 
-export function SpeechInspector({ song, templates, references, work, edit, generate, onCancel, onError }: {
-  song: MusicSong; templates: GeneratorTemplate[]; references: ProjectReference[]; work?: WorkItem;
+export function SpeechInspector({ song, templates, references, folderPath, work, edit, generate, onCancel, onError }: {
+  song: MusicSong; templates: GeneratorTemplate[]; references: ProjectReference[]; folderPath: string; work?: WorkItem;
   edit: (patch: Partial<MusicSong>) => void; generate: (template: GeneratorTemplate) => void;
   onCancel: (id: string) => void; onError: (message: string) => void;
 }) {
   const speech = song.speech!;
-  const { voices, result } = speech;
+  const { voices, result, speakerNames } = speech;
+  const [editingId, setEditingId] = useState<string>();
+  const lines = speakerNames && dialogueLines(speech.text);
   const busy = Boolean(work);
   const template = templates.find(item => item.id === song.generatorId);
   const h3 = template?.modelType === MINIMAX_H3_MODEL_TYPE;
@@ -37,10 +42,23 @@ export function SpeechInspector({ song, templates, references, work, edit, gener
       <PropSection title="Speech" persistKey="audio.speech">
         <PropRow label="Title"><input className="text-field" aria-label="Speech title" value={song.title} maxLength={200}
           disabled={busy} onChange={event => edit({ title: event.target.value || "New speech" })} /></PropRow>
-        <label className="music-prompt">Script
+        {lines && speakerNames ? <div className="dialogue-preview">
+          <strong>{speakerNames.length} {speakerNames.length === 1 ? "speaker" : "speakers"} · {lines.length} {lines.length === 1 ? "line" : "lines"}</strong>
+          {lines.slice(0, 4).map(({ speaker, text }, i) => <div key={i}>
+            <SpeakerBadge index={speaker} /><strong>{speakerNames[speaker]}</strong><span>{text || "Empty line"}</span>
+          </div>)}
+          {lines.length > 4 && <span>+{lines.length - 4} more</span>}
+        </div> : <label className="music-prompt">Script
           <textarea className="text-field" aria-label="Speech script" placeholder={h3 ? "Enter the script to speak." : "Enter the words to speak. Add cues like [laughs] for delivery."}
             value={speech.text} disabled={busy} maxLength={30000} rows={7} onChange={event => update({ text: event.target.value })} />
-        </label>
+        </label>}
+        <button type="button" className="secondary-button inspector-action dialogue-open" disabled={busy}
+          onClick={() => setEditingId(song.id)}><Edit16 />{lines ? "Edit dialogue" : "Dialogue editor"}</button>
+        {lines && speakerNames?.length === 1 && <button type="button" className="secondary-button inspector-action dialogue-open"
+          disabled={busy} onClick={() => update({ speakerNames: undefined, text: lines.map(line => line.text).join("\n"),
+            voices: voices.map(({ referenceId, transcript }) => ({ referenceId, transcript })) })}>Use plain script</button>}
+        {editingId === song.id && !busy && <DialogueEditor speech={speech} references={references} template={template} folderPath={folderPath}
+          onClose={() => setEditingId(undefined)} onSave={patch => { update(patch); setEditingId(undefined); }} />}
         {h3 && <>
           <PropRow label="Language">
             <input className="text-field" aria-label="Speech language" placeholder="English" disabled={busy}
@@ -58,7 +76,7 @@ export function SpeechInspector({ song, templates, references, work, edit, gener
           <p className="speech-note">The script has about {speech.duration ?? 4.5} seconds, including pauses.</p>
         </>}
       </PropSection>
-      <PropSection title="Voice references" persistKey="audio.speech.voices">
+      {!lines && <PropSection title="Voice references" persistKey="audio.speech.voices">
         {voices.map((voice, index) => <div key={index} className="speech-voice">
           <PropRow label={`Speaker ${index}`}>
             <ComboBox aria-label={`Speaker ${index} reference`} disabled={busy} value={voice.referenceId}
@@ -81,10 +99,10 @@ export function SpeechInspector({ song, templates, references, work, edit, gener
         {h3 && <p className="speech-note">{canReference
           ? "Optional. Use 2 to 15 seconds of speech per voice, up to 15 seconds total. No transcript needed."
           : "Choose MiniMax H3 · References to guide the voice with a recording."}</p>}
-        {(voices.length > 1 || !h3) && <p className="speech-note">{voices.length > 1 ? "Use <|speaker:0|>, <|speaker:1|> and so on in the script to switch voices."
+        {(voices.length > 1 || !h3) && <p className="speech-note">{voices.length > 1 ? "Use the dialogue editor to assign lines to these speakers."
           : available.length ? "Optional. Use the words from the selected clip, up to 30 seconds. Only use voices you have permission to use."
           : "Optional. Add an audio, video with sound or Lipsync reference in References to guide the voice."}</p>}
-      </PropSection>
+      </PropSection>}
       <PropSection title="Generation" persistKey="audio.speech.generation">
         <PropRow label="Generator">
           <GeneratorSelector showLabel={false} aria-label="Speech generator" value={template?.id ?? ""}

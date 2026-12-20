@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import type { ProjectConfig } from "../../lib/project";
+import { speechPreview } from "../../lib/dialogue";
 import { isTauri, readMediaFileUrl } from "../../lib/persistence";
 import { MUSIC_EXPORT_BITRATES, MUSIC_EXPORT_FORMATS, musicExportSongs, musicExportSupport, musicExportUsesBitrate, type MusicExportFormat, type MusicExportSettings } from "../../lib/musicExport";
 import { cancelExportJob, dismissExportOutcome, exportFraction, isExportActive, startMusicExportJob, useExportJob } from "../../lib/exportJob";
@@ -114,7 +115,7 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
             {songs.map(({ song, asset, label }) => <div role="listitem" key={song.id} className={`music-song music-song--playable${selected?.song.id === song.id ? " music-song--selected" : ""}`}>
               <button type="button" className="music-song__select" aria-label={`Export ${song.speech ? "speech" : "song"} ${label}`} aria-pressed={selected?.song.id === song.id} onClick={() => { playWhenReady.current = false; setSelectedId(song.id); }}>
                 <span className="music-song__art" aria-hidden="true">{song.speech ? <Mic16 /> : <Audio16 />}</span>
-                <span className="music-song__info"><strong>{label}</strong><span>{song.speech?.text ?? song.style}</span></span>
+                <span className="music-song__info"><strong>{label}</strong><span>{song.speech ? speechPreview(song.speech) : song.style}</span></span>
                 <span className="music-song__status">{((asset.durationMs ?? 0) / 1000).toFixed(1)} s</span>
               </button>
             </div>)}
