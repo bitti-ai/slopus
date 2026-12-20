@@ -39,7 +39,7 @@ pub use events::NativeEvent;
 pub use icons::{generate_reference_icon_batch, ReferenceIconBatchConfig, ReferenceIconSpec};
 pub use planning::resolve_plan;
 pub use refmod_export::export_refmod;
-pub use platform::{probe_backend, BackendProbe};
+pub use platform::{probe_backend, requires_vulkan, BackendProbe};
 pub use status::{status, worker_status};
 #[cfg(windows)]
 const DLL_FILE_NAME: &str = "slopfab.dll";

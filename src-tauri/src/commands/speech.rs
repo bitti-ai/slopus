@@ -15,6 +15,8 @@ const RATE: u32 = 44_100;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Options {
+    #[serde(default)]
+    vulkan: bool,
     model: String,
     codec: String,
     tokenizer: String,
@@ -50,6 +52,7 @@ type Generate = unsafe extern "C" fn(
     f32,
     i32,
     f32,
+    bool,
     *const Voice,
     usize,
     *mut c_void,
@@ -175,8 +178,9 @@ fn generate(
         let lib =
             libloading::Library::new(library).map_err(|e| format!("Cannot load Slopfab: {e}"))?;
         let run = lib
-            .get::<Generate>(b"slopus_speech_v1\0")
-            .map_err(|_| "This Slopfab runtime lacks Drama 3 speech support.")?;
+            .get::<Generate>(b"slopus_speech_v2\0")
+            .map_err(|_| "Update the SlopFab runtime to use Drama 3 speech.")?;
+        let vulkan = o.vulkan || slopus_core::slopfab::requires_vulkan(library)?;
         run(
             model.as_ptr(),
             codec.as_ptr(),
@@ -187,6 +191,7 @@ fn generate(
             o.temperature,
             o.top_k,
             o.top_p,
+            vulkan,
             voices.as_ptr(),
             voices.len(),
             (&mut call as *mut Call).cast(),
@@ -350,21 +355,31 @@ mod tests {
     }
 
     #[test]
-    fn rejects_incomplete_requests_before_loading_cuda() {
+    fn rejects_incomplete_requests_before_loading_runtime() {
         for bytes in [&[][..], &[42, 0, 0, 0, 1], &[2, 0, 0, 0, 123, 125]] {
             assert!(generate(Path::new(""), bytes, &|_| true).is_err());
         }
     }
 
     #[test]
-    #[ignore = "requires CUDA and SLOPUS_DRAMA3_WEIGHTS"]
+    #[ignore = "requires a local GPU and SLOPUS_DRAMA3_WEIGHTS"]
     fn synthesizes_speech_and_a_reference_guided_take() {
+        drama3_speech(false);
+    }
+
+    #[test]
+    #[ignore = "requires Vulkan and SLOPUS_DRAMA3_WEIGHTS"]
+    fn synthesizes_speech_and_a_reference_guided_take_on_vulkan() {
+        drama3_speech(true);
+    }
+
+    fn drama3_speech(vulkan: bool) {
         let root = std::path::PathBuf::from(std::env::var("SLOPUS_DRAMA3_WEIGHTS").unwrap());
         let library = speech_library();
         let mut reference = Vec::new();
         for text in ["Hello there.", "<|speaker:0|> Hi!\n<|speaker:1|> Good morning."] {
             let options = json!({
-                "engine": "drama3", "text": text, "seed": 42, "temperature": 1.0, "topP": 0.9, "topK": 30, "maxFrames": 48,
+                "engine": "drama3", "vulkan": vulkan, "text": text, "seed": 42, "temperature": 1.0, "topP": 0.9, "topK": 30, "maxFrames": 48,
                 "model": root.join("drama3_fp8experts_bf16.safetensors"),
                 "codec": root.join("drama3_codec.safetensors"),
                 "tokenizer": root.join("drama3_tokenizer.json"),

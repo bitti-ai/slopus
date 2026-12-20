@@ -29,15 +29,22 @@ struct Voice {
   size_t count;
 };
 
-extern "C" EXPORT void slopus_speech_v1(
+extern "C" EXPORT void slopus_speech_v2(
     const char* model, const char* codec, const char* tokenizer, const char* text,
     uint64_t seed, int max_frames, float temperature, int top_k, float top_p,
-    const Voice* voices, size_t count, void* context,
+    bool vulkan, const Voice* voices, size_t count, void* context,
     bool (*progress)(void*, double),
     void (*finish)(void*, const float*, size_t, bool, const char*)) noexcept {
   try {
     using namespace slopfab;
     drama3::Options o;
+    o.vulkan = vulkan;
+#if !SLOPFAB_WITH_VULKAN
+    if (vulkan) throw std::runtime_error("This runtime lacks Vulkan support.");
+#endif
+#if !SLOPFAB_WITH_CUDA
+    if (!vulkan) throw std::runtime_error("Select Vulkan in Settings to use this runtime.");
+#endif
     o.model = model;
     o.codec = codec;
     o.tokenizer = tokenizer;
@@ -65,7 +72,7 @@ extern "C" EXPORT void slopus_speech_v1(
         throw std::invalid_argument("The voice reference is silent.");
       refs.push_back({voice.transcript, std::move(pcm)});
     }
-    // Match the CLI's preflight checks before allocating CUDA buffers.
+    // Match the CLI's preflight checks before allocating GPU buffers.
     {
       SafeTensors weights, decoder;
       weights.open(o.model);
@@ -82,8 +89,20 @@ extern "C" EXPORT void slopus_speech_v1(
         throw std::invalid_argument("Expected Drama 3 FP8 experts, BF16 dense weights and codec.");
     }
     auto rows = drama3::prompt(o, text, refs, false);
-    auto speech = drama3::generate(o, rows);
-    auto pcm = drama3::decode(o, speech.frames);
+    drama3::Speech speech;
+    std::vector<float> pcm;
+#if SLOPFAB_WITH_VULKAN
+    if (o.vulkan) {
+      speech = drama3::generate_vulkan(o, rows);
+      pcm = drama3::decode_vulkan(o, speech.frames);
+    }
+#endif
+#if SLOPFAB_WITH_CUDA
+    if (!o.vulkan) {
+      speech = drama3::generate(o, rows);
+      pcm = drama3::decode(o, speech.frames);
+    }
+#endif
     finish(context, pcm.data(), pcm.size(), speech.truncated, "");
   } catch (const std::exception& e) {
     finish(context, nullptr, 0, false, e.what());

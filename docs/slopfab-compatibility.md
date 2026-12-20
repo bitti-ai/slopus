@@ -1,18 +1,18 @@
 # Slopfab compatibility
 
-## Bundled SlopFab cdfe7396 (API 1.56.0)
+## Bundled SlopFab 18e405b2 (API 1.56.0)
 
 Windows and Linux use SlopFab commit
-`cdfe7396abe38d7857df00963c600f1c333757c3`, 165 commits after v0.3.1,
+`18e405b252f1503126dca1e09aaface039c3afea`, 174 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
 Worker protocol 39 supports score-only jobs and separate music renderers. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
 
-Drama 3 speech synthesis runs on the desktop CUDA device. To rebuild the bundled
-runtime, configure SlopFab with CUDA, the C API and
+Drama 3 uses the desktop GPU backend for reference encoding, synthesis and decoding.
+To rebuild the bundled runtime, configure SlopFab with both GPU backends, the C API and
 `-DCMAKE_PROJECT_slopfab_INCLUDE=<absolute path to Slopus>/native/speech.cmake`.
-The extension links SlopFab's Drama 3 prompt builder and CUDA code into
-`slopfab_c` and exports the synchronous `slopus_speech_v1` bridge. The webview
+The extension links SlopFab's Drama 3 prompt builder and Vulkan sources into
+`slopfab_c` and exports the synchronous `slopus_speech_v2` bridge. The webview
 decodes voice clips and sends mono 44.1 kHz PCM and paired transcripts.
 MiniMax H3 speech uses the same local runtime. The extension exports
 `slopus_request_h3_speech_v1` to select WAV delivery before plan resolution.

@@ -46,6 +46,12 @@ pub(super) fn detect_platform(api: &ffi::Api) -> ComputePlatform {
     platform_from_cuda_probe(api.cuda_loaded_major())
 }
 
+/// Use the same fallback for standalone speech as for normal generation.
+pub fn requires_vulkan(dll_path: &std::path::Path) -> Result<bool, String> {
+    let api = ffi::Api::load(dll_path)?;
+    Ok(detect_platform(&api) == ComputePlatform::Vulkan)
+}
+
 /// What the GPU backend choice depends on, for a host that picks it itself.
 #[derive(Debug, Clone)]
 pub struct BackendProbe {
