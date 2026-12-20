@@ -868,6 +868,79 @@ it("ends the playhead on a cut vocal page and keeps later bars available for bro
   expect(screen.getByText("Score ended")).toBeVisible();
 });
 
+function renderAudioGeneration(kind: "music" | "speech") {
+  const project = createConfig();
+  const older = { ...newSong(), title: "Older", status: "completed" as const, assetId: "older" };
+  const draft = { ...(kind === "speech" ? newSpeech("drama3") : newSong()), title: "Fresh", status: "generating" as const };
+  const asset = (id: string, name: string) => ({ id, kind: "audio" as const, name, relativePath: `media/${id}.wav`,
+    durationMs: 30000, mimeType: "audio/wav", createdAt: project.createdAt });
+  const olderAsset = asset("older", older.title);
+  const result = asset("result", draft.title);
+  const view = (complete: boolean, active = true) => <MusicView active={active} folderPath="C:/Music" onChange={vi.fn()}
+    onGenerate={generate} onCancel={vi.fn()} workItems={[]} config={{ ...project,
+      musicSongs: [complete ? { ...draft, status: "completed", assetId: result.id } : draft, older],
+      assets: complete ? [olderAsset, result] : [olderAsset],
+    }} />;
+  vi.mocked(readMediaFileUrl).mockImplementation(async (_, asset) => `blob:${asset.relativePath}`);
+  const { container, rerender } = render(view(false));
+  const audio = container.querySelector("audio")!;
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const loadOlder = async () => {
+    click("Play Older");
+    await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/older.wav"));
+  };
+  return { audio, click, loadOlder, finish: (active = true) => rerender(view(true, active)) };
+}
+
+it("loads a selected speech result into an empty player and honors Play while it loads", async () => {
+  const { audio, click, finish } = renderAudioGeneration("speech");
+  expect(audio).not.toHaveAttribute("src");
+  finish();
+  expect(screen.getByLabelText("Audio player")).toHaveTextContent("Fresh");
+  expect(audio.play).not.toHaveBeenCalled();
+  click("Play audio");
+  await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/result.wav"));
+  fireEvent.canPlay(audio);
+  expect(audio.play).toHaveBeenCalledOnce();
+});
+
+it.each(["music", "speech"] as const)("cues selected %s when generation finishes with the player paused", async kind => {
+  const { audio, click, loadOlder, finish } = renderAudioGeneration(kind);
+  await loadOlder();
+  fireEvent.canPlay(audio);
+  fireEvent.play(audio);
+  fireEvent.pause(audio);
+  vi.mocked(audio.play).mockClear();
+  finish();
+  await waitFor(() => expect(audio).toHaveAttribute("src", "blob:media/result.wav"));
+  expect(screen.getByLabelText("Audio player")).toHaveTextContent("Fresh");
+  fireEvent.canPlay(audio);
+  expect(audio.play).not.toHaveBeenCalled();
+  click("Play audio");
+  expect(audio.play).toHaveBeenCalledOnce();
+  expect(audio).toHaveAttribute("src", "blob:media/result.wav");
+});
+
+it.each(["playing", "loading", "unselected", "hidden"] as const)("leaves the player alone on completion when %s", async state => {
+  const { audio, click, loadOlder, finish } = renderAudioGeneration("music");
+  await loadOlder();
+  if (state !== "loading") {
+    fireEvent.canPlay(audio);
+    fireEvent.play(audio);
+    if (state !== "playing") fireEvent.pause(audio);
+  }
+  if (state === "unselected") click("Select Older");
+  if (state === "playing") click("Select Fresh"); // A score preview must not override playback either.
+  finish(state !== "hidden");
+  if (state === "hidden") finish();
+  if (state === "loading") fireEvent.canPlay(audio);
+  fireEvent.pause(audio);
+  expect(audio).toHaveAttribute("src", "blob:media/older.wav");
+  expect(screen.getByLabelText("Audio player")).toHaveTextContent("Older");
+  expect(audio.play).toHaveBeenCalledOnce();
+  expect(readMediaFileUrl).toHaveBeenCalledOnce();
+});
+
 it("keeps the active song's card in sync with pause, resume and track changes", async () => {
   const songs = ["First", "Second"].map(title => ({ ...newSong(), title, assetId: title }));
   const assets = songs.map(song => ({ id: song.assetId, kind: "audio" as const, name: song.title,

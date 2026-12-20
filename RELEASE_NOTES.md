@@ -7,6 +7,7 @@
 - In References, use Add file with nothing selected to create a reference directly. Right-click the library background to add references, select all or change the view.
 - Mark an audio reference as Speaker to make it available in every speech script in that project. Preview audio, video and Lipsync tracks with themed playback controls.
 - Edit dialogue directly in the Audio panel. Choose a project speaker or create a speaker without a recording from each line’s dropdown. Changes save as you type.
+- When a selected song or speech clip finishes generating in Audio, the idle player loads it so you can press Play to listen.
 - Add emotion, delivery, pause and action chips to speech scripts and dialogue lines. Slopus translates them for MiniMax H3 and Drama 3.
 - In Audio, choose MiniMax H3 to generate up to 180 seconds of speech. Set the language, delivery and duration. Use the References template to guide up to three voices with recordings, without typing transcripts.
 - Music is now Audio. Drama 3 now supports Vulkan for speech, dialogue and voice references. Pair recordings with transcripts to guide each voice, or use a Lipsync reference to fill in the words.

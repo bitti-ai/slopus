@@ -256,13 +256,6 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const noAudio = useRef<HTMLAudioElement>(null);
   const previewAsset = preview?.assetId === playerAsset?.id ? playerAsset : undefined;
   useEffect(() => {
-    if (preview?.assetId && preview.assetId !== playerId) {
-      playWhenReady.current = false;
-      setPlayerId(preview.assetId);
-      setPlaylist([]);
-    }
-  }, [preview?.assetId]);
-  useEffect(() => {
     if (!preview) { closePreview(); return; }
     if (!active) return;
     const escape = (event: KeyboardEvent) => {
@@ -299,6 +292,17 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     const asset = config.assets.find((item) => item.id === song.assetId && item.kind === "audio" && item.relativePath);
     return asset ? [{ song, asset }] : [];
   });
+  const resultId = selected?.status === "completed" ? visiblePlayable.find(item => item.song.id === selected.id)?.asset.id : undefined;
+  const previousSelection = useRef({ songId: selected?.id, resultId });
+  useEffect(() => {
+    // Consume the transition even when busy or hidden. Pausing later must not switch tracks.
+    const previous = previousSelection.current;
+    previousSelection.current = { songId: selected?.id, resultId };
+    if (!resultId || previous.songId !== selected?.id || previous.resultId === resultId) return;
+    if (!active || playing || playWhenReady.current || audio.current?.paused === false) return;
+    setPlaylist(visiblePlayable.map(item => item.asset.id));
+    setPlayerId(resultId);
+  }, [selected?.id, resultId, active, playing, visiblePlayable]);
   // Capture the folder's order when playback starts. Browsing other folders
   // does not change what plays next; drafts and unavailable assets are skipped.
   const playable = playlist.length ? playlist.flatMap((id) => {
