@@ -2555,6 +2555,36 @@ describe("speech generation", () => {
     expect(first.getSnapshot().config.musicSongs).toHaveLength(2);
   });
 
+  it("keeps Drama 3 references assigned to the named speaker across unreferenced turns", async () => {
+    const { queue, first } = setup();
+    const draft = newSpeech("drama3");
+    const text = "<|speaker:0|> Hello.\n<|speaker:1|> Good morning!\n<|speaker:0|> Welcome.";
+    Object.assign(draft.speech!, { speakerNames: ["Host", "Guest"], text,
+      voices: [{ speaker: 1, referenceId: "guest", transcript: "Good evening." }] });
+    first.update(current => ({ ...current, musicSongs: [draft], references: [{ id: "guest", kind: "audio",
+      sourcePath: "D:/guest.wav", name: "Guest", description: "", intendedUse: [], createdAt: current.createdAt }] }));
+    vi.stubGlobal("OfflineAudioContext", class {
+      async decodeAudioData() {
+        return { sampleRate: 44100, length: 88200, numberOfChannels: 1, getChannelData: () => new Float32Array(88200).fill(0.5) };
+      }
+    });
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "read_external_media_file") return new ArrayBuffer(16);
+      if (command !== "generate_speech") return;
+      const bytes = args as Uint8Array;
+      const length = new DataView(bytes.buffer).getUint32(0, true);
+      expect(JSON.parse(new TextDecoder().decode(bytes.slice(4, length + 4)))).toMatchObject({
+        engine: "drama3", text, voices: [{ transcript: "<|speaker:1|> Good evening.", count: 88200 }],
+      });
+      return { relativePath: "media/generated/speech.wav", durationMs: 3000, truncated: false };
+    });
+    queue.enqueueSpeech(first, draft.id, local());
+    await waitFor(() => expect(queue.getSnapshot()[0].status).toBe("completed"));
+    expect(parseProjectConfig(first.getSnapshot().config).musicSongs![0].speech).toMatchObject({
+      text, speakerNames: ["Host", "Guest"], voices: [{ speaker: 1, transcript: "Good evening." }],
+    });
+  });
+
   it("cancels a take without losing the script", async () => {
     const { queue, first } = setup();
     const draft = newSpeech("drama3");

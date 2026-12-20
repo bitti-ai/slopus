@@ -62,6 +62,8 @@ pub(crate) struct SpeechSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     duration: Option<f64>,
     text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    speaker_names: Option<Vec<String>>,
     voices: Vec<SpeechVoice>,
     max_frames: u32,
     temperature: f64,
@@ -74,6 +76,8 @@ pub(crate) struct SpeechSettings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SpeechVoice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    speaker: Option<usize>,
     reference_id: String,
     transcript: String,
 }
@@ -112,6 +116,20 @@ pub(crate) fn validate(config: &mut super::ProjectConfig) -> Result<(), String> 
         }
         song.settings.validate()?;
         if let Some(speech) = &song.speech {
+            if speech.speaker_names.as_ref().is_some_and(|names| {
+                !(1..=16).contains(&names.len()) || names.iter().any(|name|
+                    name.trim().is_empty() || name.chars().count() > 80 || name.contains('\0'))
+            }) {
+                return Err("Invalid speaker names.".into());
+            }
+            let mut assigned = std::collections::HashSet::new();
+            for (index, voice) in speech.voices.iter().enumerate() {
+                let speaker = voice.speaker.unwrap_or(index);
+                if !assigned.insert(speaker) || speaker >= speech.speaker_names.as_ref().map_or(16, Vec::len)
+                    || (voice.speaker.is_some() && speech.speaker_names.is_none()) {
+                    return Err("Invalid speaker reference.".into());
+                }
+            }
             if speech.text.chars().count() > 30000 || speech.text.contains('\0')
                 || speech.language.as_ref().is_some_and(|s| s.chars().count() > 80 || s.contains('\0'))
                 || speech.duration.is_some_and(|d| !slopus_core::slopfab::speech::DURATION_SECONDS.contains(&d))

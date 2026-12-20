@@ -1,4 +1,5 @@
 import { invokeAudioJob } from "./audioJob";
+import { dialogueLines } from "./dialogue";
 import { effectiveLoras, resolveTemplateLoras } from "./loras";
 import type { MusicSong, SpeechSettings } from "./music";
 import { readMediaFileBytes } from "./persistence";
@@ -52,17 +53,32 @@ export function speechProblem(speech: SpeechSettings, references: ProjectReferen
   const h3 = template.modelType === MINIMAX_H3_MODEL_TYPE;
   if (!speechTemplateReady(template)) return h3 ? "Download the MiniMax H3 transformer, text encoder, audio VAE and selected adapters in Settings > Generators."
     : "Download the model, codec and tokenizer in Settings > Generators > Drama 3.";
+  return speechInputProblem(speech, references, template);
+}
+
+export function speechInputProblem(speech: SpeechSettings, references: ProjectReference[], template: GeneratorTemplate) {
+  const h3 = template.modelType === MINIMAX_H3_MODEL_TYPE;
   if (h3 && speech.voices.length) {
     if (!supportsVoiceReferences(template)) return "Choose MiniMax H3 · References or remove the voice references.";
     if (!local(template.paths.videoVae)) return "Download the video VAE in Settings > Generators to use H3 voice references.";
     if (speech.voices.length > 3) return "MiniMax H3 accepts up to three voice references.";
   }
   if (!speech.text.replace(/<\|speaker:\d+\|>/g, "").trim()) return "Enter the text to speak.";
+  const names = speech.speakerNames;
+  if (names) {
+    const lines = dialogueLines(speech.text);
+    if (lines.some(line => !line.text)) return "Fill in or remove empty dialogue lines.";
+    if (lines.some(line => !names[line.speaker] || line.text.includes("<|"))) return "Check the speaker for each dialogue line.";
+    const used = new Set(lines.map(line => line.speaker));
+    if (speech.voices.some((voice, i) => !used.has(voice.speaker ?? i))) return "Add a line for each referenced speaker or clear their reference.";
+  }
   let total = 0;
-  for (const voice of speech.voices) {
+  for (const [index, voice] of speech.voices.entries()) {
+    const name = names?.[voice.speaker ?? index];
     const ref = references.find(item => item.id === voice.referenceId);
-    if (!ref || !voiceReference(ref)) return "Choose an available voice reference.";
-    if (!h3 && !voice.transcript.trim()) return "Enter the words spoken in each voice reference.";
+    if (!ref || !voiceReference(ref)) return name ? `Choose an available voice reference for ${name}.` : "Choose an available voice reference.";
+    if (!h3 && !voice.transcript.trim()) return name ? `Enter the transcript for ${name}’s recording.` : "Enter the words spoken in each voice reference.";
+    if (!h3 && name && voice.transcript.includes("<|")) return `Remove speaker tags from ${name}’s transcript.`;
     if (h3) {
       const duration = ref.audio?.durationSeconds ?? ref.video?.durationSeconds ?? ref.lipsync?.durationSeconds;
       if (duration !== undefined && duration < 2) return "H3 needs at least two seconds per voice reference.";
@@ -74,16 +90,12 @@ export function speechProblem(speech: SpeechSettings, references: ProjectReferen
 
 function h3SpeechPrompt(speech: SpeechSettings, direction: string) {
   const language = speech.language?.trim() || "English";
-  const voices = speech.voices.map((_, i) => `Speaker (S${i + 1}) has the voice characteristics of <Audio ${i + 1}>.`);
-  const dialogue: string[] = [];
-  let speaker = 1;
-  for (const part of speech.text.split(/(<\|speaker:\d+\|>)/)) {
-    const tag = /^<\|speaker:(\d+)\|>$/.exec(part);
-    if (tag) speaker = Number(tag[1]) + 1;
-    else if (part.trim()) dialogue.push(`(S${speaker}) says <d>[${language}] ${part.trim()}</d>`);
-  }
+  const voices = speech.voices.map((voice, i) => `Speaker (S${(voice.speaker ?? i) + 1}) has the voice characteristics of <Audio ${i + 1}>.`);
+  const lines = dialogueLines(speech.text).filter(line => line.text);
+  const dialogue = lines.map(line => `(S${line.speaker + 1}) says <d>[${language}] ${line.text}</d>`);
+  const speakers = new Set(lines.map(line => line.speaker));
   return [
-    ["integrated_multimodal_description: [Shot 1] A close-up of", speech.voices.length > 1 ? "speakers" : "a speaker (S1)",
+    ["integrated_multimodal_description: [Shot 1] A close-up of", speakers.size > 1 ? "speakers" : `a speaker (S${(lines[0]?.speaker ?? 0) + 1})`,
       "recording a podcast in a quiet studio.", ...voices, direction.trim() || "Clear, natural speech at an easy conversational pace.", ...dialogue].join(" "),
     "overall_soundscape: Pristine close-miked speech, dry and intimate. No background voices, music, or sound effects.",
     "non_diegetic_music: N/A",
@@ -102,7 +114,7 @@ export function prepareSpeech(song: MusicSong, template: GeneratorTemplate) {
   return { template, settings: speech, h3: { provider, steps, duration: speech.duration ?? 4.5, prompt: h3SpeechPrompt(speech, song.style) } };
 }
 
-async function voicePcm(folder: string, reference: ProjectReference, signal: AbortSignal, h3: boolean) {
+export async function voicePcm(folder: string, reference: ProjectReference, signal: AbortSignal, h3: boolean) {
   const bytes = await readMediaFileBytes(folder, reference);
   signal.throwIfAborted();
   const audio = await decodeReferenceAudio(bytes, h3 ? 32000 : 44100).catch(() => {
@@ -138,7 +150,11 @@ export async function generateSpeech({ settings: speech, template, h3 }: ReturnT
   const json = new TextEncoder().encode(JSON.stringify(h3 ? { engine: "h3", ...h3, seed, voices: clips.map(clip => clip.length) } : {
     engine: "drama3", model, codec, tokenizer, seed, text: speech.text, maxFrames: speech.maxFrames,
     temperature: speech.temperature, topK: speech.topK, topP: speech.topP,
-    voices: speech.voices.map(({ transcript }, i) => ({ transcript, count: clips[i].length })),
+    // Drama 3 otherwise assigns each reference to its position in the PCM array.
+    voices: speech.voices.map(({ transcript, speaker }, i) => ({
+      transcript: speaker === undefined ? transcript : `<|speaker:${speaker}|> ${transcript.trim()}`,
+      count: clips[i].length,
+    })),
   }));
   const body = new Uint8Array(4 + json.length + clips.reduce((n, clip) => n + clip.byteLength, 0));
   new DataView(body.buffer).setUint32(0, json.length, true);

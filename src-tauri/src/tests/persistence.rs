@@ -58,6 +58,26 @@ fn h3_speech_duration_round_trips_up_to_three_minutes() {
 }
 
 #[test]
+fn dialogue_preserves_named_speakers_and_sparse_references() {
+    let root = tempfile::tempdir().unwrap();
+    let mut value = serde_json::to_value(created_fixture()).unwrap();
+    value["musicSongs"] = serde_json::json!([{
+        "id": "dialogue", "title": "Interview", "generatorId": "drama3",
+        "settings": {}, "steps": 6, "seed": -1, "status": "draft", "createdAt": value["createdAt"],
+        "speech": { "text": "<|speaker:0|> Hi!\n<|speaker:1|> Welcome.", "speakerNames": ["Host", "Guest"],
+            "voices": [{"speaker": 1, "referenceId": "ref", "transcript": "Hello."}],
+            "maxFrames": 2048, "temperature": 1.0, "topK": 30, "topP": 0.9 }
+    }]);
+    let config = serde_json::from_value(value.clone()).unwrap();
+    let created = create_project_in(root.path(), &config).unwrap();
+    let reopened = read_project(Path::new(&created.folder_path)).unwrap();
+    let saved = serde_json::to_value(reopened.config).unwrap();
+    assert_eq!(saved["musicSongs"][0]["speech"], value["musicSongs"][0]["speech"]);
+    value["musicSongs"][0]["speech"]["voices"][0]["speaker"] = serde_json::json!(2);
+    assert!(validate_and_normalize_config(serde_json::from_value(value).unwrap()).is_err());
+}
+
+#[test]
 fn invalid_explicit_generation_types_are_rejected() {
     for generation_type in [
         serde_json::Value::Null,

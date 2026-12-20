@@ -300,16 +300,14 @@ mod tests {
         let root = std::path::PathBuf::from(std::env::var("SLOPUS_H3_WEIGHTS").unwrap());
         let library = speech_library();
         let mut reference = Vec::new();
-        for (transformer, speaker, line) in [
+        for (transformer, dialogue) in [
             (
                 "MiniMax_H3_FL2VA_pruned_nvfp4",
-                "",
-                "Please remember to bring your umbrella tomorrow morning.",
+                "A speaker (S1) says <d>[English] Please remember to bring your umbrella tomorrow morning.</d>",
             ),
             (
                 "minimax_h3_ref2va_pruned_nvfp4",
-                "Speaker (S1) has the voice characteristics of <Audio 1>. ",
-                "The last train leaves the station at seven tonight.",
+                "Two speakers. Speaker (S2) has the voice characteristics of <Audio 1>. (S1) says <d>[English] When does the train leave?</d> (S2) says <d>[English] At seven tonight.</d>",
             ),
         ] {
             let mut provider = json!({"enabled":true, "options":{
@@ -324,7 +322,7 @@ mod tests {
             }
             let options = json!({
                 "engine":"h3", "provider":provider, "duration":4.5, "steps":9, "seed":42,
-                "prompt":format!("integrated_multimodal_description: [Shot 1] A close-up of a speaker (S1) recording a podcast in a quiet studio. {speaker}Clear, natural speech at an easy conversational pace. (S1) says <d>[English] {line}</d>\n\noverall_soundscape: Pristine close-miked speech, dry and intimate. No background voices, music, or sound effects.\n\nnon_diegetic_music: N/A"),
+                "prompt":format!("integrated_multimodal_description: [Shot 1] A podcast in a quiet studio. Clear, natural speech at an easy conversational pace. {dialogue}\n\noverall_soundscape: Pristine close-miked speech, dry and intimate. No background voices, music, or sound effects.\n\nnon_diegetic_music: N/A"),
                 "voices":if reference.is_empty() { vec![] } else { vec![reference.len()/4] }
             }).to_string();
             let mut body = (options.len() as u32).to_le_bytes().to_vec();
@@ -364,13 +362,13 @@ mod tests {
         let root = std::path::PathBuf::from(std::env::var("SLOPUS_DRAMA3_WEIGHTS").unwrap());
         let library = speech_library();
         let mut reference = Vec::new();
-        for text in ["Hello there.", "Good morning."] {
+        for text in ["Hello there.", "<|speaker:0|> Hi!\n<|speaker:1|> Good morning."] {
             let options = json!({
                 "engine": "drama3", "text": text, "seed": 42, "temperature": 1.0, "topP": 0.9, "topK": 30, "maxFrames": 48,
                 "model": root.join("drama3_fp8experts_bf16.safetensors"),
                 "codec": root.join("drama3_codec.safetensors"),
                 "tokenizer": root.join("drama3_tokenizer.json"),
-                "voices": if reference.is_empty() { json!([]) } else { json!([{"transcript":"Hello there.", "count":reference.len()/4}]) }
+                "voices": if reference.is_empty() { json!([]) } else { json!([{"transcript":"<|speaker:1|> Hello there.", "count":reference.len()/4}]) }
             }).to_string();
             let mut body = (options.len() as u32).to_le_bytes().to_vec();
             body.extend_from_slice(options.as_bytes());
