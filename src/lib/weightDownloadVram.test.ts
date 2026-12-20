@@ -26,6 +26,20 @@ beforeEach(() => {
   });
 });
 
+it("warns for a pinned precision even when a smaller variant fits", async () => {
+  devices = [gpu(16)];
+  const settings = loadGeneratorTemplateSettings();
+  const template = settings.templates.find(({ id }) => id === "minimax-h3-original")!;
+  template.quantization = { transformer: "INT8" };
+  saveGeneratorTemplateSettings(settings);
+  await downloadTemplateWeights(template.id);
+  expect(vi.mocked(askNative).mock.calls[0][0].message).toContain("21 GB VRAM");
+  expect(downloads()).toEqual([]);
+  vi.mocked(askNative).mockResolvedValue(true);
+  await downloadTemplateWeights(template.id);
+  expect(downloads()).toContain(template.paths.transformer);
+});
+
 it("waits for a decision before any transfer and cancels without a download error", async () => {
   let decide!: (answer: boolean) => void;
   vi.mocked(askNative).mockImplementation(() => new Promise((resolve) => { decide = resolve; }));

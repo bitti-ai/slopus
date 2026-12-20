@@ -1,5 +1,6 @@
 import { SAMPLERS, SCHEDULERS } from "./sampling";
 import { z } from "zod";
+import { matchingSources, QUANTIZATIONS } from "./quantization";
 import { MAX_GENERATION_STEPS } from "./project";
 import { loadLoras, MAX_LORA_STRENGTH, saveLoras, type Lora } from "./loras";
 import {
@@ -15,7 +16,8 @@ const url = z.string().trim().max(8192).url().refine((value) => {
   catch { return false; }
 }, "Use an HTTP or HTTPS download URL without embedded credentials.");
 const steps = z.number().int().min(2).max(MAX_GENERATION_STEPS);
-const sourceSchema = z.object({ url, gpuModel: z.string().max(256).default(""), minVramGb: z.number().finite().min(0).max(1048576).default(0) }).strict();
+const quantization = z.enum(QUANTIZATIONS).optional();
+const sourceSchema = z.object({ url, quantization, gpuModel: z.string().max(256).default(""), minVramGb: z.number().finite().min(0).max(1048576).default(0) }).strict();
 const sourcesSchema = z.object({
   transformer: z.array(sourceSchema).min(1).max(64).optional(),
   textEncoder: z.array(sourceSchema).min(1).max(64).optional(),
@@ -32,10 +34,13 @@ export const portableGeneratorSchema = z.object({
   mode: z.enum(["prompt", "animate", "remake-swap", "remake-edit", "pi-h3", "h3-hybrid"]).default("prompt"), motionCache: z.boolean().default(false),
   referenceCache: z.boolean().optional(),
   sources: sourcesSchema,
+  quantization: z.object({ transformer: quantization, textEncoder: quantization, videoVae: quantization, audioVae: quantization }).strict().optional(),
   loras: z.array(portableLoraSchema).max(128).default([]),
   additionalSafetensors: z.array(z.object({ name, url, role: z.literal("promptEmbedding").optional() }).strict()).max(128).default([]),
 }).strict().superRefine((template, context) => {
   for (const field of generatorPathFields(template)) {
+    const type = field.id !== "tokenizer" && template.quantization?.[field.id];
+    if (type && !matchingSources(template.sources[field.id], type).length) context.addIssue({ code: "custom", path: ["quantization", field.id], message: `Add a ${type} source for ${field.label}.` });
     if (field.required && !template.sources[field.id]?.length) context.addIssue({ code: "custom", path: ["sources", field.id], message: `Add a download URL for ${field.label}.` });
   }
   if (template.mode === "animate" && !template.additionalSafetensors.some((file) => file.role === "promptEmbedding")) {
@@ -69,7 +74,8 @@ function validatedGenerator(value: unknown, label: string): PortableGenerator {
 export function portableGenerator(template: GeneratorTemplate, library = loadLoras()): PortableGenerator {
   const sources: PortableGenerator["sources"] = {};
   for (const field of ENGINE_PATH_FIELDS) {
-    const entries = (template.sources?.[field.id] ?? []).map((source) => ({ url: source.url, gpuModel: source.gpuModel, minVramGb: source.minVramGb }));
+    const entries = (template.sources?.[field.id] ?? []).map((source) => ({ url: source.url, gpuModel: source.gpuModel, minVramGb: source.minVramGb,
+      ...(source.quantization ? { quantization: source.quantization } : {}) }));
     const path = template.paths[field.id].trim();
     if (isDownloadUrl(path) && !entries.some((source) => source.url === path)) entries.unshift({ url: path, gpuModel: "", minVramGb: 0 });
     if (path && !isDownloadUrl(path) && !entries.length) throw new Error(`${template.name}: add a download URL for ${field.label} before sharing.`);
@@ -85,6 +91,7 @@ export function portableGenerator(template: GeneratorTemplate, library = loadLor
   return validatedGenerator({
     name: template.name, sampler: template.sampler, scheduler: template.scheduler, modelType: template.modelType, editingModel: template.editingModel, kreaVariant: template.kreaVariant, defaultSteps: template.defaultSteps, attention: template.attention,
     mode: template.mode ?? "prompt", motionCache: template.motionCache ?? false, sources, loras,
+    ...(template.quantization ? { quantization: template.quantization } : {}),
     ...(template.modelType === "minimax-h3" && template.referenceCache === false ? { referenceCache: false } : {}),
     additionalSafetensors: (template.additionalSafetensors ?? []).map((file) => ({ name: file.name, url: file.url, ...(file.role ? { role: file.role } : {}) })),
   }, template.name);
@@ -124,10 +131,10 @@ export function mergeGeneratorSlop(document: GeneratorSlop, current: GeneratorTe
     const template = createGeneratorTemplate(title, data.modelType);
     const paths = { ...EMPTY_ENGINE_SETTINGS };
     const usedLoraIds = new Set<string>();
-    for (const field of ENGINE_PATH_FIELDS) paths[field.id] = data.sources[field.id]?.[0]?.url ?? "";
+    for (const { id } of ENGINE_PATH_FIELDS) paths[id] = matchingSources(data.sources[id], id === "tokenizer" ? undefined : data.quantization?.[id])[0]?.url ?? "";
     return { ...template, sampler: data.sampler, scheduler: data.scheduler, editingModel: data.editingModel, kreaVariant: data.kreaVariant, defaultSteps: data.defaultSteps, attention: data.attention, mode: data.mode, motionCache: data.motionCache,
       referenceCache: data.referenceCache,
-      paths, sources: structuredClone(data.sources),
+      paths, sources: structuredClone(data.sources), quantization: data.quantization,
       additionalSafetensors: data.additionalSafetensors.map((file) => ({ ...file, id: `additional-${crypto.randomUUID()}` })),
       loras: data.loras.map((entry) => {
         let lora = loras.find((existing) => !usedLoraIds.has(existing.id) && existing.url === entry.url && existing.stepOverride === entry.stepOverride && existing.samplingPreset === entry.samplingPreset);

@@ -1,4 +1,5 @@
 import type { EnginePathId, GeneratorTemplate, WeightSource } from "./settings";
+import { isQuantization, matchingSources } from "./quantization";
 
 export type H3ComponentType = "video" | "audio" | "textEncoder";
 export interface H3ComponentTemplate {
@@ -44,6 +45,7 @@ function normalizeComponents(value: unknown): H3Components {
     const sources = Array.isArray(entry.sources) ? entry.sources.flatMap((source): WeightSource[] => {
       if (!source || typeof source.url !== "string" || !isUrl(source.url)) return [];
       return [{ url: source.url.trim(), gpuModel: typeof source.gpuModel === "string" ? source.gpuModel : "",
+        ...(isQuantization(source.quantization) ? { quantization: source.quantization } : {}),
         minVramGb: Number.isFinite(source.minVramGb) ? Math.max(0, source.minVramGb) : 0,
         ...(typeof source.downloadedPath === "string" && !isUrl(source.downloadedPath) ? { downloadedPath: source.downloadedPath } : {}) }];
     }) : [];
@@ -62,11 +64,28 @@ export function isSharedH3Field(modelType: string | undefined, field: string): b
     || (modelType === "h3_image" && ["textEncoder", "tokenizer"].includes(field));
 }
 
+// The bundled H3 Image encoder also provides INT8 for the same Qwen model.
+// Only offer it as an override, leaving the shared encoder's automatic tier alone.
+export function h3EncoderVariants(library: H3Components) {
+  const encoder = library.templates.find((entry) => entry.id === library.defaultTextEncoderId);
+  const sources = encoder?.sources ?? [];
+  if (encoder?.id !== H3_TEXT_ENCODER_ID || sources.length !== 1 ||
+    !sources[0].url.endsWith("/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors")) return sources;
+  const alternate = library.templates.find((entry) => entry.id === "minimax-h3-image-textEncoder")
+    ?.sources.find((source) => source.url.endsWith("/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"));
+  return alternate ? [...sources, alternate] : sources;
+}
+
 export function h3ComponentForField(template: GeneratorTemplate, field: EnginePathId, library: H3Components): H3ComponentTemplate | undefined {
   if (!isSharedH3Field(template.modelType, field)) return undefined;
   const type = field === "videoVae" ? "video" : field === "audioVae" ? "audio" : field === "textEncoder" || field === "tokenizer" ? "textEncoder" : undefined;
   const id = field === "videoVae" ? template.videoVaeId : field === "audioVae" ? template.audioVaeId : library.defaultTextEncoderId;
-  return library.templates.find((entry) => entry.id === id && entry.type === type);
+  const component = library.templates.find((entry) => entry.id === id && entry.type === type);
+  if (field === "textEncoder" && template.quantization?.textEncoder) {
+    const [source] = matchingSources(h3EncoderVariants(library), template.quantization.textEncoder);
+    if (source && !component?.sources.includes(source)) return library.templates.find((entry) => entry.sources.includes(source));
+  }
+  return component;
 }
 
 /** Keep resolved paths for native/worker consumers, but shared templates own them. */
@@ -96,7 +115,7 @@ export function normalizeH3Library(templates: GeneratorTemplate[], value: unknow
     const path = template.paths[field];
     const sources = template.sources?.[field] ?? [];
     if (!path && !sources.length) return field === "videoVae" ? H3_VIDEO_VAE_ID : field === "audioVae" ? H3_AUDIO_VAE_ID : H3_TEXT_ENCODER_ID;
-    const sourceKey = (entries: WeightSource[]) => JSON.stringify(entries.map(({ url, gpuModel, minVramGb }) => ({ url: canonical(url), gpuModel, minVramGb })));
+    const sourceKey = (entries: WeightSource[]) => JSON.stringify(entries.map(({ url, gpuModel, minVramGb, quantization }) => ({ url: canonical(url), gpuModel, minVramGb, quantization })));
     let entry = library.templates.find((entry) => entry.type === type && (
       canonical(entry.path) === canonical(path) || sources.some((source) => source.downloadedPath === path && entry.sources.some((a) => canonical(a.url) === canonical(source.url)))
       || isUrl(path) && entry.sources.some((a) => canonical(a.url) === canonical(path))

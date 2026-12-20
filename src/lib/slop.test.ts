@@ -7,6 +7,18 @@ import { loadLoras, saveLoras, TURBO_LORA } from "./loras";
 beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 
 describe("portable generator bundles", () => {
+  it("shares custom precision labels and pins without exporting the local cache", () => {
+    const template = minimaxOriginalTemplate();
+    template.sources!.transformer!.push({ url: "https://example.org/custom.safetensors", quantization: "FP16", gpuModel: "", minVramGb: 20, downloadedPath: "D:/custom" });
+    template.quantization = { transformer: "FP16" };
+    const text = serializeGeneratorSlop([template]);
+    expect(text).not.toContain("D:/custom");
+    const [copy] = importGeneratorSlop(text);
+    expect(copy.quantization).toEqual(template.quantization);
+    expect(copy.paths.transformer).toBe("https://example.org/custom.safetensors");
+    expect(copy.sources?.transformer?.at(-1)?.quantization).toBe("FP16");
+    expect(() => parseGeneratorSlop(text.replace('"transformer": "FP16"', '"transformer": "FP4"'))).toThrow(/FP4 source/);
+  });
   it.each(kreaImageTemplates())("round trips $name with its recipe and VRAM limits", (template) => {
     const data = parseGeneratorSlop(serializeGeneratorSlop([template])).items[0].data;
     expect(data).toMatchObject({ modelType: "krea2", editingModel: false, kreaVariant: template.kreaVariant, defaultSteps: template.defaultSteps, sources: template.sources });

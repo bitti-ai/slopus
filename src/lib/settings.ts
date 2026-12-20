@@ -24,6 +24,7 @@ import { DEFAULT_GENERATION_STEPS, MAX_GENERATION_STEPS, type ProjectConfig, typ
 import type { ProviderId } from "./runtime";
 import { effectiveLoras, selectionConflict, downloadableTemplateLoras, loadLoras, loraStepOverride, loraSigmaShiftOverrides, isLoraStepOverride, normalizeTemplateLoras, resolveTemplateLoras, subscribeLoras, TURBO_LORA, VIGGLE_ANIMATE_LORA, type TemplateLora } from "./loras";
 import { remoteWorkerSelected, selectedWorker, WORKERS_EVENT } from "./workers";
+import { isQuantization, matchingSources, resolveQuantization, type Quantization, type QuantizationChoices } from "./quantization";
 
 /* Light/dark appearance is machine-level for the same reason and lives in
  * ./theme.ts, which is separate only because index.html has to read the same
@@ -113,6 +114,7 @@ export interface GeneratorTemplate extends SigmaShifts, SamplingChoices {
   /** Marks migration of the former image-only encoder into the H3 library. */
   sharedTextEncoder?: boolean;
   sources?: Partial<Record<EnginePathId, WeightSource[]>>;
+  quantization?: QuantizationChoices;
   loras?: TemplateLora[];
   additionalSafetensors?: AdditionalSafetensor[];
 }
@@ -129,6 +131,7 @@ export const ANIMATE_CONDITIONING_URL = "https://huggingface.co/drbaph/Viggle-An
 
 export interface WeightSource {
   url: string;
+  quantization?: Quantization;
   gpuModel: string;
   minVramGb: number;
   downloadedPath?: string;
@@ -593,11 +596,15 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
     const attention = modelType === H3_IMAGE_MODEL_TYPE || modelType === IDEOGRAM_MODEL_TYPE || generatorModel(modelType).musicGeneration ? "flash2" : candidate.attention === "exact" || candidate.attention === "flash2" || candidate.attention === "sol" ? candidate.attention : "sage2";
     const paths = pathsFrom(candidate.paths);
     const sources: GeneratorTemplate["sources"] = {};
+    const quantization: QuantizationChoices = {};
     for (const field of ENGINE_PATH_FIELDS) {
+      const type = (candidate.quantization as Record<string, unknown> | undefined)?.[field.id];
+      if (field.id !== "tokenizer" && isQuantization(type)) quantization[field.id] = type;
       const raw = (candidate.sources as Record<string, unknown> | undefined)?.[field.id];
       const entries: WeightSource[] = Array.isArray(raw) ? raw.flatMap((source) => {
         if (!source || typeof source.url !== "string" || !isDownloadUrl(source.url)) return [];
         return [{ url: source.url.trim(), gpuModel: typeof source.gpuModel === "string" ? source.gpuModel : "",
+          ...(isQuantization(source.quantization) ? { quantization: source.quantization } : {}),
           minVramGb: typeof source.minVramGb === "number" && Number.isFinite(source.minVramGb) ? Math.max(0, source.minVramGb) : 0,
           ...(typeof source.downloadedPath === "string" ? { downloadedPath: source.downloadedPath } : {}) }];
       }) : [];
@@ -617,6 +624,7 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
           ...(typeof file.downloadedPath === "string" && file.downloadedPath.trim() && !isDownloadUrl(file.downloadedPath) ? { downloadedPath: file.downloadedPath } : {}) }];
       }) : [];
     return [{ id, name, modelType, defaultSteps, attention, paths, sources,
+      ...(Object.keys(quantization).length ? { quantization } : {}),
       ...(candidate.sharedTextEncoder === true ? { sharedTextEncoder: true } : {}),
       ...(typeof candidate.videoVaeId === "string" ? { videoVaeId: candidate.videoVaeId } : {}),
       ...(typeof candidate.audioVaeId === "string" ? { audioVaeId: candidate.audioVaeId } : {}),
@@ -636,6 +644,7 @@ const normalizeTemplateSettings = (value: unknown, shareComponents = true): Gene
   const requestedDefault = typeof record.defaultTemplateId === "string" ? record.defaultTemplateId : "";
   const shared = shareComponents ? normalizeH3Library(templates, record.h3Components, requestedDefault)
     : { templates, ...(record.h3Components ? { h3Components: record.h3Components as H3Components } : {}) };
+  shared.templates = shared.templates.map(resolveQuantization);
   return {
     ...shared,
     defaultTemplateId: !shareComponents ? requestedDefault : shared.templates.find((template) => template.id === requestedDefault && templateUsable(template))?.id
@@ -1098,13 +1107,14 @@ export function saveEngineSettings(settings: EngineSettings): void {
 /** The `slopfab` provider setting these paths describe, with blanks dropped so
  *  an unset field falls through to whatever the project (or the Rust default)
  *  already had rather than overwriting it with "". */
-export function engineProviderSetting(settings: EngineSettings, base?: ProviderSetting, attention = defaultGeneratorTemplate().attention, selection = defaultGeneratorTemplate().loras, mode = defaultGeneratorTemplate().mode, additionalSafetensors = defaultGeneratorTemplate().additionalSafetensors, motionCache = defaultGeneratorTemplate().motionCache ?? false, sources = defaultGeneratorTemplate().sources, shifts: SigmaShifts & SamplingChoices & { modelType?: string; editingModel?: boolean; kreaVariant?: "raw" | "turbo"; referenceCache?: boolean } = defaultGeneratorTemplate(), sceneLoras: TemplateLora[] = [], target: "auto" | "local-speech" = "auto"): ProviderSetting {
+export function engineProviderSetting(settings: EngineSettings, base?: ProviderSetting, attention = defaultGeneratorTemplate().attention, selection = defaultGeneratorTemplate().loras, mode = defaultGeneratorTemplate().mode, additionalSafetensors = defaultGeneratorTemplate().additionalSafetensors, motionCache = defaultGeneratorTemplate().motionCache ?? false, sources = defaultGeneratorTemplate().sources, shifts: SigmaShifts & SamplingChoices & { modelType?: string; editingModel?: boolean; kreaVariant?: "raw" | "turbo"; referenceCache?: boolean; quantization?: QuantizationChoices } = defaultGeneratorTemplate(), sceneLoras: TemplateLora[] = [], target: "auto" | "local-speech" = "auto"): ProviderSetting {
   const localSpeech = target === "local-speech";
   // Resolve again at submission: a queued generator may predate a default encoder change.
   if (!localSpeech && isSharedH3Field(shifts.modelType, "textEncoder")) {
     const library = loadGeneratorTemplateSettings().h3Components!;
-    const resolved = resolveH3Components({ id: "", name: "", defaultSteps: 20, attention, ...shifts,
-      modelType: shifts.modelType!, mode, paths: settings, sources } as GeneratorTemplate, library);
+    const resolved = resolveQuantization(resolveH3Components({ id: "", name: "", defaultSteps: 20, attention, ...shifts,
+      modelType: shifts.modelType!, mode, paths: settings, sources } as GeneratorTemplate, library));
+    shifts = { ...shifts, quantization: resolved.quantization };
     // Legacy callers may supply only paths; named VAE links are resolved by the settings loader.
     settings = { ...settings, textEncoder: resolved.paths.textEncoder, tokenizer: resolved.paths.tokenizer,
       ...("videoVaeId" in shifts ? { videoVae: resolved.paths.videoVae } : {}),
@@ -1115,6 +1125,12 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
   }
   // A LAN worker receives URLs for weights it should download itself.
   const remote = !localSpeech && remoteWorkerSelected();
+  if (remote && shifts.quantization && sources) {
+    sources = { ...sources };
+    for (const { id } of ENGINE_PATH_FIELDS) {
+      if (shifts.quantization[id]) sources[id] = matchingSources(sources[id], shifts.quantization[id]);
+    }
+  }
   const options: ProviderSetting["options"] = { ...(base?.options ?? {}), attention, inferenceBackend: loadInferenceBackend() };
   const pathFields = generatorPathFields({ modelType: shifts.modelType, mode });
   options.modelType = shifts.modelType ?? MINIMAX_H3_MODEL_TYPE;
@@ -1196,14 +1212,14 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
 }
 
 export function musicProviderSetting(composer: GeneratorTemplate, base?: ProviderSetting, rendererId?: string): ProviderSetting {
-  const provider = engineProviderSetting(composer.paths, base, "flash2", [], "prompt", [], false, composer.sources, { modelType: composer.modelType });
+  const provider = engineProviderSetting(composer.paths, base, "flash2", [], "prompt", [], false, composer.sources, { modelType: composer.modelType, quantization: composer.quantization });
   if (!rendererId) return provider;
   const renderer = loadGeneratorTemplateSettings().templates.find(item => item.id === rendererId);
   if (!renderer || !canRenderMusic(composer.modelType, renderer.modelType)) {
     throw new Error("Choose a compatible music renderer or use the selected generator.");
   }
   const remote = remoteWorkerSelected();
-  const sources = renderer.sources?.transformer;
+  const sources = matchingSources(renderer.sources?.transformer, renderer.quantization?.transformer);
   const path = renderer.paths.transformer.trim();
   const transformer = remote ? workerWeight(path, sources) : path;
   if (!transformer || !templateUsable(renderer)) throw new Error(`Prepare the weights for renderer '${renderer.name}' in Settings.`);

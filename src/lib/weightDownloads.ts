@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "./persistence";
+import { matchingSources, type Quantization } from "./quantization";
 import { findAvailableWeights, removeOrUnlinkWeights, weightLinks } from "./weightLinks";
 import { askNative } from "./nativeShell";
 import { OTHER_WEIGHT_TEMPLATES, refreshOtherWeights, otherWeightPaths, saveOtherWeightPath } from "./upscalers";
@@ -17,7 +18,7 @@ const gpuSources = (sources: WeightSource[], devices: WeightGpu[]) => sources.fi
 
 // Downloads may proceed after a VRAM warning. Unknown hardware also uses the
 // smallest variant, but GPU model restrictions still apply.
-function chooseDownloadSource(sources: WeightSource[], devices: WeightGpu[]): WeightSource | null {
+export function chooseDownloadSource(sources: WeightSource[], devices: WeightGpu[]): WeightSource | null {
   return chooseWeightSource(sources, devices)
     ?? gpuSources(sources, devices).sort((a, b) => a.minVramGb - b.minVramGb)[0] ?? null;
 }
@@ -127,6 +128,15 @@ export function weightDownloadProgress(download: DownloadState): number {
   return Math.min(download.active ? 99 : 100, 100 * (download.completed + current) / download.files);
 }
 
+export function selectQuantization(template: GeneratorTemplate, field: EnginePathId, type: Quantization | undefined, devices: WeightGpu[]): GeneratorTemplate {
+  const variants = matchingSources(template.sources?.[field], type);
+  const source = chooseDownloadSource(variants, devices) ?? variants[0];
+  const quantization = { ...template.quantization };
+  if (type) quantization[field] = type;
+  else delete quantization[field];
+  return { ...template, quantization, paths: { ...template.paths, [field]: source?.downloadedPath || source?.url || "" } };
+}
+
 export function updateWeightPath(template: GeneratorTemplate, field: EnginePathId, value: string): GeneratorTemplate {
   const sources = { ...template.sources };
   if (isDownloadUrl(value)) {
@@ -136,17 +146,19 @@ export function updateWeightPath(template: GeneratorTemplate, field: EnginePathI
       sources[field] = existing.map((source) => source.url === previous ? { ...source, url: value.trim(), downloadedPath: undefined } : source);
     } else if (!existing.some((source) => source.url === value.trim())) sources[field] = [{ url: value.trim(), gpuModel: "", minVramGb: 0 }, ...existing];
   }
-  return { ...template, paths: { ...template.paths, [field]: value }, sources };
+  const quantization = { ...template.quantization };
+  delete quantization[field];
+  return { ...template, paths: { ...template.paths, [field]: value }, sources, ...(template.quantization ? { quantization } : {}) };
 }
 
-function saveH3Download(before: H3ComponentTemplate, tokenizer: boolean, url: string, path: string) {
+function saveH3Download(before: H3ComponentTemplate, tokenizer: boolean, url: string, path: string, activate = true) {
   const current = loadGeneratorTemplateSettings();
   const library = current.h3Components!;
   saveGeneratorTemplateSettings({ ...current, h3Components: { ...library, templates: library.templates.map((entry) => {
     if (entry.id !== before.id) return entry;
     if (tokenizer) return entry.tokenizer === before.tokenizer ? { ...entry, tokenizer: path, tokenizerUrl: url } : entry;
     if (!entry.sources.some((source) => source.url === url)) return entry;
-    return { ...entry, path: entry.path === before.path ? path : entry.path,
+    return { ...entry, path: activate && entry.path === before.path ? path : entry.path,
       sources: entry.sources.map((source) => source.url === url ? { ...source, downloadedPath: path } : source) };
   }) } });
 }
@@ -277,7 +289,7 @@ export function refreshDownloadedWeights(): Promise<void> {
           return downloadedPath ? { ...remaining, downloadedPath } : remaining;
         });
         if (!restored.paths[id].trim() || isDownloadUrl(restored.paths[id])) {
-          const selected = chooseLocalSource(restored.sources[id]!, devices ?? [], links);
+          const selected = chooseLocalSource(matchingSources(restored.sources[id], template.quantization?.[id]), devices ?? [], links);
           if (selected?.downloadedPath) { restored.paths[id] = selected.downloadedPath; changed = true; }
         }
       }
@@ -314,7 +326,7 @@ async function runTemplateDownload(templateId: string): Promise<void> {
     const devices = await invoke<WeightGpu[]>("weight_download_hardware");
     const downloads = generatorPathFields(template).flatMap(({ id, label, required }) => {
       if (template.paths[id].trim() && !isDownloadUrl(template.paths[id])) return [];
-      const sources = template.sources?.[id] ?? [];
+      const sources = matchingSources(template.sources?.[id], template.quantization?.[id]);
       if (!sources.length && required && isSharedH3Field(template.modelType, id)) throw new Error(`Choose a ${label} template with a local file or download URL.`);
       if (!sources.length) return [];
       const source = chooseDownloadSource(sources, devices ?? []);
@@ -325,7 +337,7 @@ async function runTemplateDownload(templateId: string): Promise<void> {
     const additionalDownloads = (template.additionalSafetensors ?? []).filter((file) => !file.downloadedPath);
     const weights = generatorPathFields(template).map(({ id, label }) => {
       const path = template.paths[id].trim();
-      const sources = template.sources?.[id] ?? [];
+      const sources = matchingSources(template.sources?.[id], template.quantization?.[id]);
       // A known local weight still constrains the generator. Unidentified local
       // files have no trustworthy minimum and must not inherit a URL's limit.
       return { label, sources: path && !isDownloadUrl(path)
@@ -347,7 +359,7 @@ async function runTemplateDownload(templateId: string): Promise<void> {
       publish({ ...state!, field, downloaded: 0, total: null });
       const path = source.downloadedPath ?? await localOrDownload(source.url);
       if (!path || isDownloadUrl(path)) throw new Error("The download did not return a local file.");
-      if (component) saveH3Download(component, field === "tokenizer", source.url, path);
+      if (component) saveH3Download(component, field === "tokenizer", source.url, path, !template.quantization?.[field]);
       const current = loadGeneratorTemplateSettings();
       const templates = current.templates.map((template) => {
         if (template.id !== templateId) return template;
@@ -562,7 +574,7 @@ export async function removeTemplateWeights(templateId: string): Promise<void> {
         const sources = template.sources?.[id];
         if (!sources?.length) continue;
         const removed = sources.find((source) => source.downloadedPath === template.paths[id] && paths.includes(template.paths[id]));
-        if (removed || template.id === templateId) restored.paths[id] = (removed ?? sources[0]).url;
+        if (removed || template.id === templateId) restored.paths[id] = (removed ?? matchingSources(sources, template.quantization?.[id])[0] ?? sources[0]).url;
         restored.sources[id] = sources.map((source) => paths.includes(source.downloadedPath ?? "") ? { ...source, downloadedPath: undefined } : source);
       }
       return restored;

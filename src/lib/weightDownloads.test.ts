@@ -323,6 +323,23 @@ it("discovers model weights and LoRAs without saved paths or starting downloads"
   expect(invoke).not.toHaveBeenCalledWith("download_weight", expect.anything());
 });
 
+it("keeps a missing pinned weight downloadable when another precision is already cached", async () => {
+  const settings = loadGeneratorTemplateSettings();
+  const template = settings.templates.find(({ id }) => id === "minimax-h3-original")!;
+  const [int8, w4a8] = template.sources!.transformer!;
+  int8.downloadedPath = "C:/cache/int8.safetensors";
+  files.add(int8.downloadedPath);
+  w4a8.downloadedPath = "C:/gone/w4a8.safetensors";
+  template.quantization = { transformer: "W4A8" };
+  saveGeneratorTemplateSettings(settings);
+  await refreshDownloadedWeights();
+  expect(saved().paths.transformer).toBe(w4a8.url);
+  expect(saved().sources!.transformer![0].downloadedPath).toBe(int8.downloadedPath);
+  await downloadTemplateWeights(template.id);
+  expect(invoke).toHaveBeenCalledWith("download_weight", expect.objectContaining({ url: w4a8.url }));
+  expect(saved().paths.transformer).toMatch(/^C:.*w4a8/);
+});
+
 it("finds moved weights and preserves manual paths and GPU variant selection", async () => {
   const template = minimaxOriginalTemplate();
   const movedUrl = template.paths.videoVae;
