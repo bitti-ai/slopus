@@ -298,6 +298,12 @@
      The primary button and the send button stay blue in BOTH themes, so what
      sits on them is white in both. Deliberately theme-independent. */
   --on-accent: #ffffff;
+  --speaker-blue: #355ec0;
+  --speaker-teal: #137568;
+  --speaker-pink: #944b86;
+  --speaker-orange: #995022;
+  --speaker-purple: #6652ab;
+  --speaker-green: #47641e;
   --on-accent-dim: rgba(255, 255, 255, 0.35);
   --on-accent-disabled: rgba(255, 255, 255, 0.53);
 
