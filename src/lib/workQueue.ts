@@ -441,7 +441,8 @@ export class WorkQueue {
     const config = session.getSnapshot().config;
     const speech = "speech" in job;
     const id = (speech ? "speech-" : "import-song-") + crypto.randomUUID();
-    const settings = { frames: 0, steps: 0, seed: speech ? imageGenerationSeed(song.seed) : 0, canvasWidth: 0, canvasHeight: 0 };
+    const settings = { frames: 0, steps: speech ? job.speech.h3?.steps ?? 0 : 0,
+      seed: speech ? imageGenerationSeed(song.seed) : 0, canvasWidth: 0, canvasHeight: 0 };
     let finish!: () => void;
     const done = new Promise<void>(resolve => { finish = resolve; });
     const queued: MusicSong = { ...song, status: "queued", error: null };

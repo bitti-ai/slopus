@@ -2483,7 +2483,7 @@ describe("speech generation", () => {
     const draft = newSpeech(template.id);
     draft.seed = 123;
     draft.style = "Whisper softly.";
-    Object.assign(draft.speech!, { text: "<|speaker:0|>[happy] Hello! [laughs] <|speaker:1|>Good morning.", duration: 5,
+    Object.assign(draft.speech!, { text: "<|speaker:0|>[happy] Hello! [laughs] <|speaker:1|>Good morning.", duration: 5, steps: 17,
       voices: [{ referenceId: "a", transcript: "" }, { referenceId: "b", transcript: "" }] });
     first.update(current => ({ ...current, musicSongs: [draft], references: ["a", "b"].map(id => ({
       id, kind: "audio" as const, sourcePath: `D:/${id}.wav`, name: id, description: "", intendedUse: [],
@@ -2500,7 +2500,7 @@ describe("speech generation", () => {
       const bytes = args as Uint8Array;
       const offset = new DataView(bytes.buffer).getUint32(0, true) + 4;
       const input = JSON.parse(new TextDecoder().decode(bytes.slice(4, offset)));
-      expect(input).toMatchObject({ engine: "h3", seed: 123, steps: 9, duration: 5, voices: [64000, 64000],
+      expect(input).toMatchObject({ engine: "h3", seed: 123, steps: 17, duration: 5, voices: [64000, 64000],
         provider: { options: { transformer: template.paths.transformer, videoVae: template.paths.videoVae, textEncoder: template.paths.textEncoder } } });
       expect(input.prompt).toContain("Whisper softly.");
       expect(input.prompt).toContain("<Audio 2>");
@@ -2511,8 +2511,9 @@ describe("speech generation", () => {
       return { relativePath: "media/generated/speech.wav", durationMs: 5167, truncated: false };
     });
     expect(queue.enqueueSpeech(first, draft.id, template)).toBe(draft.id);
-    await waitFor(() => expect(queue.getSnapshot()[0]).toMatchObject({ kind: "speech", status: "completed" }));
+    await waitFor(() => expect(queue.getSnapshot()[0]).toMatchObject({ kind: "speech", status: "completed", settings: { steps: 17 } }));
     const config = first.getSnapshot().config;
+    expect(config.musicSongs![0].speech?.steps).toBe(17);
     expect(config.musicSongs![0].speech?.result).toEqual({ generatorName: "MiniMax H3 · References", seed: 123, truncated: false });
     expect(config.assets.find(asset => asset.id === config.musicSongs![0].assetId)?.durationMs).toBe(5167);
   });

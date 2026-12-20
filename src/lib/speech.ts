@@ -6,7 +6,7 @@ import type { MusicSong, SpeechSettings } from "./music";
 import { readMediaFileBytes } from "./persistence";
 import type { ProjectReference } from "./project";
 import { decodeReferenceAudio } from "./referenceAudio";
-import { DRAMA3_MODEL_TYPE, MINIMAX_H3_MODEL_TYPE, engineProviderSetting, generatorPathFields, isDownloadUrl, loadInferenceBackend, type GeneratorTemplate } from "./settings";
+import { DRAMA3_MODEL_TYPE, MINIMAX_H3_MODEL_TYPE, engineProviderSetting, generationStepsForTemplate, generatorPathFields, isDownloadUrl, loadInferenceBackend, type GeneratorTemplate } from "./settings";
 
 function h3SpeechTemplate(template: GeneratorTemplate) {
   return template.modelType === MINIMAX_H3_MODEL_TYPE && ["prompt", "pi-h3", "h3-hybrid"].includes(template.mode ?? "prompt");
@@ -120,6 +120,13 @@ export function dramaSpeechPrompt(speech: SpeechSettings) {
   };
 }
 
+export function h3SpeechSteps(speech: SpeechSettings, template: GeneratorTemplate) {
+  // Preserve the speech defaults for older clips. The plain H3 grid includes terminal zero.
+  const defaultSteps = ["minimax-h3-original", "minimax-h3-references"].includes(template.id) ? 9 : template.defaultSteps;
+  const fixedSteps = generationStepsForTemplate(0, template);
+  return { value: fixedSteps || (speech.steps ?? defaultSteps), defaultSteps, fixed: Boolean(fixedSteps) };
+}
+
 export function prepareSpeech(song: MusicSong, template: GeneratorTemplate) {
   const speech = song.speech!;
   if (template.modelType !== MINIMAX_H3_MODEL_TYPE) return { template, settings: speech, drama: dramaSpeechPrompt(speech), vulkan: loadInferenceBackend() === "vulkan" };
@@ -127,8 +134,7 @@ export function prepareSpeech(song: MusicSong, template: GeneratorTemplate) {
   const provider = engineProviderSetting(template.paths, undefined, template.attention, template.loras ?? [], template.mode ?? "prompt",
     [], false, template.sources ?? {}, template, [], "local-speech");
   if (!speech.voices.length) delete provider.options.videoVae;
-  // The two plain H3 templates count the terminal zero in their step grid.
-  const steps = ["minimax-h3-original", "minimax-h3-references"].includes(template.id) ? 9 : template.defaultSteps;
+  const steps = h3SpeechSteps(speech, template).value;
   return { template, settings: speech, h3: { provider, steps, duration: speech.duration ?? 4.5, prompt: h3SpeechPrompt(speech, song.style) } };
 }
 

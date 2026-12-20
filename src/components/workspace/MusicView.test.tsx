@@ -1108,6 +1108,16 @@ it("offers H3 speech controls and accepts a voice clip without a transcript", ()
   expect(duration).toHaveValue("4.5");
   fireEvent.change(duration, { target: { value: "180" } });
   expect(inspector.getByLabelText("Speech duration")).toHaveValue(180);
+  const steps = inspector.getByRole("slider", { name: "Speech steps slider" });
+  expect(steps).toHaveAttribute("min", "2");
+  expect(steps).toHaveAttribute("max", "100");
+  expect(steps).toHaveValue("9");
+  fireEvent.change(steps, { target: { value: "16" } });
+  expect(inspector.getByLabelText("Speech steps")).toHaveValue(16);
+  fireEvent.click(inspector.getByRole("button", { name: "Reset speech steps" }));
+  expect(steps).toHaveValue("9");
+  fireEvent.change(inspector.getByLabelText("Speech steps"), { target: { value: "21" } });
+  expect(steps).toHaveValue("21");
   typePrompt(inspector.getByLabelText("Speech script"), "Bonjour !");
   fireEvent.change(inspector.getByLabelText("Speech language"), { target: { value: "French" } });
   fireEvent.change(inspector.getByLabelText("Voice and delivery"), { target: { value: "Cheerful" } });
@@ -1119,11 +1129,14 @@ it("offers H3 speech controls and accepts a voice clip without a transcript", ()
   fireEvent.click(submit);
   const draft = latest.musicSongs![0];
   expect(generateSpeech).toHaveBeenCalledWith(draft.id, expect.objectContaining({ id: refs.id }));
-  expect(draft).toMatchObject({ style: "Cheerful", speech: { text: "<|speaker:0|> Bonjour !", language: "French", duration: 180, voices: [{ referenceId: "guest", transcript: "" }] } });
+  expect(draft).toMatchObject({ style: "Cheerful", speech: { text: "<|speaker:0|> Bonjour !", language: "French", duration: 180, steps: 21, voices: [{ referenceId: "guest", transcript: "" }] } });
   choose("Speech generator", /Drama 3/);
+  expect(inspector.queryByLabelText("Speech steps")).toBeNull();
   expect(inspector.getByLabelText("Speaker 1 reference transcript")).toBeInTheDocument();
   expect(inspector.queryByLabelText("Voice and delivery")).toBeNull();
   expect(submit).toBeDisabled();
+  choose("Speech generator", /MiniMax H3 .*References/);
+  expect(inspector.getByLabelText("Speech steps")).toHaveValue(21);
 });
 
 it("edits dialogue, reorders lines, and keeps speaker references across generators", () => {

@@ -4,7 +4,7 @@ import { dialogueSettings, openDialogue, removeSpeaker, speechPreview } from "./
 import { newSpeech, speechSettingsSchema } from "./music";
 import type { ProjectReference } from "./project";
 import { drama3Template, generatorModel, minimaxOriginalTemplate, minimaxReferencesTemplate, newH3Templates, saveInferenceBackend } from "./settings";
-import { prepareSpeech, speechGenerators, speechInputProblem, speechProblem, speechTemplateReady } from "./speech";
+import { h3SpeechSteps, prepareSpeech, speechGenerators, speechInputProblem, speechProblem, speechTemplateReady } from "./speech";
 import { dramaScript, speechCues } from "./speechCues";
 
 function voice(id: string, durationSeconds: number): ProjectReference {
@@ -37,6 +37,21 @@ it("uses the embedded tokenizer and skips the video VAE for plain H3 speech", ()
   expect(h3?.duration).toBe(4.5);
   expect(speechTemplateReady({ ...template, paths: { ...template.paths, audioVae: "" } })).toBe(false);
   expect(speechGenerators(newH3Templates()).some(t => t.mode?.startsWith("remake"))).toBe(false);
+});
+
+it("uses H3 speech defaults, per-clip steps and fixed adapter schedules", () => {
+  const template = { ...minimaxReferencesTemplate(), paths };
+  const song = newSpeech(template.id);
+  expect(prepareSpeech(song, template).h3?.steps).toBe(9);
+  expect(prepareSpeech(song, { ...template, id: "custom", defaultSteps: 14 }).h3?.steps).toBe(14);
+  for (const steps of [2, 17, 100]) {
+    song.speech = speechSettingsSchema.parse({ steps, text: "Hello." });
+    expect(prepareSpeech(song, template).h3?.steps).toBe(steps);
+  }
+  for (const steps of [1, 2.5, 101]) expect(speechSettingsSchema.safeParse({ steps }).success).toBe(false);
+  const fixed = newH3Templates().find(item => item.id === "pi-h3-4step")!;
+  expect(h3SpeechSteps(song.speech!, fixed)).toMatchObject({ value: 4, fixed: true });
+  expect(prepareSpeech(song, drama3Template()).h3).toBeUndefined();
 });
 
 it("passes up to three minutes of speech through draft validation and generation", () => {

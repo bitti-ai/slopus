@@ -61,6 +61,8 @@ pub(crate) struct SpeechSettings {
     language: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     duration: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    steps: Option<u32>,
     text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     speaker_names: Option<Vec<String>>,
@@ -133,6 +135,7 @@ pub(crate) fn validate(config: &mut super::ProjectConfig) -> Result<(), String> 
             if speech.text.chars().count() > 30000 || speech.text.contains('\0')
                 || speech.language.as_ref().is_some_and(|s| s.chars().count() > 80 || s.contains('\0'))
                 || speech.duration.is_some_and(|d| !slopus_core::slopfab::speech::DURATION_SECONDS.contains(&d))
+                || speech.steps.is_some_and(|steps| !(2..=100).contains(&steps))
                 || speech.voices.len() > 16 || speech.voices.iter().any(|voice| voice.reference_id.is_empty()
                     || voice.transcript.chars().count() > 10000 || voice.transcript.contains('\0'))
                 || !(1..=8192).contains(&speech.max_frames) || !(0.0..=10.0).contains(&speech.temperature)

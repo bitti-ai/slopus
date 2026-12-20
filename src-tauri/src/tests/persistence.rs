@@ -44,7 +44,7 @@ fn h3_speech_duration_round_trips_up_to_three_minutes() {
     value["musicSongs"] = serde_json::json!([{
         "id": "speech", "title": "Narration", "generatorId": "minimax-h3-original",
         "settings": {}, "steps": 9, "seed": -1, "status": "draft", "createdAt": value["createdAt"],
-        "speech": { "duration": 180, "text": "Hello.", "voices": [], "maxFrames": 2048,
+        "speech": { "duration": 180, "steps": 23, "text": "Hello.", "voices": [], "maxFrames": 2048,
                     "temperature": 1, "topK": 30, "topP": 0.9 }
     }]);
     let config: ProjectConfig = serde_json::from_value(value.clone()).unwrap();
@@ -52,6 +52,13 @@ fn h3_speech_duration_round_trips_up_to_three_minutes() {
     let reopened = read_project(Path::new(&created.folder_path)).unwrap();
     assert_eq!(reopened.config.music_songs, config.music_songs);
 
+    let saved = serde_json::to_value(&reopened.config).unwrap();
+    assert_eq!(saved["musicSongs"][0]["speech"]["steps"], 23);
+    for steps in [1, 101] {
+        let mut invalid = value.clone();
+        invalid["musicSongs"][0]["speech"]["steps"] = serde_json::json!(steps);
+        assert!(validate_and_normalize_config(serde_json::from_value(invalid).unwrap()).is_err());
+    }
     value["musicSongs"][0]["speech"]["duration"] = serde_json::json!(180.5);
     let invalid = serde_json::from_value(value).unwrap();
     assert!(validate_and_normalize_config(invalid).is_err());

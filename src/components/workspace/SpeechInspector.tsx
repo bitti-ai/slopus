@@ -2,14 +2,14 @@ import { H3_SPEECH_MAX_SECONDS, type MusicSong, type SpeechSettings } from "../.
 import { isTauri } from "../../lib/persistence";
 import type { ProjectReference } from "../../lib/project";
 import { MINIMAX_H3_MODEL_TYPE, type GeneratorTemplate } from "../../lib/settings";
-import { speechGeneratorName, speechProblem, speechTemplateReady, supportsVoiceReferences } from "../../lib/speech";
+import { h3SpeechSteps, speechGeneratorName, speechProblem, speechTemplateReady, supportsVoiceReferences } from "../../lib/speech";
 import type { WorkItem } from "../../lib/workQueue";
 import { PropRow, PropSection } from "../ui";
 import { Sparkle16, Stop14 } from "../ui/icons";
 import { DialogueEditor } from "./DialogueEditor";
 import { AudioDebugPrompt } from "./AudioDebugPrompt";
 import { GeneratorSelector } from "./GeneratorSelector";
-import { SliderNumberInput } from "./SliderNumberInput";
+import { GENERATION_STEPS_RANGE, SliderNumberInput } from "./SliderNumberInput";
 import { UsedGenerator, UsedSeed } from "./UsedGeneration";
 
 export function SpeechInspector({ song, templates, references, folderPath, work, edit, generate, onCancel, onError }: {
@@ -22,6 +22,7 @@ export function SpeechInspector({ song, templates, references, folderPath, work,
   const busy = Boolean(work);
   const template = templates.find(item => item.id === song.generatorId);
   const h3 = template?.modelType === MINIMAX_H3_MODEL_TYPE;
+  const steps = h3 ? h3SpeechSteps(speech, template) : undefined;
   const update = (patch: Partial<SpeechSettings>) => edit({ speech: { ...speech, ...patch, result: undefined } });
   const problem = !isTauri() ? "Open the Slopus desktop app to generate speech."
     : !template ? "Select a speech generator." : speechProblem(speech, references, template);
@@ -57,6 +58,16 @@ export function SpeechInspector({ song, templates, references, folderPath, work,
               : supportsVoiceReferences(item) ? "Local with voice references" : "Local, script only" }))}
             onChange={generatorId => edit({ generatorId })} />
         </PropRow>
+        {steps && <PropRow label="Steps" htmlFor="speech-steps"
+          tooltip={steps.fixed ? "Set by active LoRAs." : `Speech generation steps. Default for this generator: ${steps.defaultSteps}.`}
+          modified={!steps.fixed && speech.steps !== undefined} resetLabel="Reset speech steps"
+          onReset={busy || steps.fixed ? undefined : () => update({ steps: undefined })}>
+          <SliderNumberInput id="speech-steps" aria-label="Speech steps" {...GENERATION_STEPS_RANGE}
+            value={steps.value} disabled={busy || steps.fixed}
+            onCommit={value => {
+              if (value !== steps.value) update({ steps: value === steps.defaultSteps ? undefined : value });
+            }} />
+        </PropRow>}
         <PropRow label="Seed" tooltip="Use -1 for a random seed.">
           <input className="text-field" aria-label="Speech seed" type="number" min={-1} max={Number.MAX_SAFE_INTEGER} step={1} value={song.seed} disabled={busy}
             onChange={event => { const seed = event.target.valueAsNumber; if (Number.isSafeInteger(seed) && seed >= -1) edit({ seed }); }} />

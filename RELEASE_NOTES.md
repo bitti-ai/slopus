@@ -8,6 +8,7 @@
 - Mark an audio reference as Speaker to make it available in every speech script in that project. Preview audio, video and Lipsync tracks with themed playback controls.
 - Edit dialogue directly in the Audio panel. Choose a project speaker or create a speaker without a recording from each line’s dropdown. Changes save as you type.
 - When a selected song or speech clip finishes generating in Audio, the idle player loads it so you can press Play to listen.
+- Set MiniMax H3 speech generation steps per clip in Audio, or reset to the generator’s speech default.
 - Speech stops after each clip. Music autoplay skips speech clips and continues to the next song in the folder.
 - With debug options enabled, use Debug prompt in Audio to inspect the exact text sent to music and speech generators, including translated dialogue cues, reference transcripts, lyrics and input scores.
 - Add emotion, delivery, pause and action chips to speech scripts and dialogue lines. Slopus translates them for MiniMax H3 and Drama 3.

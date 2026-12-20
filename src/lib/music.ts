@@ -32,6 +32,7 @@ export const musicSettingsSchema = z.object({
 export const speechSettingsSchema = z.object({
   language: z.string().max(80).optional(),
   duration: z.number().min(2).max(H3_SPEECH_MAX_SECONDS).optional(),
+  steps: z.number().int().min(2).max(100).optional(),
   text: z.string().max(30000).default(""),
   speakerNames: z.array(z.string().trim().min(1).max(80)).min(1).max(16).optional(),
   voices: z.array(z.object({ speaker: z.number().int().min(0).max(15).optional(),
