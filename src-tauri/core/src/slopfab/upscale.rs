@@ -1,4 +1,5 @@
 //! Streaming export restoration. Codecs and timestamps remain owned by Slopus.
+mod imagesr;
 use image::{imageops::FilterType, RgbaImage};
 use std::{
     ffi::{c_char, c_void, CStr, CString},
@@ -11,12 +12,15 @@ pub struct UpscaleConfig {
     pub method: UpscaleMethod,
     pub model_path: String,
     pub vae_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creativity: Option<u8>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UpscaleMethod {
     Realesrgan,
     Seedvr2,
+    Imagesr,
 }
 
 type Read = unsafe extern "C" fn(*mut c_void, *mut f32, u64) -> i32;
@@ -166,8 +170,11 @@ pub fn validate(
     if config.method == UpscaleMethod::Seedvr2 && (output.0 < 16 || output.1 < 16) {
         return Err("SeedVR2 output must be at least 16 pixels on each side.".into());
     }
+    if config.method == UpscaleMethod::Imagesr && config.creativity.is_some_and(|v| v > 8) {
+        return Err("ImageSR creativity must be between 0 and 8.".into());
+    }
     for path in std::iter::once(Some(config.model_path.as_str()))
-        .chain((config.method == UpscaleMethod::Seedvr2).then_some(config.vae_path.as_deref()))
+        .chain((config.method != UpscaleMethod::Realesrgan).then_some(config.vae_path.as_deref()))
     {
         if !path.is_some_and(|path| std::path::Path::new(path).is_file()) {
             return Err("Upscaler weights are missing. Download them in Settings → Generator → Other weights.".into());
@@ -181,6 +188,7 @@ pub fn run(
     input: (u32, u32),
     output: (u32, u32),
     segment_frames: i32,
+    force_vulkan: bool,
     stop: &AtomicBool,
     read: &mut dyn FnMut() -> Result<Option<Vec<u8>>, String>,
     write: &mut dyn FnMut(Vec<u8>) -> Result<(), String>,
@@ -201,7 +209,7 @@ pub fn run(
     };
     let path = super::default_dll_path();
     let api = super::ffi::Api::load(&path)?;
-    let backend = super::platform::detect_platform(&api).backend();
+    let backend = if force_vulkan { 1 } else { super::platform::detect_platform(&api).backend() };
     if config.method == UpscaleMethod::Seedvr2 && backend != 0 {
         return Err("SeedVR2 requires an NVIDIA GPU with CUDA.".into());
     }
@@ -238,7 +246,12 @@ pub fn run(
     let mut written = 0;
     unsafe {
         let library = libloading::Library::new(path).map_err(|e| e.to_string())?;
-        let status = if seed {
+        let status = if config.method == UpscaleMethod::Imagesr {
+            let (status, frames) = imagesr::run(&library, &model, &vae, config.creativity.unwrap_or(4),
+                backend, segment_frames, &mut stream)?;
+            written = frames;
+            status
+        } else if seed {
             let run = library
                 .get::<SeedRun>(b"slopfab_seedvr2_upscale\0")
                 .map_err(|_| "SeedVR2 export requires an updated SlopFab runtime.")?;
@@ -370,6 +383,7 @@ mod tests {
             method: UpscaleMethod::Seedvr2,
             model_path: weight.path().to_string_lossy().into(),
             vae_path: None,
+            creativity: None,
         };
         assert!(validate(&config, (32, 32), (64, 64)).is_err());
         config.vae_path = Some(config.model_path.clone());

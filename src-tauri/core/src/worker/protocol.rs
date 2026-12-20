@@ -43,12 +43,15 @@ pub const SERVICE_TYPE: &str = "_slopus-worker._tcp.local.";
 // v38 transfers the renderer checkpoint. Older workers would only run the composer.
 // v39 returns ABC without transferring any media. Older workers would render the song.
 // v40 carries H3 post-generation audio refinement instead of a separate audio schedule.
-pub const PROTOCOL_VERSION: u32 = 40;
+// v41 distinguishes ImageSR from SeedVR2 in streaming exports.
+pub const PROTOCOL_VERSION: u32 = 41;
 
-/// Streaming SeedVR2 restoration; model paths are resolved on the worker.
+/// Streaming export restoration; model paths are resolved on the worker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartUpscale {
+    pub method: crate::slopfab::upscale::UpscaleMethod,
+    pub creativity: Option<u8>,
     pub input_width: u32,
     pub input_height: u32,
     pub width: u32,
@@ -58,6 +61,16 @@ pub struct StartUpscale {
     pub model: Option<FileRef>,
     #[serde(default)]
     pub vae: Option<FileRef>,
+}
+pub const IMAGESR_MODEL: &str = "https://huggingface.co/NidAll/Kandinsky-ImageSR-2.0-ComfyUI/resolve/main/kandinsky-imagesr-2.0-int8-convrot.safetensors";
+pub const IMAGESR_VAE: &str = "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/diffusion_pytorch_model.safetensors";
+pub fn upscale_urls(method: crate::slopfab::upscale::UpscaleMethod) -> Result<[&'static str; 2], String> {
+    use crate::slopfab::upscale::UpscaleMethod::*;
+    match method {
+        Seedvr2 => Ok([SEEDVR2_MODEL, SEEDVR2_VAE]),
+        Imagesr => Ok([IMAGESR_MODEL, IMAGESR_VAE]),
+        Realesrgan => Err("Real-ESRGAN runs locally.".into()),
+    }
 }
 pub const SEEDVR2_MODEL: &str = "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_fp16.safetensors";
 pub const SEEDVR2_VAE: &str = "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors";
@@ -424,7 +437,7 @@ mod tests {
         let single = restored.single_shot.unwrap();
         assert_eq!(single.ending_prompt, "The subject waves goodbye");
         assert!(single.ending_path.is_none());
-        assert_eq!(PROTOCOL_VERSION, 40);
+        assert_eq!(PROTOCOL_VERSION, 41);
     }
 
     #[test]

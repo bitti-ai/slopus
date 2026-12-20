@@ -469,7 +469,12 @@ fn export_image_file_running(source: &std::path::Path, destination: &std::path::
             let original = image.to_rgba8();
             let mut input = Some(original.clone().into_raw());
             let mut output = None;
-            progress("rendering", if config.method == crate::slopfab::upscale::UpscaleMethod::Seedvr2 { "Upscaling with SeedVR2…" } else { "Upscaling with Real-ESRGAN…" });
+            use crate::slopfab::upscale::UpscaleMethod;
+            progress("rendering", match config.method {
+                UpscaleMethod::Seedvr2 => "Upscaling with SeedVR2…",
+                UpscaleMethod::Imagesr => "Upscaling with ImageSR…",
+                UpscaleMethod::Realesrgan => "Upscaling with Real-ESRGAN…",
+            });
             crate::upscale::run(workers, id, config, (source_width, source_height), (width, height),
                 1,
                 stop, &mut || Ok(input.take()),

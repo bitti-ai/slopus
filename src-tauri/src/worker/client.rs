@@ -163,7 +163,7 @@ impl Connection {
     pub(crate) fn upscale(&self, id: &str, options: &StartUpscale, stop: &AtomicBool,
         read: &mut (dyn FnMut() -> Result<Option<Vec<u8>>, String> + Send),
         write: &mut (dyn FnMut(Vec<u8>) -> Result<(), String> + Send)) -> Result<u64, String> {
-        if !self.info.runtime.cuda_available { return Err(format!("Worker {} needs CUDA for SeedVR2.", self.name)); }
+        if options.method == slopfab::upscale::UpscaleMethod::Seedvr2 && !self.info.runtime.cuda_available { return Err(format!("Worker {} needs CUDA for SeedVR2.", self.name)); }
         self.post::<bool>(&format!("/v1/upscales/{id}"), options)?;
         let finished = AtomicBool::new(false);
         let failed = AtomicBool::new(false);
@@ -272,13 +272,14 @@ impl Workers {
     /// Reuse the generation upload cache for explicitly selected local upscaler files.
     pub(crate) fn prepare_upscale_files(&self, connection: &Connection, id: &str,
         config: &slopfab::upscale::UpscaleConfig, stop: &AtomicBool) -> Result<[FileRef; 2], String> {
-        if !connection.info.runtime.cuda_available { return Err(format!("Worker {} needs CUDA for SeedVR2.", connection.name)); }
+        if config.method == slopfab::upscale::UpscaleMethod::Seedvr2 && !connection.info.runtime.cuda_available { return Err(format!("Worker {} needs CUDA for SeedVR2.", connection.name)); }
         let mut sources = HashMap::new();
         let mut source = |path: &str, url: &str| {
             if path.trim().is_empty() { Ok(FileRef::Url { url: url.into(), lora: false }) }
             else { file_ref(PathKind::Input, path, &mut sources) }
         };
-        let files = [source(&config.model_path, SEEDVR2_MODEL)?, source(config.vae_path.as_deref().unwrap_or(""), SEEDVR2_VAE)?];
+        let [model_url, vae_url] = upscale_urls(config.method)?;
+        let files = [source(&config.model_path, model_url)?, source(config.vae_path.as_deref().unwrap_or(""), vae_url)?];
         let uploads: Vec<_> = files.iter().filter(|file| matches!(file, FileRef::Upload { .. })).cloned().collect();
         if stop.load(Ordering::Acquire) { return Err("Export cancelled.".into()); }
         if !uploads.is_empty() {
@@ -1004,7 +1005,7 @@ mod tests {
         let store = Arc::new(slopus_core::worker::store::FileStore::new(&folder.path().join("worker"), Vec::new()).unwrap());
         let uploads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let uploaded = uploads.clone();
-        let config = slopfab::upscale::UpscaleConfig { method: slopfab::upscale::UpscaleMethod::Seedvr2,
+        let config = slopfab::upscale::UpscaleConfig { method: slopfab::upscale::UpscaleMethod::Seedvr2, creativity: None,
             model_path: folder.path().join("model.safetensors").to_string_lossy().into_owned(),
             vae_path: Some(folder.path().join("vae.safetensors").to_string_lossy().into_owned()) };
         fs::write(&config.model_path, b"custom model").unwrap();
@@ -1068,10 +1069,13 @@ mod tests {
         let default_config = slopfab::upscale::UpscaleConfig { model_path: String::new(), vae_path: None, ..config };
         let defaults = workers.prepare_upscale_files(&connection, "test", &default_config, &AtomicBool::new(false)).unwrap();
         assert_eq!(defaults, [FileRef::Url { url: SEEDVR2_MODEL.into(), lora: false }, FileRef::Url { url: SEEDVR2_VAE.into(), lora: false }]);
+        let imagesr = slopfab::upscale::UpscaleConfig { method: slopfab::upscale::UpscaleMethod::Imagesr, creativity: Some(0), ..default_config };
+        let defaults = workers.prepare_upscale_files(&connection, "test", &imagesr, &AtomicBool::new(false)).unwrap();
+        assert_eq!(defaults, [FileRef::Url { url: IMAGESR_MODEL.into(), lora: false }, FileRef::Url { url: IMAGESR_VAE.into(), lora: false }]);
         let [model, vae] = files;
         let mut source = vec![vec![1; 4], vec![2; 4], vec![3; 4], vec![4; 4], vec![5; 4]].into_iter();
         let mut frames = Vec::new();
-        let count = connection.upscale("test", &StartUpscale { input_width: 1, input_height: 1, width: 1, height: 1, segment_frames: 5, model: Some(model), vae: Some(vae) },
+        let count = connection.upscale("test", &StartUpscale { method: config.method, creativity: None, input_width: 1, input_height: 1, width: 1, height: 1, segment_frames: 5, model: Some(model), vae: Some(vae) },
             &AtomicBool::new(false), &mut || Ok(source.next()), &mut |frame| { frames.push(frame); Ok(()) }).unwrap();
         assert_eq!(count, 5);
         assert_eq!(frames, vec![vec![1; 4], vec![2; 4], vec![3; 4], vec![4; 4], vec![5; 4]]);

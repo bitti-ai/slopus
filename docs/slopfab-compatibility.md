@@ -1,12 +1,15 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 085b02b3 (API 1.57.0)
+## Bundled SlopFab 1e32c7e0 (API 1.58.0)
 
 Windows and Linux use SlopFab commit
-`085b02b31888c9f9490e5e9b6771fedcb7abfe2d`, 190 commits after v0.3.1,
+`1e32c7e00a970539ab70ee1f1392dae8d1b81c94`, 197 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
-Worker protocol 40 carries H3 audio refinement steps. Linux retains Ubuntu 22.04
+Worker protocol 41 adds ImageSR export with a per-export creativity setting. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
+
+ImageSR export uses the planar RGB interface in SlopFab API 1.58. Slopus
+submits up to five frames per batch and restores image alpha after resizing.
 
 Video generation uses `slopfab_request_set_audio_refinement(request, steps, 0.08, 1)`
 for an optional second pass of 1–64 steps on generated H3 audio. Zero disables

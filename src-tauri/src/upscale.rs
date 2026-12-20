@@ -12,14 +12,14 @@ pub(crate) fn run(workers: &Workers, id: &str, config: &UpscaleConfig,
     input: (u32, u32), output: (u32, u32), segment_frames: u32, stop: &AtomicBool,
     read: &mut (dyn FnMut() -> Result<Option<Vec<u8>>, String> + Send),
     write: &mut (dyn FnMut(Vec<u8>) -> Result<(), String> + Send)) -> Result<u64, String> {
-    if config.method == UpscaleMethod::Seedvr2 {
+    if config.method != UpscaleMethod::Realesrgan {
         if let Some(worker) = workers.active()? {
             let [model, vae] = workers.prepare_upscale_files(&worker, id, config, stop)?;
             return worker.upscale(id, &StartUpscale { input_width: input.0, input_height: input.1, width: output.0, height: output.1, segment_frames,
-                model: Some(model), vae: Some(vae) }, stop, read, write);
+                method: config.method, creativity: config.creativity, model: Some(model), vae: Some(vae) }, stop, read, write);
         }
     }
-    upscale::run(config, input, output, segment_frames as i32, stop, read, write)
+    upscale::run(config, input, output, segment_frames as i32, false, stop, read, write)
 }
 
 #[tauri::command]
@@ -67,7 +67,7 @@ mod tests {
     fn seedvr2_uses_local_runtime_when_no_worker_is_selected() {
         let model = tempfile::NamedTempFile::new().unwrap();
         let vae = tempfile::NamedTempFile::new().unwrap();
-        let config = UpscaleConfig { method: UpscaleMethod::Seedvr2, model_path: model.path().to_string_lossy().into_owned(),
+        let config = UpscaleConfig { method: UpscaleMethod::Seedvr2, creativity: None, model_path: model.path().to_string_lossy().into_owned(),
             vae_path: Some(vae.path().to_string_lossy().into_owned()) };
         // Cancellation is handled by the local runtime before loading weights or using the GPU.
         let result = run(&Workers::default(), "test", &config, (16, 16), (32, 32), 1,

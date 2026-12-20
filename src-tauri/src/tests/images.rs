@@ -206,10 +206,10 @@ fn image_export_does_not_silently_skip_a_selected_upscaler() {
     let source = folder.path().join("source.png");
     ::image::RgbaImage::from_pixel(32, 32, ::image::Rgba([40, 80, 120, 100])).save(&source).unwrap();
     let original = fs::read(&source).unwrap();
-    for method in [UpscaleMethod::Realesrgan, UpscaleMethod::Seedvr2] {
+    for method in [UpscaleMethod::Realesrgan, UpscaleMethod::Seedvr2, UpscaleMethod::Imagesr] {
         let destination = folder.path().join("export.png");
         let error = export_image_file_with(&source, &destination, ImageExportOptions {
-            upscale: Some(UpscaleConfig { method, model_path: folder.path().join("missing.safetensors").to_string_lossy().into(), vae_path: None }),
+            upscale: Some(UpscaleConfig { method, creativity: None, model_path: folder.path().join("missing.safetensors").to_string_lossy().into(), vae_path: None }),
             ..Default::default()
         }).unwrap_err();
         assert!(error.contains("weights are missing"));

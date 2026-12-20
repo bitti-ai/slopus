@@ -468,10 +468,13 @@ impl Worker {
             (Method::Post, ["upscales", id]) => {
                 generated_file_stem(id)?;
                 let options: StartUpscale = body(request)?;
-                if !(1..=5).contains(&options.segment_frames) || options.width < 16 || options.height < 16 {
-                    return Err("Invalid SeedVR2 dimensions or segment size.".into());
+                let [model_url, vae_url] = upscale_urls(options.method)?;
+                let vulkan = self.vulkan;
+                let seed = options.method == slopfab::upscale::UpscaleMethod::Seedvr2;
+                if !(1..=5).contains(&options.segment_frames) || (seed && (options.width < 16 || options.height < 16)) || options.creativity.is_some_and(|c| c > 8) {
+                    return Err("Invalid upscale dimensions, creativity or segment size.".into());
                 }
-                if self.vulkan { return Err("SeedVR2 requires a CUDA worker.".into()); }
+                if seed && vulkan { return Err("SeedVR2 requires a CUDA worker.".into()); }
                 let mut sessions = self.upscales.lock().map_err(|_| "Lock failed.")?;
                 sessions.retain(|_, session| {
                     let keep = session.idle_for() < Duration::from_secs(30 * 60);
@@ -481,13 +484,13 @@ impl Worker {
                 if !sessions.is_empty() { return Err("Another upscale export is running on this worker.".into()); }
                 let store = self.store.clone();
                 let session = crate::upscale_stream::Session::start((options.input_width, options.input_height), (options.width, options.height), move |stop, read, write| {
-                    let files = [options.model.unwrap_or(FileRef::Url { url: SEEDVR2_MODEL.into(), lora: false }),
-                        options.vae.unwrap_or(FileRef::Url { url: SEEDVR2_VAE.into(), lora: false })];
+                    let files = [options.model.unwrap_or(FileRef::Url { url: model_url.into(), lora: false }),
+                        options.vae.unwrap_or(FileRef::Url { url: vae_url.into(), lora: false })];
                     store.prepare(&files, stop, |_| {})?;
-                    let config = slopfab::upscale::UpscaleConfig { method: slopfab::upscale::UpscaleMethod::Seedvr2,
+                    let config = slopfab::upscale::UpscaleConfig { method: options.method, creativity: options.creativity,
                         model_path: store.resolve(&files[0])?.to_string_lossy().into_owned(),
                         vae_path: Some(store.resolve(&files[1])?.to_string_lossy().into_owned()) };
-                    slopfab::upscale::run(&config, (options.input_width, options.input_height), (options.width, options.height), options.segment_frames as i32, stop, read, write)
+                    slopfab::upscale::run(&config, (options.input_width, options.input_height), (options.width, options.height), options.segment_frames as i32, vulkan, stop, read, write)
                 })?;
                 sessions.insert(id.to_string(), session);
                 json(&true)
