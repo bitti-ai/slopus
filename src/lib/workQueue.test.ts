@@ -27,7 +27,7 @@ import { sceneGenerationRequest } from "./sceneGeneration";
 import { sceneUpscaleSubmission } from "./sceneUpscale";
 import { completeSceneGeneration, sceneInput } from "./sceneHistory";
 import { newSong, newSpeech } from "./music";
-import { musicTemplates, drama3Template } from "./settings";
+import { musicTemplates, drama3Template, saveInferenceBackend } from "./settings";
 import { bridgeGapFrames, currentLongShotArchives } from "./longShot";
 import { DMAD_LORA, saveLoras, loadLoras, moveLibraryLora } from "./loras";
 
@@ -2517,8 +2517,9 @@ describe("speech generation", () => {
     expect(config.assets.find(asset => asset.id === config.musicSongs![0].assetId)?.durationMs).toBe(5167);
   });
 
-  it("sends trimmed mono audio with the transcript and saves a playable take with its settings", async () => {
+  it.each(["vulkan", "cuda"] as const)("sends Drama 3 the queued %s backend, trimmed reference and transcript", async backend => {
     const { queue, first } = setup();
+    saveInferenceBackend(backend);
     const draft = newSpeech("drama3");
     draft.seed = 44;
     draft.speech!.text = "[happy] Hello! [long pause] [sighs]";
@@ -2537,6 +2538,7 @@ describe("speech generation", () => {
       const bytes = args as Uint8Array;
       const offset = new DataView(bytes.buffer).getUint32(0, true) + 4;
       expect(JSON.parse(new TextDecoder().decode(bytes.slice(4, offset)))).toMatchObject({
+        engine: "drama3", vulkan: backend === "vulkan",
         model: "D:/model.safetensors", codec: "D:/codec.safetensors", seed: 44, text: "[happy] Hello! [long-break] [sighs]",
         voices: [{ count: 88200, transcript: "Say hello." }],
       });

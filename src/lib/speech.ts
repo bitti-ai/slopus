@@ -6,7 +6,7 @@ import type { MusicSong, SpeechSettings } from "./music";
 import { readMediaFileBytes } from "./persistence";
 import type { ProjectReference } from "./project";
 import { decodeReferenceAudio } from "./referenceAudio";
-import { DRAMA3_MODEL_TYPE, MINIMAX_H3_MODEL_TYPE, engineProviderSetting, generatorPathFields, isDownloadUrl, type GeneratorTemplate } from "./settings";
+import { DRAMA3_MODEL_TYPE, MINIMAX_H3_MODEL_TYPE, engineProviderSetting, generatorPathFields, isDownloadUrl, loadInferenceBackend, type GeneratorTemplate } from "./settings";
 
 function h3SpeechTemplate(template: GeneratorTemplate) {
   return template.modelType === MINIMAX_H3_MODEL_TYPE && ["prompt", "pi-h3", "h3-hybrid"].includes(template.mode ?? "prompt");
@@ -110,7 +110,7 @@ function h3SpeechPrompt(speech: SpeechSettings, direction: string) {
 
 export function prepareSpeech(song: MusicSong, template: GeneratorTemplate) {
   const speech = song.speech!;
-  if (template.modelType !== MINIMAX_H3_MODEL_TYPE) return { template, settings: speech };
+  if (template.modelType !== MINIMAX_H3_MODEL_TYPE) return { template, settings: speech, vulkan: loadInferenceBackend() === "vulkan" };
   // Use the resolved local weights even when a LAN worker is selected for video.
   const provider = engineProviderSetting(template.paths, undefined, template.attention, template.loras ?? [], template.mode ?? "prompt",
     [], false, template.sources ?? {}, template, [], "local-speech");
@@ -144,7 +144,7 @@ export async function voicePcm(folder: string, reference: ProjectReference, sign
 
 interface SpeechTrack { relativePath: string; durationMs: number; truncated: boolean }
 
-export async function generateSpeech({ settings: speech, template, h3 }: ReturnType<typeof prepareSpeech>, seed: number, references: ProjectReference[],
+export async function generateSpeech({ settings: speech, template, h3, vulkan }: ReturnType<typeof prepareSpeech>, seed: number, references: ProjectReference[],
   folder: string, id: string, signal: AbortSignal, progress: (fraction: number) => void) {
   const clips: Float32Array[] = [];
   for (const voice of speech.voices) {
@@ -154,7 +154,7 @@ export async function generateSpeech({ settings: speech, template, h3 }: ReturnT
   if (h3 && clips.reduce((n, clip) => n + clip.length, 0) > 15 * 32000) throw new Error("Shorten the voice references to 15 seconds total in References.");
   const { transformer: model, audioVae: codec, tokenizer } = template.paths;
   const json = new TextEncoder().encode(JSON.stringify(h3 ? { engine: "h3", ...h3, seed, voices: clips.map(clip => clip.length) } : {
-    engine: "drama3", model, codec, tokenizer, seed, text: dramaScript(speech.text), maxFrames: speech.maxFrames,
+    engine: "drama3", vulkan, model, codec, tokenizer, seed, text: dramaScript(speech.text), maxFrames: speech.maxFrames,
     temperature: speech.temperature, topK: speech.topK, topP: speech.topP,
     // Drama 3 otherwise assigns each reference to its position in the PCM array.
     voices: speech.voices.map(({ transcript, speaker }, i) => ({

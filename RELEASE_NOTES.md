@@ -5,7 +5,7 @@
 - Write multi-speaker dialogue in the right panel in Audio. Name speakers, preview and assign voice references, and reorder lines without typing speaker tags.
 - Add emotion, delivery, pause and action chips to speech scripts and dialogue lines. Slopus translates them for MiniMax H3 and Drama 3.
 - In Audio, choose MiniMax H3 to generate up to 180 seconds of speech. Set the language, delivery and duration. Use the References template to guide up to three voices with recordings, without typing transcripts.
-- Music is now Audio. Choose New speech to generate a voice or dialogue with Drama 3 on local CUDA. Pair recordings with transcripts to guide each voice, or use a Lipsync reference to fill in the words. Songs and speech share playback and export.
+- Music is now Audio. Drama 3 now supports Vulkan for speech, dialogue and voice references. Pair recordings with transcripts to guide each voice, or use a Lipsync reference to fill in the words.
 - Set separate VRAM and RAM limits in Settings → Diagnostics to emulate smaller machines during local CUDA generation. Restart Slopus to apply changes.
 - Export songs, speech and dialogue from Export → Audio. In mixed libraries, filter by Songs or Speech to find a track.
 - Choose a SlopFab mastering template in Export → Audio and switch between the original and mastered sound in the player. Export saves the version you hear.
@@ -20,7 +20,7 @@
 - Import a song from the Music toolbar or context menu to keep a playable recording and transcribe its melody and chords to ABC. Download SheetSage2 in Settings → Generators → Other.
 - Generated songs show the seed, composer and renderer used. Copy the seed or reuse an available template from the Generation panel.
 - On Windows, Slopus and LAN workers support DirectStorage for eligible H3 and Qwen weights on CUDA and Vulkan. MOSS and Fibo also use it for diffusion weights on Vulkan.
-- Updated SlopFab to revision `cdfe7396` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 39.
+- Updated SlopFab to revision `18e405b2` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 39.
 
 ## 0.4.3
 

@@ -82,7 +82,7 @@ export function middleEllipsis(text: string, max = 64): string {
 }
 
 function templateSummary(template: GeneratorTemplate): string {
-  if (template.modelType === DRAMA3_MODEL_TYPE) return "Text to speech with optional voice references on local CUDA";
+  if (template.modelType === DRAMA3_MODEL_TYPE) return generatorModel(template.modelType).description;
   const loras = downloadableTemplateLoras(effectiveLoras(template.loras, [], template.modelType));
   const pendingModels = generatorPathFields(template).some(({ id }) => isDownloadUrl(template.paths[id])
     || (!template.paths[id].trim() && (template.sources?.[id]?.length ?? 0) > 0));
@@ -787,7 +787,7 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
       <div className="settings-card-list" role="list" aria-label="Generator models">
         {[...modelPages, "other"].map((model) =>
           <OpenableCard key={model} icon={model === "other" ? <ModelFile20 /> : generatorModel(model).musicGeneration || model === DRAMA3_MODEL_TYPE ? <Audio22 /> : !generatorModel(model).videoGeneration ? <Image20 /> : <Video20 />} header={modelPageLabel(model)}
-            openLabel={modelPageLabel(model)} openRef={`model:${model}`} description={model === "other" ? "Other weights" : model === DRAMA3_MODEL_TYPE ? "Text to speech on CUDA" : "Generators and LoRAs"} onOpen={() => setModelPage(model)} />)}
+            openLabel={modelPageLabel(model)} openRef={`model:${model}`} description={model === "other" ? "Other weights" : model === DRAMA3_MODEL_TYPE ? "Text to speech" : "Generators and LoRAs"} onOpen={() => setModelPage(model)} />)}
       </div>
       </SettingsGroup>
       <ReferenceIconSetting templates={templateSettings} />

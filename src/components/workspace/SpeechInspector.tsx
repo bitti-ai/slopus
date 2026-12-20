@@ -109,7 +109,7 @@ export function SpeechInspector({ song, templates, references, folderPath, work,
           <GeneratorSelector showLabel={false} aria-label="Speech generator" value={template?.id ?? ""}
             placeholder="Choose a generator" disabled={busy || !templates.length}
             options={templates.map(item => ({ value: item.id, label: speechGeneratorName(item), description: !speechTemplateReady(item) ? "Download in Settings"
-              : item.modelType !== MINIMAX_H3_MODEL_TYPE ? "Local CUDA" : supportsVoiceReferences(item) ? "Local with voice references" : "Local, script only" }))}
+              : supportsVoiceReferences(item) ? "Local with voice references" : "Local, script only" }))}
             onChange={generatorId => edit({ generatorId })} />
         </PropRow>
         <PropRow label="Seed" tooltip="Use -1 for a random seed.">
@@ -121,7 +121,7 @@ export function SpeechInspector({ song, templates, references, folderPath, work,
           <UsedGenerator id="speech-used-generator" name={result.generatorName} />
           {result.truncated && <p className="speech-note">Speech reached the frame limit. Increase Max frames or shorten the script.</p>}
         </>}
-        <p className="speech-note">{problem || (h3 ? "Runs locally with MiniMax H3." : "Runs locally on CUDA.")}</p>
+        <p className="speech-note">{problem || (h3 ? "Runs locally with MiniMax H3." : "Runs locally with Drama 3.")}</p>
       </PropSection>
       {!h3 && <PropSection title="Advanced" persistKey="audio.speech.advanced" defaultOpen={false}>
         {([["temperature", "Temperature", 0, 10, 0.05], ["topK", "Top K", 1, 4096, 1],

@@ -124,7 +124,7 @@
   },
   "drama3": {
     "label": "Drama 3",
-    "description": "Text to speech with optional voice references on CUDA",
+    "description": "Text to speech with optional voice references",
     "imageGeneration": false,
     "videoGeneration": false,
     "imageEditing": false,
@@ -140,7 +140,7 @@
     "maxImageReferences": 0,
     "refmods": false,
     "sigmaShifts": false,
-    "cudaOnly": true,
+    "cudaOnly": false,
     "imageCompositionCreation": false,
     "negativePrompt": false,
     "negativePromptDisabledReason": null,

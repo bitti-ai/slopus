@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { dialogueSettings, openDialogue, removeSpeaker, speechPreview } from "./dialogue";
 import { newSpeech, speechSettingsSchema } from "./music";
 import type { ProjectReference } from "./project";
-import { drama3Template, minimaxOriginalTemplate, minimaxReferencesTemplate, newH3Templates } from "./settings";
+import { drama3Template, generatorModel, minimaxOriginalTemplate, minimaxReferencesTemplate, newH3Templates, saveInferenceBackend } from "./settings";
 import { prepareSpeech, speechGenerators, speechInputProblem, speechProblem, speechTemplateReady } from "./speech";
 import { dramaScript, speechCues } from "./speechCues";
 
@@ -14,6 +14,16 @@ function voice(id: string, durationSeconds: number): ProjectReference {
 
 const paths = { transformer: "D:/ref2va.safetensors", textEncoder: "D:/encoder.safetensors",
   videoVae: "D:/video.safetensors", audioVae: "D:/audio.safetensors", tokenizer: "" };
+
+it("offers Drama 3 on Vulkan and snapshots the backend at queue time", () => {
+  const template = drama3Template();
+  expect(generatorModel(template.modelType).cudaOnly).toBe(false);
+  saveInferenceBackend("vulkan");
+  const queued = prepareSpeech(newSpeech(template.id), template);
+  saveInferenceBackend("cuda");
+  expect(queued.vulkan).toBe(true);
+  expect(prepareSpeech(newSpeech(template.id), template).vulkan).toBe(false);
+});
 
 it("uses the embedded tokenizer and skips the video VAE for plain H3 speech", () => {
   const template = { ...minimaxOriginalTemplate(), paths: { ...paths, transformer: "D:/fl2va.safetensors", videoVae: "" } };
