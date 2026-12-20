@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { invoke } from "@tauri-apps/api/core";
 import { MusicExportView } from "./MusicExportView";
 import { createProjectConfig } from "../../lib/project";
-import { newSong } from "../../lib/music";
+import { newSong, newSpeech } from "../../lib/music";
 import { masterSong } from "../../lib/mastering";
 import { musicExportSupport } from "../../lib/musicExport";
 import { startMusicExportJob } from "../../lib/exportJob";
@@ -60,6 +60,35 @@ it("exports the selected generated song and format, remembering preferences", as
   expect(invoke).toHaveBeenCalledWith("choose_music_export_destination", { suggestedName: "Morning", format: "m4a" });
   expect(JSON.parse(localStorage.getItem("slopus.music-export.v1")!)).toEqual({ format: "m4a", bitrate: 256000 });
   expect(readMediaFileUrl).toHaveBeenCalledWith("D:/Music", project.assets[1], "audio/wav");
+});
+
+it("filters mixed audio, previews a finished dialogue and exports the selected speech file", async () => {
+  const project = config();
+  const speech = newSpeech("drama3");
+  speech.speech!.text = "<|speaker:0|> Welcome!\n<|speaker:1|> Thanks.";
+  speech.speech!.speakerNames = ["Ana", "Lee"];
+  project.musicSongs!.push(newSpeech("drama3"), { ...speech, title: "Interview", status: "completed", assetId: "take" });
+  const take = { ...project.assets[0], id: "take", relativePath: "media/generated/interview.wav" };
+  project.assets.push(take);
+  vi.mocked(readMediaFileUrl).mockImplementation(async (_, asset) => `blob:${asset.relativePath}`);
+  vi.mocked(invoke).mockResolvedValue("D:/Interview.wav");
+  render(<MusicExportView config={project} folderPath="D:/Music" />);
+  expect(screen.getByRole("heading", { name: "Export audio" })).toBeInTheDocument();
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  fireEvent.click(screen.getByRole("tab", { name: "Speech" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  const row = screen.getByRole("button", { name: "Export speech Interview" });
+  expect(row).toHaveAttribute("aria-pressed", "true");
+  expect(row).toHaveTextContent("Welcome! Thanks.");
+  expect(screen.getByRole("button", { name: "Next track" })).toBeDisabled();
+  await waitFor(() => expect(screen.getByLabelText("Audio export playback")).toHaveAttribute("src", `blob:${take.relativePath}`));
+  fireEvent.click(screen.getByRole("tab", { name: "All" }));
+  expect(row).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Export…" }));
+  await waitFor(() => expect(startMusicExportJob).toHaveBeenCalledWith(expect.objectContaining({
+    title: "Interview", asset: take, destination: "D:/Interview.wav", settings: { format: "wav", bitrate: 192000 },
+  })));
+  expect(invoke).toHaveBeenCalledWith("choose_music_export_destination", { suggestedName: "Interview", format: "wav" });
 });
 
 it("disables unsupported encoders and does not queue when the save dialog is cancelled", async () => {

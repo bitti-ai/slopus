@@ -7,7 +7,8 @@
 - In Audio, choose MiniMax H3 to generate up to 180 seconds of speech. Set the language, delivery and duration. Use the References template to guide up to three voices with recordings, without typing transcripts.
 - Music is now Audio. Choose New speech to generate a voice or dialogue with Drama 3 on local CUDA. Pair recordings with transcripts to guide each voice, or use a Lipsync reference to fill in the words. Songs and speech share playback and export.
 - Set separate VRAM and RAM limits in Settings → Diagnostics to emulate smaller machines during local CUDA generation. Restart Slopus to apply changes.
-- Choose a SlopFab mastering template in Music export and switch between the original and mastered sound in the player. Export saves the version you hear.
+- Export songs, speech and dialogue from Export → Audio. In mixed libraries, filter by Songs or Speech to find a track.
+- Choose a SlopFab mastering template in Export → Audio and switch between the original and mastered sound in the player. Export saves the version you hear.
 - Generate a separate Lipsync reference from a full audio file or a selected video clip with audio. HTDemucs isolates vocals and Whisper Small creates a transcript with clickable word timestamps. Both models are available under Other weights.
 - Slopus now opens with a small, centered splash window and a loading bar for at least two seconds. The workspace then opens at its saved size and position.
 - Slopus checks common model folders and local file indexes first, then scans remaining folders in parallel. It verifies renamed weights with SHA-256.

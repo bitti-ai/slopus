@@ -233,7 +233,7 @@ fn music_format(format: &str) -> Result<&'static str, String> {
         "m4a" => Ok("M4A audio"), "webm" => Ok("WebM audio"),
         "ogg" => Ok("Ogg audio"), "wav" => Ok("WAV audio"),
         "mp3" => Ok("MP3 audio"), "flac" => Ok("FLAC audio"),
-        _ => Err("Choose MP3, FLAC, M4A, WebM, Ogg or WAV for music export.".into()),
+        _ => Err("Choose MP3, FLAC, M4A, WebM, Ogg or WAV for audio export.".into()),
     }
 }
 
@@ -243,7 +243,7 @@ pub async fn choose_music_export_destination(app: AppHandle, suggested_name: Str
     tauri::async_runtime::spawn_blocking(move || {
         let name = safe_file_name(&suggested_name);
         let name = if name.to_ascii_lowercase().ends_with(&format!(".{format}")) { name } else { format!("{name}.{format}") };
-        let mut dialog = app.dialog().file().set_title("Export music").set_file_name(name).add_filter(label, &[&format]);
+        let mut dialog = app.dialog().file().set_title("Export audio").set_file_name(name).add_filter(label, &[&format]);
         if let Some(folder) = starting_folder(&app) { dialog = dialog.set_directory(folder); }
         let Some(selected) = dialog.blocking_save_file() else { return Ok(None); };
         let path = selected.into_path().map_err(|error| format!("Could not use the selected path: {error}"))?;

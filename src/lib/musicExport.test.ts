@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { musicExportSongs, musicExportSupport, runMusicExport, type RunMusicExportOptions } from "./musicExport";
 import { readMediaFileBytes } from "./persistence";
 import { createProjectConfig } from "./project";
-import { newSong } from "./music";
+import { newSong, newSpeech } from "./music";
 import { ExportCancelled } from "./exportPipeline";
 
 vi.mock("./persistence", () => ({ readMediaFileBytes: vi.fn(async () => new ArrayBuffer(1)) }));
@@ -90,6 +90,28 @@ it("lists generated songs across folders, excluding drafts and missing audio", (
   config.musicSongs = [newSong(), song, { ...newSong(), assetId: "missing", status: "completed" }];
   config.assets = [options().asset];
   expect(musicExportSongs(config)).toEqual([{ song, asset: config.assets[0], label: "Jazz / Evening" }]);
+});
+
+it("exports mono speech from a speech-only project and preserves its channel count", async () => {
+  const config = createProjectConfig({ name: "Speech", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 30 });
+  const speech = { ...newSpeech("minimax-h3-original"), title: "Narration", assetId: "voice" };
+  config.musicSongs = [newSpeech("drama3"), speech];
+  config.assets = [{ ...options().asset, id: "voice", relativePath: undefined, sourcePath: "D:/Narration.wav" }];
+  const [track] = musicExportSongs(config);
+  expect(track.song).toBe(speech);
+  vi.stubGlobal("OfflineAudioContext", class {
+    async decodeAudioData() { return { length: frames, sampleRate: 48000, numberOfChannels: 1, getChannelData: () => channels[0] }; }
+  });
+  const request = { ...options(), asset: track.asset, title: track.song.title };
+  const bytes = await runMusicExport(request);
+  expect(readMediaFileBytes).toHaveBeenCalledWith(request.folderPath, config.assets[0]);
+  const { Input, BufferSource, ALL_FORMATS } = await import("mediabunny");
+  const input = new Input({ source: new BufferSource(bytes), formats: ALL_FORMATS });
+  try {
+    const audio = await input.getPrimaryAudioTrack();
+    expect(audio?.numberOfChannels).toBe(1);
+    expect(await input.computeDuration()).toBeCloseTo(frames / 48000, 4);
+  } finally { input.dispose(); }
 });
 
 it("encodes the captured master without reading the original project song", async () => {

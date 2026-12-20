@@ -34,11 +34,11 @@ export async function decodeSong(file: Blob, signal: AbortSignal) {
   signal.throwIfAborted();
   const context = new OfflineAudioContext(2, 1, 48_000);
   const decoded = await context.decodeAudioData(bytes).catch(() => {
-    throw new Error("Cannot decode this song. Try a WAV, MP3 or FLAC file.");
+    throw new Error("Cannot decode this audio. Try a WAV, MP3 or FLAC file.");
   });
   signal.throwIfAborted();
   if (!decoded.length || decoded.numberOfChannels < 1 || decoded.numberOfChannels > 2) {
-    throw new Error("Choose a non-empty mono or stereo song.");
+    throw new Error("Choose a non-empty mono or stereo audio file.");
   }
   const left = decoded.getChannelData(0);
   if (decoded.numberOfChannels === 1) return { samples: left, channels: 1 };

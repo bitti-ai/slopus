@@ -34,7 +34,7 @@ function registerMusicEncoder(codec: "mp3" | "flac") {
 
 export function musicExportSongs(config: ProjectConfig) {
   return (config.musicSongs ?? []).flatMap((song) => {
-    const asset = config.assets.find((asset) => asset.id === song.assetId && asset.kind === "audio" && asset.relativePath);
+    const asset = config.assets.find((asset) => asset.id === song.assetId && asset.kind === "audio" && (asset.relativePath || asset.sourcePath));
     if (!asset) return [];
     const folder = song.folderId ? musicFolderLabel(config.musicFolders ?? [], song.folderId) : "";
     return [{ song, asset, label: folder ? `${folder} / ${song.title}` : song.title }];
@@ -72,10 +72,10 @@ export interface RunMusicExportOptions {
 export async function runMusicExport(options: RunMusicExportOptions): Promise<Uint8Array> {
   const check = () => { if (options.cancelled()) throw new ExportCancelled(); };
   check();
-  if (musicExportUsesBitrate(options.settings.format) && !MUSIC_EXPORT_BITRATES.some((item) => Number(item.value) === options.settings.bitrate)) throw new Error("Choose a supported music bitrate.");
+  if (musicExportUsesBitrate(options.settings.format) && !MUSIC_EXPORT_BITRATES.some((item) => Number(item.value) === options.settings.bitrate)) throw new Error("Choose a supported audio bitrate.");
   const choice = MUSIC_EXPORT_FORMATS.find((item) => item.value === options.settings.format);
   if (!choice || !await musicExportSupport(choice.value, options.settings.bitrate)) throw new Error("This audio format cannot be encoded on this device. Choose another format.");
-  options.onProgress({ phase: "preparing", framesDone: 0, frameCount: 1, detail: "Reading song…" });
+  options.onProgress({ phase: "preparing", framesDone: 0, frameCount: 1, detail: "Reading audio…" });
   const bytes = options.mastered ? await options.mastered.arrayBuffer() : await readMediaFileBytes(options.folderPath, options.asset);
   check();
   options.onProgress({ phase: "mixing", framesDone: 0, frameCount: 1, detail: "Decoding audio…" });
@@ -83,14 +83,14 @@ export async function runMusicExport(options: RunMusicExportOptions): Promise<Ui
   // support probing and encoding on the same sample rate for every format.
   let decoded = await new OfflineAudioContext(2, 1, MUSIC_EXPORT_SAMPLE_RATE).decodeAudioData(bytes);
   check();
-  if (!decoded.length) throw new Error("The song contains no audio samples.");
+  if (!decoded.length) throw new Error("The file contains no audio samples.");
   if (decoded.numberOfChannels > 2) {
     const context = new OfflineAudioContext(2, decoded.length, decoded.sampleRate);
     const source = context.createBufferSource(); source.buffer = decoded; source.connect(context.destination); source.start();
     decoded = await context.startRendering();
     check();
   }
-  if (!await musicExportSupport(choice.value, options.settings.bitrate, decoded.numberOfChannels)) throw new Error("This audio format cannot encode the song's channels. Choose another format.");
+  if (!await musicExportSupport(choice.value, options.settings.bitrate, decoded.numberOfChannels)) throw new Error("This format does not support the audio channel count. Choose another format.");
   const { Output, BufferTarget, Mp3OutputFormat, FlacOutputFormat, Mp4OutputFormat, WebMOutputFormat, OggOutputFormat, WavOutputFormat, AudioSampleSource, AudioSample, Quality } = await import("mediabunny");
   check();
   const format = choice.value === "m4a" ? new Mp4OutputFormat({ fastStart: "in-memory" })
@@ -101,7 +101,7 @@ export async function runMusicExport(options: RunMusicExportOptions): Promise<Ui
   const source = new AudioSampleSource({ codec: choice.codec, ...(musicExportUsesBitrate(choice.value) ? { quality: new Quality({ bitrate: options.settings.bitrate }) } : {}), onEncodedPacket: () => { packets++; } });
   output.addAudioTrack(source, { name: options.title });
   output.setMetadataTags({ title: options.title });
-  const waiting = { stage: "Music encoding", check, progress: () => packets };
+  const waiting = { stage: "Audio encoding", check, progress: () => packets };
   try {
     await output.start();
     const channels = Array.from({ length: decoded.numberOfChannels }, (_, index) => decoded.getChannelData(index));

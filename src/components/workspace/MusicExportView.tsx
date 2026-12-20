@@ -5,7 +5,7 @@ import { speechPreview } from "../../lib/dialogue";
 import { isTauri, readMediaFileUrl } from "../../lib/persistence";
 import { MUSIC_EXPORT_BITRATES, MUSIC_EXPORT_FORMATS, musicExportSongs, musicExportSupport, musicExportUsesBitrate, type MusicExportFormat, type MusicExportSettings } from "../../lib/musicExport";
 import { cancelExportJob, dismissExportOutcome, exportFraction, isExportActive, startMusicExportJob, useExportJob } from "../../lib/exportJob";
-import { ComboBox, EmptyState, InfoBar, ProgressBar, PropRow, PropSection, Splitter, usePaneSize } from "../ui";
+import { ComboBox, EmptyState, InfoBar, PaneHeader, ProgressBar, PropRow, PropSection, SelectorBar, Splitter, usePaneSize } from "../ui";
 import { Audio16, Mic16 } from "../ui/icons";
 import { useSongMastering } from "./useSongMastering";
 import { MusicPlaybackControls } from "./MusicPlaybackControls";
@@ -21,9 +21,12 @@ function loadPreferences(): MusicExportSettings {
 
 export function MusicExportView({ config, folderPath }: { config: ProjectConfig; folderPath: string }) {
   const pane = usePaneSize("export.settings", 340, { min: 280, max: 560 });
-  const songs = musicExportSongs(config);
+  const tracks = musicExportSongs(config);
+  const mixed = tracks.some(({ song }) => song.speech) && tracks.some(({ song }) => !song.speech);
+  const [filter, setFilter] = useState<"all" | "songs" | "speech">("all");
+  const visible = !mixed || filter === "all" ? tracks : tracks.filter(({ song }) => Boolean(song.speech) === (filter === "speech"));
   const [selectedId, setSelectedId] = useState<string>();
-  const selected = songs.find(({ song }) => song.id === selectedId) ?? songs[0];
+  const selected = visible.find(({ song }) => song.id === selectedId) ?? visible[0];
   const [settings, setSettings] = useState(loadPreferences);
   const [support, setSupport] = useState<Partial<Record<MusicExportFormat, boolean>>>({});
   const [choosing, setChoosing] = useState(false);
@@ -83,9 +86,9 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
     mastering.select(name);
   };
   const move = (direction: number, wrap = true) => {
-    const index = songs.findIndex(({ song }) => song.id === selected?.song.id);
-    if (index < 0 || (!wrap && index + direction >= songs.length)) return;
-    const next = songs[(index + direction + songs.length) % songs.length];
+    const index = visible.findIndex(({ song }) => song.id === selected?.song.id);
+    if (index < 0 || (!wrap && index + direction >= visible.length)) return;
+    const next = visible[(index + direction + visible.length) % visible.length];
     if (next.song.id === selected?.song.id) {
       if (audio.current && url) { audio.current.currentTime = 0; setPosition(0); void play(); }
     } else { playWhenReady.current = true; setSelectedId(next.song.id); }
@@ -95,7 +98,7 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
       : mastering.enabled && !mastering.mastered ? (mastering.pending && source ? "Mastering audio…" : "Choose another template or disable mastering to export.")
       : support[settings.format] === undefined ? "Checking available audio formats…"
         : !support[settings.format] ? "This format is unavailable on this device. Choose another format." : null;
-  const exportSong = async () => {
+  const exportAudio = async () => {
     if (!selected || blocker || choosing) return;
     setChoosing(true); setError(null);
     const captured = { folderPath, mastered: mastering.mastered, projectName: config.name, asset: structuredClone(selected.asset), title: selected.song.title, settings: { ...settings } };
@@ -110,9 +113,16 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
     <h1 className="sr-only">Export audio</h1>
     <div className="export-body">
       <section className="export-preview" aria-label="Audio export preview">
+        {mixed && <PaneHeader views={<SelectorBar compact aria-label="Filter audio" value={filter}
+          items={[{ value: "all", label: "All" }, { value: "songs", label: "Songs" }, { value: "speech", label: "Speech" }]}
+          onChange={next => {
+            playWhenReady.current = false;
+            setSelectedId(selected?.song.id);
+            setFilter(next);
+          }} />} />}
         <div className="music-export-library">
-          {songs.length ? <div className="music-songs music-songs--list" role="list" aria-label="Audio to export">
-            {songs.map(({ song, asset, label }) => <div role="listitem" key={song.id} className={`music-song music-song--playable${selected?.song.id === song.id ? " music-song--selected" : ""}`}>
+          {visible.length ? <div className="music-songs music-songs--list" role="list" aria-label="Audio to export">
+            {visible.map(({ song, asset, label }) => <div role="listitem" key={song.id} className={`music-song music-song--playable${selected?.song.id === song.id ? " music-song--selected" : ""}`}>
               <button type="button" className="music-song__select" aria-label={`Export ${song.speech ? "speech" : "song"} ${label}`} aria-pressed={selected?.song.id === song.id} onClick={() => { playWhenReady.current = false; setSelectedId(song.id); }}>
                 <span className="music-song__art" aria-hidden="true">{song.speech ? <Mic16 /> : <Audio16 />}</span>
                 <span className="music-song__info"><strong>{label}</strong><span>{song.speech ? speechPreview(song.speech) : song.style}</span></span>
@@ -125,7 +135,7 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
           <MusicPlaybackControls title={selected.song.title} folderPath={folderPath} coverRelativePath={selected.song.coverRelativePath} playing={playing} position={position} duration={duration} volume={volume}
             mastering={{ enabled: mastering.enabled, disabled: choosing || !mastering.templates.length,
               onToggle: () => selectMastering(mastering.enabled ? "" : mastering.defaultTemplate) }}
-            canPlay={Boolean(url)} canNavigate={Boolean(songs.length)} canSeek={Boolean(url && duration)}
+            canPlay={Boolean(url)} canNavigate={visible.length > 1} canSeek={Boolean(url && duration)}
             onToggle={() => { if (playing) audio.current?.pause(); else void play(); }}
             onPrevious={() => move(-1)} onNext={() => move(1)} onVolume={setVolume}
             onSeek={(value) => { if (audio.current) audio.current.currentTime = value; setPosition(value); }} />
@@ -177,7 +187,7 @@ export function MusicExportView({ config, folderPath }: { config: ProjectConfig;
         </div>
         <div className="export-settings__foot"><div className="export-settings__actions">
           {active && <button type="button" className="secondary-button" disabled={job.cancelling || job.progress?.phase === "writing"} onClick={() => cancelExportJob(job.id)}>Cancel export</button>}
-          <button type="button" className="primary-button" disabled={Boolean(blocker) || choosing} onClick={() => void exportSong()}>{choosing ? "Choosing destination…" : "Export…"}</button>
+          <button type="button" className="primary-button" disabled={Boolean(blocker) || choosing} onClick={() => void exportAudio()}>{choosing ? "Choosing destination…" : "Export…"}</button>
         </div></div>
       </section>
     </div>
