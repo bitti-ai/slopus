@@ -340,7 +340,7 @@ function DiagnosticsSetting({ desktop, status, onBackendChange }: { desktop: boo
       }} options={[...(cudaAvailable ? [{ value: "cuda", label: "CUDA" }] : []), { value: "vulkan", label: "Vulkan" }]} />
     </SettingsCard>
     <MemoryLimitsSetting desktop={desktop} />
-    <SettingsCard icon={<Options20 />} header="Enable debug options" description="Show Debug Prompt in scene settings and the image inspector, and Debug Icon Prompt in reference details">
+    <SettingsCard icon={<Options20 />} header="Enable debug options" description="Show Debug Prompt for scenes, images, music and speech, and Debug Icon Prompt in reference details">
       <ToggleSwitch checked={debugEnabled} aria-label="Enable debug options" onChange={saveDebugOptionsEnabled} />
     </SettingsCard>
     <SettingsCard icon={opening ? <Spinner20 className="spin" /> : <TextFile20 />} header="Show log file" actionIcon="external" disabled={!desktop || opening} onClick={() => void reveal()} />

@@ -163,6 +163,16 @@ export function musicSettingsForModel(settings: MusicSettings, modelType: string
     : { ...settings, flow_guidance: 0, flow_sampler };
 }
 
+/** Style is the engine prompt. Lyrics and any input score travel separately. */
+export function musicPrompt(song: MusicSong, composer: string, renderer = composer, abcOnly = false) {
+  const music = musicSettingsForModel(songSettings(song), composer, renderer);
+  if (abcOnly) {
+    music.abc = "";
+    if (music.planning === "off") music.planning = "full";
+  } else if (!music.abc.trim()) music.abc = "";
+  return { prompt: song.style, music };
+}
+
 export function songReference(song: MusicSong, asset: ProjectAsset): ProjectReference {
   if (asset.kind !== "audio" || !asset.relativePath || !asset.durationMs || asset.durationMs < 2000) throw new Error("Generate a song at least two seconds long before creating a reference.");
   return { id: `ref-${crypto.randomUUID()}`, kind: "audio", name: song.title, description: song.style,

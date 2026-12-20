@@ -9,6 +9,7 @@
 - Edit dialogue directly in the Audio panel. Choose a project speaker or create a speaker without a recording from each line’s dropdown. Changes save as you type.
 - When a selected song or speech clip finishes generating in Audio, the idle player loads it so you can press Play to listen.
 - Speech stops after each clip. Music autoplay skips speech clips and continues to the next song in the folder.
+- With debug options enabled, use Debug prompt in Audio to inspect the exact text sent to music and speech generators, including translated dialogue cues, reference transcripts, lyrics and input scores.
 - Add emotion, delivery, pause and action chips to speech scripts and dialogue lines. Slopus translates them for MiniMax H3 and Drama 3.
 - In Audio, choose MiniMax H3 to generate up to 180 seconds of speech. Set the language, delivery and duration. Use the References template to guide up to three voices with recordings, without typing transcripts.
 - Music is now Audio. Drama 3 now supports Vulkan for speech, dialogue and voice references. Pair recordings with transcripts to guide each voice, or use a Lipsync reference to fill in the words.

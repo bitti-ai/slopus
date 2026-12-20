@@ -5,6 +5,7 @@ import { isTauri, readMediaFileUrl } from "../../lib/persistence";
 import { SONG_FILE_TYPES } from "../../lib/songImport";
 import { sheetSagePaths } from "../../lib/upscalers";
 import { SpeechInspector } from "./SpeechInspector";
+import { AudioDebugPrompt } from "./AudioDebugPrompt";
 import { speechGenerators, speechTemplateReady } from "../../lib/speech";
 import { speechPreview } from "../../lib/dialogue";
 import { DRAMA3_MODEL_TYPE, loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
@@ -549,6 +550,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
             </PropSection>
           </div>
           <div className="inspector-actions">
+            <AudioDebugPrompt song={selected} template={template} renderer={renderer?.modelType} supportsScore={supportsScore} />
             {activeWork ? <button type="button" className="primary-button" disabled={activeWork.cancelling || activeWork.status === "encoding"} onClick={() => onCancel(activeWork.id)}><Stop14 aria-hidden="true" />{activeWork.cancelling ? "Cancelling…" : "Cancel"}</button> :
               <div ref={generationControls} className="image-generation-controls image-generation-controls--split">
                 <button type="button" className="primary-button image-generate-button" data-tooltip={generatorStatus.state !== "ready" ? generatorStatus.detail : undefined}

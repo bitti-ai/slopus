@@ -7,6 +7,7 @@ import type { WorkItem } from "../../lib/workQueue";
 import { PropRow, PropSection } from "../ui";
 import { Sparkle16, Stop14 } from "../ui/icons";
 import { DialogueEditor } from "./DialogueEditor";
+import { AudioDebugPrompt } from "./AudioDebugPrompt";
 import { GeneratorSelector } from "./GeneratorSelector";
 import { SliderNumberInput } from "./SliderNumberInput";
 import { UsedGenerator, UsedSeed } from "./UsedGeneration";
@@ -77,6 +78,7 @@ export function SpeechInspector({ song, templates, references, folderPath, work,
       </PropSection>}
     </div>
     <div className="inspector-actions">
+      <AudioDebugPrompt song={song} template={template} />
       {work ? <button type="button" className="primary-button" disabled={work.cancelling || work.status === "encoding"}
         onClick={() => onCancel(work.id)}><Stop14 />{work.cancelling ? "Cancelling…" : "Cancel"}</button>
         : <button type="button" className="primary-button" disabled={Boolean(problem)} data-tooltip={problem}

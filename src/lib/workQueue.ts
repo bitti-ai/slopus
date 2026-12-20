@@ -5,7 +5,7 @@ import { generateLipsync } from "./lipsync";
 import { lipsyncPaths, sheetSagePaths } from "./upscalers";
 import { completeSceneGeneration, sceneInput } from "./sceneHistory";
 import { generatedFilePaths } from "./generationCleanup";
-import { albumCoverPrompt, musicSongSchema, musicSettingsForModel, newSongVariation, songSettings, updateSong, type MusicSong } from "./music";
+import { albumCoverPrompt, musicPrompt, musicSongSchema, newSongVariation, updateSong, type MusicSong } from "./music";
 import { albumCoverGenerator } from "./referenceIconSettings";
 import { musicProviderSetting, templateSupportsMusic } from "./settings";
 import { imageCfgScale } from "./generatorModels";
@@ -368,15 +368,11 @@ export class WorkQueue {
     for (const song of entries) {
       const songId = song.id;
       const id = `music-${crypto.randomUUID()}`;
-      const settings = musicSettingsForModel(songSettings(song), template.modelType, rendererType);
-      if (abcOnly) {
-        settings.abc = "";
-        if (settings.planning === "off") settings.planning = "full";
-      } else if (!settings.abc.trim()) settings.abc = "";
+      const { prompt, music: settings } = musicPrompt(song, template.modelType, rendererType, abcOnly);
       const captured = { generatorId: template.id, rendererId, composerName: template.name, rendererName,
-        style: song.style, steps: song.steps, seed, settings };
+        style: prompt, steps: song.steps, seed, settings };
       const config = structuredClone({ ...current, providerSettings: { ...current.providerSettings, slopfab } });
-      const request: SlopfabGenerationRequest = { jobId: id, prompt: song.style, steps: song.steps, seed: captured.seed,
+      const request: SlopfabGenerationRequest = { jobId: id, prompt, steps: song.steps, seed: captured.seed,
         music: captured.settings, ...(abcOnly ? { musicAbcOnly: true } : {}), frames: 0, canvasWidth: 0, canvasHeight: 0, referencePaths: [] };
       let finish!: () => void;
       const done = new Promise<void>((resolve) => { finish = resolve; });

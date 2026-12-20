@@ -14,7 +14,8 @@ import { parseMusicScore } from "../../lib/musicScore";
 import { SHEETSAGE, saveLocalOtherWeightPaths } from "../../lib/upscalers";
 import { loadAudioWaveform } from "../../lib/audioWaveform";
 import { installH3TestDependencies } from "../../lib/h3TestUtils";
-import { loadGeneratorTemplateSettings, musicTemplates, saveGeneratorTemplateSettings } from "../../lib/settings";
+import { loadGeneratorTemplateSettings, musicTemplates, saveDebugOptionsEnabled, saveGeneratorTemplateSettings } from "../../lib/settings";
+import { prepareSpeech } from "../../lib/speech";
 import type { WorkItem } from "../../lib/workQueue";
 
 vi.mock("../../lib/persistence", async (original) => ({ ...await original<typeof import("../../lib/persistence")>(), isTauri: () => true, readMediaFileUrl: vi.fn(async () => "blob:song") }));
@@ -1024,6 +1025,69 @@ it("plays generated audio and creates a reference for the context-clicked song",
   fireEvent.contextMenu(screen.getByRole("button", { name: "Select First" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Create Reference" }));
   expect(latest.references.at(-1)).toMatchObject({ kind: "audio", name: "First", relativePath: "media/song-a.wav", audio: { startSeconds: 0, durationSeconds: 15 } });
+});
+
+it("shows exact music inputs separately for generation, ABC and the recorded request", () => {
+  const song = newSong();
+  song.style = "  Jazz, muted trumpet\nWarm bass  ";
+  song.settings.lyrics = "[Verse]\nLate again\n";
+  song.status = "completed";
+  song.generation = { generatorId: song.generatorId, style: song.style, settings: { ...song.settings },
+    abc: "X:1\nK:C\nCDEF|", steps: song.steps, seed: 1 };
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  expect(screen.queryByRole("button", { name: "Debug prompt" })).toBeNull();
+  act(() => saveDebugOptionsEnabled(true));
+  fireEvent.click(screen.getByRole("button", { name: "Debug prompt" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Debug prompt" }));
+  expect(dialog.getByLabelText("Style prompt").textContent).toBe(song.style);
+  const lyrics = dialog.getByLabelText("Lyrics");
+  expect(lyrics.textContent).toBe(song.settings.lyrics);
+  fireEvent.keyDown(lyrics, { key: "a", ctrlKey: true });
+  expect(window.getSelection()?.toString()).toBe(song.settings.lyrics);
+  expect(dialog.getByLabelText("ABC score").textContent).toBe(song.generation.abc);
+  fireEvent.click(dialog.getByRole("tab", { name: "Generate ABC" }));
+  expect(dialog.queryByLabelText("ABC score")).toBeNull();
+  expect(dialog.getByLabelText("Lyrics").textContent).toBe(song.settings.lyrics);
+  fireEvent.click(dialog.getByRole("tab", { name: "Last generation" }));
+  expect(dialog.queryByLabelText("ABC score")).toBeNull();
+  expect(dialog.getByLabelText("Style prompt").textContent).toBe(song.generation.style);
+  act(() => saveDebugOptionsEnabled(false));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(generate).not.toHaveBeenCalled();
+  expect(generateAbc).not.toHaveBeenCalled();
+});
+
+it("shows the compiled Drama 3 and H3 requests without decoding recordings or starting generation", () => {
+  saveDebugOptionsEnabled(true);
+  installH3TestDependencies();
+  const templates = loadGeneratorTemplateSettings().templates;
+  const drama = templates.find(item => item.id === "drama3")!;
+  const h3 = templates.find(item => item.id === "minimax-h3-references")!;
+  const song = newSpeech(drama.id);
+  song.style = "Clear voices.";
+  Object.assign(song.speech!, { language: "French", speakerNames: ["Roy", "Mia"],
+    text: "<|speaker:1|> [excited] Bonjour !\n<|speaker:0|> Ah [pause] bon ? [long pause]",
+    voices: [{ speaker: 1, referenceId: "mia", transcript: "  Bonjour.  " }] });
+  render(<Harness initial={{ ...createConfig(), musicSongs: [song] }} />);
+  const open = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Debug prompt" }));
+    return within(screen.getByRole("dialog", { name: "Debug prompt" }));
+  };
+  const first = open();
+  const request = prepareSpeech(song, drama).drama!;
+  expect(first.getByLabelText("Speech prompt").textContent).toBe(request.text);
+  expect(request.text).toBe("<|speaker:1|> [excited] Bonjour !\n<|speaker:0|> Ah [break] bon ? [long-break]");
+  expect(first.getByLabelText("Voice 1 transcript").textContent).toBe("<|speaker:1|> Bonjour.");
+  fireEvent.click(first.getByRole("button", { name: "Close" }));
+  choose("Speech generator", /MiniMax H3 .*References/);
+  const second = open();
+  const prompt = second.getByLabelText("Speech prompt").textContent;
+  expect(prompt).toBe(prepareSpeech(song, h3).h3!.prompt);
+  expect(prompt).toContain("Speaker (S2) has the voice characteristics of <Audio 1>. Clear voices.");
+  expect(prompt).toContain("(S2) says with an excited tone <d>[French] Bonjour !</d>");
+  expect(second.queryByLabelText("Voice 1 transcript")).toBeNull();
+  expect(generateSpeech).not.toHaveBeenCalled();
+  expect(latest.musicSongs![0].speech).toEqual(song.speech);
 });
 
 it("offers H3 speech controls and accepts a voice clip without a transcript", () => {
