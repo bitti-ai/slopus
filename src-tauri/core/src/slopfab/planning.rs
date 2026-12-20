@@ -185,8 +185,8 @@ pub(super) fn validate_generation_controls(request: &GenerationRequest) -> Resul
     if request.steps < limits.min_steps {
         return Err("Generation step count must be at least 2.".into());
     }
-    if request.audio_steps.is_some_and(|steps| !(2..=1_000_000).contains(&steps)) {
-        return Err("Audio step count must be a whole number from 2 to 1000000.".into());
+    if request.audio_refine_steps.is_some_and(|steps| !(0..=64).contains(&steps)) {
+        return Err("Audio refinement steps must be a whole number from 0 to 64.".into());
     }
     for shift in [request.video_sigma_shift, request.audio_sigma_shift].into_iter().flatten() {
         if !shift.is_finite() || shift <= 0.0 {

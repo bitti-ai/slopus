@@ -412,13 +412,9 @@ pub(super) mod tests {
             assert_eq!(plan.model_evaluations, steps - 1);
             assert!(plan.description.contains(&format!("capstone locks after {} video updates", (steps - 2).min(4))));
         }
-        // Audio can add joint evaluations without adding any video updates.
-        request.steps = 4;
-        request.audio_steps = Some(17);
-        let plan = resolve_plan(&request, &settings, &ReferenceVideos::default()).unwrap();
-        assert!(plan.model_evaluations > 4);
-        assert!(plan.description.contains("capstone locks after 2 video updates"));
-        request.audio_steps = None;
+        request.audio_refine_steps = Some(1);
+        assert!(resolve_plan(&request, &settings, &ReferenceVideos::default()).unwrap_err().contains("audio refinement"));
+        request.audio_refine_steps = None;
         request.steps = 9;
         request.continuation_path = None;
         assert!(resolve_plan(&request, &settings, &ReferenceVideos::default()).unwrap_err().contains("Previous video"));
@@ -432,7 +428,7 @@ pub(super) mod tests {
         let source = archive(124).into_temp_path();
         let context = archive(56).into_temp_path();
         let request = GenerationRequest { prompt: "Walk forward".into(), frames: 48, steps: 30, seed: 1,
-            canvas_width: 64, canvas_height: 32, audio_steps: Some(17),
+            canvas_width: 64, canvas_height: 32,
             single_shot: Some(SingleShotRequest { ending_prompt: String::new(), ending_path: None }),
             continuation_path: Some(source.to_path_buf()), continuation_overlap_frames: Some(22),
             continuation_from: Some("end".into()), continuation_lock_overlap: true,

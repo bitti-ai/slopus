@@ -1161,7 +1161,7 @@ mod tests {
             continuation_overlap_frames: Some(39),
             continuation_source_frames: Some(85),
             continuation_lock_overlap: true,
-            audio_steps: Some(17),
+            audio_refine_steps: Some(17),
             video_sigma_shift: Some(8.5),
             audio_sigma_shift: Some(2.5),
             generation_effects: Some(serde_json::from_str(include_str!("../../../fixtures/generation-effects.json")).unwrap()),
@@ -1183,7 +1183,7 @@ mod tests {
         assert_eq!(wire["request"]["continuationOverlapFrames"], 39);
         assert_eq!(wire["request"]["continuationSourceFrames"], 85);
         assert_eq!(wire["request"]["continuationLockOverlap"], true);
-        assert_eq!(wire["request"]["audioSteps"], 17);
+        assert_eq!(wire["request"]["audioRefineSteps"], 17);
         assert_eq!(wire["request"]["videoSigmaShift"], 8.5);
         assert_eq!(wire["request"]["audioSigmaShift"], 2.5);
         assert_eq!(wire["request"]["generationEffects"]["color"]["strength"], 0.5);

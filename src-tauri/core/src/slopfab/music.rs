@@ -98,7 +98,7 @@ pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> R
     if request.still_image || request.image_edit.is_some() || request.reference_count() != 0 || !request.refmods.is_empty()
         || request.latent_upscale || request.latent_bridge.is_some() || request.continuation_path.is_some()
         || request.continuation_relative_path.is_some() || request.video_transition.is_some() || request.save_latents_path.is_some()
-        || request.audio_steps.is_some() || request.video_sigma_shift.is_some() || request.audio_sigma_shift.is_some()
+        || request.audio_refine_steps.is_some() || request.video_sigma_shift.is_some() || request.audio_sigma_shift.is_some()
         || request.guidance_scale.is_some() || request.negative_prompt.is_some() || request.generation_effects.is_some()
         || config.animate || config.motion_cache || config.prompt_embedding.is_some()
         || !config.loras.as_ref().map_err(Clone::clone)?.is_empty() {

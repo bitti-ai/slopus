@@ -282,7 +282,7 @@ impl Configuration {
         if !features.sigma_shifts {
             let shifts = self.sigma_shifts.as_ref().map_err(Clone::clone)?;
             if [shifts.video, shifts.audio, shifts.video_override, shifts.audio_override, request.video_sigma_shift, request.audio_sigma_shift].iter().any(Option::is_some)
-                || request.audio_steps.is_some() || self.sampling_preset.as_ref().map_err(Clone::clone)?.is_some() {
+                || request.audio_refine_steps.is_some() || self.sampling_preset.as_ref().map_err(Clone::clone)?.is_some() {
                 return Err(format!("{} uses its own sampling schedule without H3 overrides.", features.label));
             }
         }
@@ -310,7 +310,7 @@ impl Configuration {
                 || request.continuation_path.is_some() || request.continuation_relative_path.is_some()
                 || request.save_latents_path.is_some() || request.keystone_path.is_some()
                 || request.video_transition.is_some() || !request.reference_video_ids.is_empty()
-                || !request.reference_audio_ids.is_empty() || request.audio_steps.is_some()
+                || !request.reference_audio_ids.is_empty() || request.audio_refine_steps.is_some()
                 || shifts.audio.is_some() || shifts.audio_override.is_some() || request.audio_sigma_shift.is_some()
                 || self.sampling_preset.as_ref().map_err(Clone::clone)?.is_some() || self.attention != "flash2" {
                 return Err("Krea 2 requires Flash attention and text-to-image generation without audio or H3 conditioning.".into());

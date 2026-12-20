@@ -86,7 +86,7 @@ pub struct GenerationRequest {
     pub image_edit_pixels: Option<std::sync::Arc<Vec<u8>>>,
     pub steps: i32,
     #[serde(default)]
-    pub audio_steps: Option<i32>,
+    pub audio_refine_steps: Option<i32>,
     #[serde(default)]
     pub video_sigma_shift: Option<f32>,
     #[serde(default)]

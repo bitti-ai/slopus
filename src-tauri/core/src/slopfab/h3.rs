@@ -107,7 +107,7 @@ pub(super) fn configure_request(
             shifts.audio_override.or(request.audio_sigma_shift).or(shifts.audio), sampling.sampler.as_deref(), sampling.scheduler.as_deref())?;
     }
     // Sampling presets replace overrides, so apply the audio setting afterward.
-    api.set_audio_steps(handle, request.audio_steps.map(|steps| if legacy_h3 { steps - 1 } else { steps }).unwrap_or(0))?;
+    api.set_audio_refinement(handle, request.audio_refine_steps.unwrap_or(0))?;
     if let Some(cfg) = &crate::models::generator_features(&configuration.model_type).cfg {
         let negative = request.negative_prompt.as_deref().unwrap_or("");
         if configuration.model_type == "krea2" {
@@ -179,9 +179,7 @@ pub(super) fn configure_request(
         api.set_reference_cache(handle, true)?;
     }
     let lock_overlap = request.continuation_path.is_some() && (request.single_shot.is_some() || request.continuation_lock_overlap);
-    let independent_audio = request.audio_steps.is_some_and(|steps| steps != video_steps);
-    // Overlap locking and different audio/video step counts require full evaluations.
-    api.set_motion_cache(handle, configuration.motion_cache && preset.is_none() && request.image_edit.is_none() && !lock_overlap && !independent_audio && request.latent_bridge.is_none() && request.single_shot.is_none() && source_noise.is_none())?;
+    api.set_motion_cache(handle, configuration.motion_cache && preset.is_none() && request.image_edit.is_none() && !lock_overlap && request.latent_bridge.is_none() && request.single_shot.is_none() && source_noise.is_none())?;
     if let Some(bridge) = &request.latent_bridge {
         api.set_latent_bridge_files(handle,
             request.bridge_left_path.as_deref().ok_or("Missing left Long Shot archive.")?,

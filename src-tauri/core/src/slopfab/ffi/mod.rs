@@ -211,9 +211,9 @@ impl Api {
     pub fn disable_latent_upscaler_for_test(&mut self) {
         Arc::get_mut(&mut self.inner).expect("configure API before creating handles").disable_latent_upscaler_for_test();
     }
-    pub fn set_audio_steps(&self, r: &RequestHandle, steps: i32) -> Result<(), String> {
+    pub fn set_audio_refinement(&self, r: &RequestHandle, steps: i32) -> Result<(), String> {
         self.check(r)?;
-        self.inner.set_audio_steps(r.pointer.as_ptr(), steps)
+        self.inner.set_audio_refinement(r.pointer.as_ptr(), steps)
     }
     pub fn set_continuation_lock_overlap(&self, r: &RequestHandle, enabled: bool) -> Result<(), String> {
         self.check(r)?;

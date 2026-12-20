@@ -1,12 +1,17 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 18e405b2 (API 1.56.0)
+## Bundled SlopFab 085b02b3 (API 1.57.0)
 
 Windows and Linux use SlopFab commit
-`18e405b252f1503126dca1e09aaface039c3afea`, 174 commits after v0.3.1,
+`085b02b31888c9f9490e5e9b6771fedcb7abfe2d`, 190 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
-Worker protocol 39 supports score-only jobs and separate music renderers. Linux retains Ubuntu 22.04
+Worker protocol 40 carries H3 audio refinement steps. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
+
+Video generation uses `slopfab_request_set_audio_refinement(request, steps, 0.08, 1)`
+for an optional second pass of 1–64 steps on generated H3 audio. Zero disables
+refinement. Older projects start at zero because their audio steps controlled
+the original sampling schedule.
 
 Drama 3 uses the desktop GPU backend for reference encoding, synthesis and decoding.
 To rebuild the bundled runtime, configure SlopFab with both GPU backends, the C API and

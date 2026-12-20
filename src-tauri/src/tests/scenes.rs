@@ -463,20 +463,29 @@ fn a_scene_is_bounded_to_fifteen_seconds_on_both_the_length_and_the_cuts() {
 }
 
 #[test]
-fn scene_audio_steps_save_and_validate_without_changing_video_steps() {
-    for audio_steps in [None, Some(2), Some(17), Some(1_000_000)] {
+fn old_audio_schedules_never_enable_refinement() {
+    let mut json = serde_json::to_value(scene_fixture()).unwrap();
+    json["generationJobs"][0]["audioSteps"] = serde_json::json!(28);
+    let restored: ProjectConfig = serde_json::from_value(json).unwrap();
+    assert_eq!(restored.generation_jobs[0].audio_refine_steps.unwrap_or(0), 0);
+    assert!(serde_json::to_value(restored).unwrap()["generationJobs"][0].get("audioSteps").is_none());
+}
+
+#[test]
+fn scene_audio_refine_steps_save_and_validate_without_changing_video_steps() {
+    for audio_refine_steps in [None, Some(0), Some(1), Some(17), Some(64)] {
         let mut config = scene_fixture();
         config.generation_jobs[0].steps = Some(28);
-        config.generation_jobs[0].audio_steps = audio_steps;
+        config.generation_jobs[0].audio_refine_steps = audio_refine_steps;
         let folder = tempfile::tempdir().unwrap();
         write_project(folder.path(), &config).unwrap();
         let restored = read_project(folder.path()).unwrap().config;
-        assert_eq!(restored.generation_jobs[0].audio_steps, audio_steps);
+        assert_eq!(restored.generation_jobs[0].audio_refine_steps, audio_refine_steps);
         assert_eq!(restored.generation_jobs[0].steps, Some(28));
     }
-    for audio_steps in [0, 1, 1_000_001] {
+    for audio_refine_steps in [-1, 65] {
         let mut config = scene_fixture();
-        config.generation_jobs[0].audio_steps = Some(audio_steps);
+        config.generation_jobs[0].audio_refine_steps = Some(audio_refine_steps);
         assert!(validate_and_normalize_config(config).is_err());
     }
 }

@@ -133,8 +133,8 @@ fn validate_jobs(jobs: &mut [GenerationJob]) -> Result<(), String> {
                 job.id, limits.min_steps
             ));
         }
-        if job.audio_steps.is_some_and(|steps| !(2..=1_000_000).contains(&steps)) {
-            return Err(format!("Scene '{}' must use 2 to 1000000 audio steps.", job.id));
+        if job.audio_refine_steps.is_some_and(|steps| !(0..=64).contains(&steps)) {
+            return Err(format!("Scene '{}' must use 0 to 64 audio refinement steps.", job.id));
         }
         if let Some(effects) = &job.generation_effects { effects.validate()?; }
         for shift in [job.video_sigma_shift, job.audio_sigma_shift].into_iter().flatten() {

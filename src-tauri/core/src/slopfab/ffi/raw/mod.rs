@@ -137,7 +137,7 @@ pub struct Api {
     set_continuation_regenerate_frames: Option<unsafe extern "C" fn(*mut Request, i32) -> i32>,
     set_video_transition: Option<unsafe extern "C" fn(*mut Request, i32) -> i32>,
     set_steps: unsafe extern "C" fn(*mut Request, i32) -> i32,
-    set_audio_steps: Option<unsafe extern "C" fn(*mut Request, i32) -> i32>,
+    set_audio_refinement: Option<unsafe extern "C" fn(*mut Request, i32, f32, i32) -> i32>,
     set_latent_upscaler: Option<unsafe extern "C" fn(*mut Request, *const c_char, f32, i32) -> i32>,
     set_sampling_settings: Option<unsafe extern "C" fn(*mut Request, *const c_char) -> i32>,
     set_seed: unsafe extern "C" fn(*mut Request, u64) -> i32,
@@ -276,8 +276,8 @@ impl Api {
                 set_latent_upscaler: library
                     .get::<unsafe extern "C" fn(*mut Request, *const c_char, f32, i32) -> i32>(b"slopfab_request_set_latent_upscaler\0")
                     .ok().map(|symbol| *symbol),
-                set_audio_steps: library
-                    .get::<unsafe extern "C" fn(*mut Request, i32) -> i32>(b"slopfab_request_set_audio_steps\0")
+                set_audio_refinement: library
+                    .get::<unsafe extern "C" fn(*mut Request, i32, f32, i32) -> i32>(b"slopfab_request_set_audio_refinement\0")
                     .ok().map(|symbol| *symbol),
                 set_sampling_settings: library
                     .get::<unsafe extern "C" fn(*mut Request, *const c_char) -> i32>(b"slopfab_request_set_sampling_settings\0")
@@ -656,11 +656,12 @@ impl Api {
     pub fn disable_latent_upscaler_for_test(&mut self) {
         self.set_latent_upscaler = None;
     }
-    pub fn set_audio_steps(&self, r: *mut Request, steps: i32) -> Result<(), String> {
-        let Some(set) = self.set_audio_steps else {
-            return if steps == 0 { Ok(()) } else { Err("Separate audio steps require SlopFab API 1.21 or later. Update the generation runtime.".into()) };
+    pub fn set_audio_refinement(&self, r: *mut Request, steps: i32) -> Result<(), String> {
+        let Some(set) = self.set_audio_refinement else {
+            return if steps == 0 { Ok(()) } else { Err("Audio refinement requires SlopFab API 1.57 or later. Update the generation runtime.".into()) };
         };
-        self.error(unsafe { set(r, steps) })
+        // SlopFab defaults for refinement strength and spatial downsampling.
+        self.error(unsafe { set(r, steps, 0.08, 1) })
     }
     pub fn set_seed(&self, r: *mut Request, v: u64) -> Result<(), String> {
         self.error(unsafe { (self.set_seed)(r, v) })

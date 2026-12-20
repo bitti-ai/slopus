@@ -587,7 +587,7 @@ fn krea_plans_turbo_and_raw_on_cuda_and_vulkan() {
         request.reference_paths.push("apple.png".into());
         assert!(configuration.validate_inputs(&request).unwrap_err().contains("image references"));
         request.reference_paths.clear();
-        request.audio_steps = Some(4);
+        request.audio_refine_steps = Some(4);
         assert!(configuration.validate_inputs(&request).unwrap_err().contains("without audio"));
     }
 }
@@ -652,22 +652,25 @@ fn moss_planning_uses_image_family_and_shared_request_pipeline() {
 }
 
 #[test]
-fn audio_steps_override_and_reset_reach_planning_and_execution() {
+fn audio_refinement_and_reset_reach_planning_and_execution() {
     let mut configuration = Configuration::from_settings(&BTreeMap::new());
+    configuration.models[4].2 = Some("audio-vae.safetensors".into());
     configuration.motion_cache = true;
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
     let api = ffi::Api::load(&path).unwrap();
     for purpose in [RequestPurpose::Plan, RequestPurpose::Generate] {
         let handle = RequestHandle::new(&api).unwrap();
         let mut request = GenerationRequest { prompt: "Ocean waves".into(), frames: 48, steps: 4,
-            audio_steps: Some(7), seed: 1, canvas_width: 64, canvas_height: 32, ..Default::default() };
+            audio_refine_steps: Some(7), seed: 1, canvas_width: 64, canvas_height: 32, ..Default::default() };
         configure_request(&api, &handle, &request, &configuration, ComputePlatform::Cuda13, purpose, &ReferenceVideos::default()).unwrap();
-        assert!(api.resolve(&handle).unwrap().num_model_evaluations >= 6);
-        request.audio_steps = None;
-        configure_request(&api, &handle, &request, &configuration, ComputePlatform::Cuda13, purpose, &ReferenceVideos::default()).unwrap();
-        assert_eq!(api.resolve(&handle).unwrap().num_model_evaluations, 3);
-        for steps in [0, 1, 1_000_001] {
-            request.audio_steps = Some(steps);
+        assert_eq!(api.resolve(&handle).unwrap().num_model_evaluations, 10);
+        for steps in [None, Some(0), Some(1), Some(64)] {
+            request.audio_refine_steps = steps;
+            configure_request(&api, &handle, &request, &configuration, ComputePlatform::Cuda13, purpose, &ReferenceVideos::default()).unwrap();
+            assert_eq!(api.resolve(&handle).unwrap().num_model_evaluations, 3 + steps.unwrap_or(0));
+        }
+        for steps in [-1, 65] {
+            request.audio_refine_steps = Some(steps);
             assert!(validate_generation_controls(&request).is_err());
         }
     }
@@ -1012,7 +1015,7 @@ fn metadata_checkpoint(path: &std::path::Path, metadata: serde_json::Value) {
 }
 
 #[test]
-fn keystone_lock_uses_checkpoint_video_updates_instead_of_requested_or_joint_steps() {
+fn keystone_lock_uses_checkpoint_video_updates_instead_of_requested_steps() {
     let root = tempfile::tempdir().unwrap();
     let transformer = root.path().join("short-grid.safetensors");
     metadata_checkpoint(&transformer, serde_json::json!({
@@ -1024,14 +1027,14 @@ fn keystone_lock_uses_checkpoint_video_updates_instead_of_requested_or_joint_ste
     let source = continuation::tests::archive(124).into_temp_path();
     let context = continuation::tests::archive(56).into_temp_path();
     let request = GenerationRequest { prompt: "A quiet harbour.".into(), frames: 48, steps: 20,
-        audio_steps: Some(17), canvas_width: 64, canvas_height: 32,
+        canvas_width: 64, canvas_height: 32,
         single_shot: Some(types::SingleShotRequest { ending_prompt: String::new(), ending_path: None }),
         continuation_path: Some(source.to_path_buf()), continuation_overlap_frames: Some(22),
         continuation_lock_overlap: true, keystone_path: Some(context.to_path_buf()), ..Default::default() };
     for purpose in [RequestPurpose::Plan, RequestPurpose::Generate] {
         let handle = RequestHandle::new(&api).unwrap();
         configure_request(&api, &handle, &request, &configuration, ComputePlatform::Cuda13, purpose, &ReferenceVideos::default()).unwrap();
-        assert!(api.resolve(&handle).unwrap().num_model_evaluations > 4);
+        assert_eq!(api.resolve(&handle).unwrap().num_model_evaluations, 2);
         assert!(api.describe(&handle).unwrap().contains("capstone locks after 1 video updates"));
     }
 }
