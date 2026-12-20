@@ -20,6 +20,7 @@ mod latent_upscale;
 mod lcs;
 mod lcs_fingerprint;
 mod h3;
+pub mod speech;
 pub mod music;
 mod music_score;
 mod icons;

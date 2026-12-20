@@ -735,6 +735,14 @@ impl Api {
         let set = self.set_vulkan_arithmetic.ok_or("Portable Vulkan requires SlopFab API 1.38 or newer.")?;
         self.error(unsafe { set(r, 1) })
     }
+    pub fn set_h3_speech(&self, r: *mut Request) -> Result<(), String> {
+        unsafe {
+            let set = self._library.get::<unsafe extern "C" fn(*mut Request) -> i32>(
+                b"slopus_request_h3_speech_v1\0"
+            ).map_err(|_| "This SlopFab runtime lacks MiniMax H3 speech support.")?;
+            self.error(set(r))
+        }
+    }
     pub fn set_model_family(&self, r: *mut Request, family: &str) -> Result<(), String> {
         let set = self.set_model_family.ok_or("This model requires a newer SlopFab runtime. Update the machine running generation.")?;
         let value = CString::new(family).map_err(|_| "Invalid model family.")?;

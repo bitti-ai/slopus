@@ -2,6 +2,7 @@
 
 ## 0.4.4
 
+- In Audio, choose MiniMax H3 for short speech clips with language, delivery and duration controls. Use the References template to guide up to three voices with recordings, without typing transcripts.
 - Music is now Audio. Choose New speech to generate a voice or dialogue with Drama 3 on local CUDA. Pair recordings with transcripts to guide each voice, or use a Lipsync reference to fill in the words. Songs and speech share playback and export.
 - Set separate VRAM and RAM limits in Settings → Diagnostics to emulate smaller machines during local CUDA generation. Restart Slopus to apply changes.
 - Choose a SlopFab mastering template in Music export and switch between the original and mastered sound in the player. Export saves the version you hear.

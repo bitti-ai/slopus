@@ -297,6 +297,10 @@ impl Api {
     pub fn set_vulkan_portable(&self, r: &RequestHandle) -> Result<(), String> {
         self.check(r)?; self.inner.set_vulkan_portable(r.pointer.as_ptr())
     }
+    pub fn set_h3_speech(&self, r: &RequestHandle) -> Result<(), String> {
+        self.check(r)?;
+        self.inner.set_h3_speech(r.pointer.as_ptr())
+    }
     pub fn set_model_family(&self, r: &RequestHandle, family: &str) -> Result<(), String> {
         self.check(r)?;
         self.inner.set_model_family(r.pointer.as_ptr(), family)

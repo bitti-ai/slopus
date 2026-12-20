@@ -1,5 +1,5 @@
 import { effectiveLoras, loraSnapshot } from "./loras";
-import { generateSpeech, speechProblem, speechTemplateReady } from "./speech";
+import { generateSpeech, prepareSpeech, speechGeneratorName, speechProblem } from "./speech";
 import { importSong } from "./songImport";
 import { generateLipsync } from "./lipsync";
 import { lipsyncPaths, sheetSagePaths } from "./upscalers";
@@ -82,7 +82,7 @@ export interface WorkItem {
 interface PendingWork {
   audioJob?: AbortController;
   songImport?: File;
-  speech?: { template: GeneratorTemplate; settings: NonNullable<MusicSong["speech"]> };
+  speech?: ReturnType<typeof prepareSpeech>;
   lipsync?: ProjectConfig["references"][number];
   lastPreview?: GenerationPreview;
   cancellation?: Promise<void>;
@@ -428,17 +428,16 @@ export class WorkQueue {
 
   enqueueSpeech(session: ProjectSession, songId: string, template: GeneratorTemplate) {
     if (!isTauri()) throw new Error("Speech generation requires the desktop app.");
-    if (!speechTemplateReady(template)) throw new Error("Download the Drama 3 model, codec and tokenizer in Settings > Generators.");
     const config = session.getSnapshot().config;
     const songs = config.musicSongs ?? [];
     const source = songs.find(item => item.id === songId);
     if (!source?.speech) throw new Error("Choose a speech draft.");
     if (this.items.some(item => item.projectKey === projectQueueKey(session.record) && item.sceneId === songId && isWorkActive(item))) return songId;
-    const problem = speechProblem(source.speech, config.references);
+    const problem = speechProblem(source.speech, config.references, template);
     if (problem) throw new Error(problem);
     const song = source.assetId || source.status === "completed" ? newSongVariation(source, songs) : source;
     this.enqueueAudioTrack(session, { ...song, generatorId: template.id },
-      { speech: structuredClone({ template, settings: song.speech! }) });
+      { speech: structuredClone(prepareSpeech(song, template)) });
     return song.id;
   }
 
@@ -1187,7 +1186,7 @@ export class WorkQueue {
     this.patch(id, { status: "generating", detail: speech ? "Preparing speech" : "Decoding song" });
     this.updateScene(work, { status: "generating" }, false);
     const track = speech
-      ? await generateSpeech(speech.settings, speech.template, seed, work.config.references, session.record.folderPath, id, signal,
+      ? await generateSpeech(speech, seed, work.config.references, session.record.folderPath, id, signal,
         fraction => this.patch(id, { detail: fraction >= 0.9 ? "Decoding speech" : "Generating speech", progress: fraction * 0.98 }))
       : await importSong(work.songImport!, session.record.folderPath, id, signal,
         fraction => this.patch(id, { detail: "Transcribing with SheetSage2", progress: 0.05 + fraction * 0.9 }));
@@ -1202,7 +1201,7 @@ export class WorkQueue {
         durationMs, relativePath, createdAt };
       return { ...updateSong(current, sceneId, { status: "completed", assetId: id, error: null,
         ...("abc" in track ? { settings: { ...song.settings, duration, abc: track.abc, planning: "full" as const } }
-          : { speech: { ...speech!.settings, result: { seed, generatorName: speech!.template.name, truncated: track.truncated } } }) }),
+          : { speech: { ...speech!.settings, result: { seed, generatorName: speechGeneratorName(speech!.template), truncated: track.truncated } } }) }),
         assets: [...current.assets, asset] };
     });
     try {

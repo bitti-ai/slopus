@@ -5,7 +5,7 @@ import { isTauri, readMediaFileUrl } from "../../lib/persistence";
 import { SONG_FILE_TYPES } from "../../lib/songImport";
 import { sheetSagePaths } from "../../lib/upscalers";
 import { SpeechInspector } from "./SpeechInspector";
-import { speechTemplateReady } from "../../lib/speech";
+import { speechGenerators, speechTemplateReady } from "../../lib/speech";
 import { DRAMA3_MODEL_TYPE, loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
 import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSpeech, newSong, newSongVariation, removeMusicFolder, songReference, songSettings, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
 import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/workQueue";
@@ -51,7 +51,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const [catalog, setCatalog] = useState(() => loadGeneratorTemplateSettings().templates);
   useEffect(() => subscribeGeneratorTemplates(() => setCatalog(loadGeneratorTemplateSettings().templates)), []);
   const templates = catalog.filter(templateSupportsMusic);
-  const speechTemplates = catalog.filter(item => item.modelType === DRAMA3_MODEL_TYPE);
+  const speechTemplates = speechGenerators(catalog);
   const folders = config.musicFolders ?? [];
   const [folderId, setFolderId] = useState<string | null>(null);
   const currentFolder = folders.find((folder) => folder.id === folderId);

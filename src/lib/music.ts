@@ -29,6 +29,8 @@ export const musicSettingsSchema = z.object({
 }).refine((value) => value.semantic_guidance === 0 || value.semantic_guidance >= 1, "Semantic guidance must be zero (automatic) or at least one.")
   .refine((value) => value.planning !== "off" || !value.abc, "ABC requires full or melody planning.");
 export const speechSettingsSchema = z.object({
+  language: z.string().max(80).optional(),
+  duration: z.number().min(2).max(15).optional(),
   text: z.string().max(30000).default(""),
   voices: z.array(z.object({ referenceId: z.string().min(1), transcript: z.string().max(10000) })).max(16).default([]),
   maxFrames: z.number().int().min(1).max(8192).default(2048),

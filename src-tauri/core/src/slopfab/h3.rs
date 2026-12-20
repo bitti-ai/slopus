@@ -295,12 +295,16 @@ fn blank_image_reference(
         || !request.refmods.is_empty() {
         return Ok(None);
     }
+    blank_reference_image().map(Some)
+}
+
+pub(super) fn blank_reference_image() -> Result<tempfile::TempPath, String> {
     let mut file = tempfile::Builder::new().prefix("slopus-h3-reference-").suffix(".ppm")
         .tempfile().map_err(|error| format!("Could not prepare image reference: {error}"))?;
     // PPM is supported by the runtime on every platform without external codecs.
     file.write_all(b"P6\n64 64\n255\n").and_then(|()| file.write_all(&[255; 64 * 64 * 3]))
         .map_err(|error| format!("Could not write image reference: {error}"))?;
-    Ok(Some(file.into_temp_path()))
+    Ok(file.into_temp_path())
 }
 
 pub(super) fn attach_references(

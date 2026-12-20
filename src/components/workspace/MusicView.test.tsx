@@ -12,6 +12,7 @@ import { readMediaFileUrl } from "../../lib/persistence";
 import { parseMusicScore } from "../../lib/musicScore";
 import { SHEETSAGE, saveLocalOtherWeightPaths } from "../../lib/upscalers";
 import { loadAudioWaveform } from "../../lib/audioWaveform";
+import { installH3TestDependencies } from "../../lib/h3TestUtils";
 import { loadGeneratorTemplateSettings, musicTemplates, saveGeneratorTemplateSettings } from "../../lib/settings";
 import type { WorkItem } from "../../lib/workQueue";
 
@@ -921,6 +922,36 @@ it("plays generated audio and creates a reference for the context-clicked song",
   fireEvent.contextMenu(screen.getByRole("button", { name: "Select First" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Create Reference" }));
   expect(latest.references.at(-1)).toMatchObject({ kind: "audio", name: "First", relativePath: "media/song-a.wav", audio: { startSeconds: 0, durationSeconds: 15 } });
+});
+
+it("offers H3 speech controls and accepts a voice clip without a transcript", () => {
+  installH3TestDependencies();
+  const settings = loadGeneratorTemplateSettings();
+  const refs = settings.templates.find(item => item.id === "minimax-h3-references")!;
+  refs.paths.transformer = "D:/ref2va.safetensors";
+  saveGeneratorTemplateSettings(settings);
+  const project = createConfig();
+  project.references = [{ id: "guest", kind: "audio", relativePath: "references/guest.wav",
+    name: "Guest", description: "", intendedUse: [], createdAt: project.createdAt, audio: { startSeconds: 0, durationSeconds: 3 } }];
+  render(<Harness initial={project} />);
+  fireEvent.click(within(screen.getByRole("toolbar", { name: "Audio tools" })).getByRole("button", { name: "New speech" }));
+  const inspector = within(screen.getByLabelText("Speech settings"));
+  choose("Speech generator", /MiniMax H3 .*References/);
+  fireEvent.change(inspector.getByLabelText("Speech script"), { target: { value: "Bonjour !" } });
+  fireEvent.change(inspector.getByLabelText("Speech language"), { target: { value: "French" } });
+  fireEvent.change(inspector.getByLabelText("Voice and delivery"), { target: { value: "Cheerful" } });
+  choose("Voice reference", /Guest/);
+  expect(inspector.queryByLabelText("Speaker 0 transcript")).toBeNull();
+  const submit = inspector.getByRole("button", { name: "Generate" });
+  expect(submit).toBeEnabled();
+  fireEvent.click(submit);
+  const draft = latest.musicSongs![0];
+  expect(generateSpeech).toHaveBeenCalledWith(draft.id, expect.objectContaining({ id: refs.id }));
+  expect(draft).toMatchObject({ style: "Cheerful", speech: { text: "Bonjour !", language: "French", voices: [{ referenceId: "guest", transcript: "" }] } });
+  choose("Speech generator", /Drama 3/);
+  expect(inspector.getByLabelText("Speaker 0 transcript")).toBeInTheDocument();
+  expect(inspector.queryByLabelText("Voice and delivery")).toBeNull();
+  expect(submit).toBeDisabled();
 });
 
 it("creates a speech draft with a right-panel generator and paired voice transcripts", () => {

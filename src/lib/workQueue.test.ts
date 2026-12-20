@@ -2475,6 +2475,47 @@ describe("speech generation", () => {
     transformer: "D:/model.safetensors", audioVae: "D:/codec.safetensors", tokenizer: "D:/tokenizer.json" } });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("queues H3 dialogue with local voice conditioning and saves the real generator and duration", async () => {
+    const { queue, first } = setup();
+    const template = { ...createGeneratorTemplate("References"), id: "minimax-h3-references",
+      paths: { ...EMPTY_ENGINE_SETTINGS, transformer: "D:/ref2va.safetensors", audioVae: "D:/audio.safetensors",
+        videoVae: "D:/video.safetensors", textEncoder: "D:/encoder.safetensors" } };
+    const draft = newSpeech(template.id);
+    draft.seed = 123;
+    draft.style = "Whisper softly.";
+    Object.assign(draft.speech!, { text: "<|speaker:0|>Hello! <|speaker:1|>Good morning.", duration: 5,
+      voices: [{ referenceId: "a", transcript: "" }, { referenceId: "b", transcript: "" }] });
+    first.update(current => ({ ...current, musicSongs: [draft], references: ["a", "b"].map(id => ({
+      id, kind: "audio" as const, sourcePath: `D:/${id}.wav`, name: id, description: "", intendedUse: [],
+      createdAt: current.createdAt, audio: { startSeconds: 1, durationSeconds: 2 } })) }));
+    vi.stubGlobal("OfflineAudioContext", class {
+      async decodeAudioData() {
+        return { sampleRate: 32000, length: 32000 * 4, numberOfChannels: 1,
+          getChannelData: () => new Float32Array(32000 * 4).fill(0.25, 32000) };
+      }
+    });
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "read_external_media_file") return new ArrayBuffer(16);
+      if (command !== "generate_speech") return;
+      const bytes = args as Uint8Array;
+      const offset = new DataView(bytes.buffer).getUint32(0, true) + 4;
+      const input = JSON.parse(new TextDecoder().decode(bytes.slice(4, offset)));
+      expect(input).toMatchObject({ engine: "h3", seed: 123, steps: 9, duration: 5, voices: [64000, 64000],
+        provider: { options: { transformer: template.paths.transformer, videoVae: template.paths.videoVae, textEncoder: template.paths.textEncoder } } });
+      expect(input.prompt).toContain("Whisper softly.");
+      expect(input.prompt).toContain("<Audio 2>");
+      expect(input.prompt).toContain("(S2) says <d>[English] Good morning.</d>");
+      expect(bytes.length - offset).toBe(128000 * 4);
+      expect(new DataView(bytes.buffer).getFloat32(offset, true)).toBe(0.25);
+      return { relativePath: "media/generated/speech.wav", durationMs: 5167, truncated: false };
+    });
+    expect(queue.enqueueSpeech(first, draft.id, template)).toBe(draft.id);
+    await waitFor(() => expect(queue.getSnapshot()[0]).toMatchObject({ kind: "speech", status: "completed" }));
+    const config = first.getSnapshot().config;
+    expect(config.musicSongs![0].speech?.result).toEqual({ generatorName: "MiniMax H3 · References", seed: 123, truncated: false });
+    expect(config.assets.find(asset => asset.id === config.musicSongs![0].assetId)?.durationMs).toBe(5167);
+  });
+
   it("sends trimmed mono audio with the transcript and saves a playable take with its settings", async () => {
     const { queue, first } = setup();
     const draft = newSpeech("drama3");

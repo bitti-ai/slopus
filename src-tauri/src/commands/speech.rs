@@ -1,5 +1,6 @@
 use crate::{media::artifacts::generated_file_stem, project::paths::ProjectRoot};
 use serde::Deserialize;
+use slopus_core::slopfab::speech as h3;
 use std::{
     ffi::{c_char, c_void, CStr, CString},
     path::Path,
@@ -56,18 +57,27 @@ type Generate = unsafe extern "C" fn(
     extern "C" fn(*mut c_void, *const f32, usize, bool, *const c_char),
 );
 
-struct Call<'a> {
-    progress: &'a dyn Fn(f64) -> bool,
-    result: Result<(Vec<u8>, usize, bool), String>,
+#[derive(Deserialize)]
+#[serde(tag = "engine")]
+enum SpeechRequest {
+    #[serde(rename = "h3")]
+    H3(h3::H3Speech),
+    #[serde(rename = "drama3")]
+    Drama3(Options),
 }
 
-// A length-prefixed UTF-8 request followed by mono 44.1 kHz PCM for each
+struct Call<'a> {
+    progress: &'a dyn Fn(f64) -> bool,
+    result: Result<(Vec<u8>, u64, bool), String>,
+}
+
+// A length-prefixed UTF-8 request followed by mono PCM for each
 // reference. Large scripts and voice recordings stay out of HTTP headers.
 fn generate(
     library: &Path,
     body: &[u8],
     progress: &dyn Fn(f64) -> bool,
-) -> Result<(Vec<u8>, usize, bool), String> {
+) -> Result<(Vec<u8>, u64, bool), String> {
     extern "C" fn report(ptr: *mut c_void, value: f64) -> bool {
         let call = unsafe { &*ptr.cast::<Call>() };
         (call.progress)(value)
@@ -86,7 +96,13 @@ fn generate(
                 .into_owned())
         } else {
             let bytes = unsafe { std::slice::from_raw_parts(samples.cast(), count * 4) };
-            super::artifacts::music_wav(bytes, 1, RATE).map(|wav| (wav, count, truncated))
+            super::artifacts::music_wav(bytes, 1, RATE).map(|wav| {
+                (
+                    wav,
+                    (count as u64 * 1000 + u64::from(RATE / 2)) / u64::from(RATE),
+                    truncated,
+                )
+            })
         };
     }
 
@@ -96,7 +112,17 @@ fn generate(
     let (json, mut pcm) = data
         .split_at_checked(u32::from_le_bytes(*length) as usize)
         .ok_or("Incomplete speech request.")?;
-    let o: Options = serde_json::from_slice(json).map_err(|e| e.to_string())?;
+    let o = match serde_json::from_slice(json).map_err(|e| e.to_string())? {
+        SpeechRequest::Drama3(options) => options,
+        SpeechRequest::H3(options) => {
+            let audio = h3::generate(library, options, pcm, progress)?;
+            let duration =
+                (audio.len() as u64 * 500 + u64::from(h3::RATE / 2)) / u64::from(h3::RATE);
+            let bytes: Vec<_> = audio.into_iter().flat_map(f32::to_le_bytes).collect();
+            return super::artifacts::music_wav(&bytes, 2, h3::RATE)
+                .map(|wav| (wav, duration, false));
+        }
+    };
     if o.text.trim().is_empty()
         || o.text.len() > 1024 * 1024
         || o.voices.len() > 16
@@ -190,19 +216,89 @@ pub(crate) async fn generate_speech(
         let root = ProjectRoot::open(&folder)?;
         let filename = format!("{id}.wav");
         let path = root.directory("media/generated")?.join(&filename);
-        if path.exists() { return Err("This speech file already exists.".into()); }
-        let (wav, count, truncated) = generate(&crate::default_dll_path(), &body, progress)?;
-        if !progress(1.) { return Err("Speech generation cancelled.".into()); }
+        if path.exists() {
+            return Err("This speech file already exists.".into());
+        }
+        let (wav, duration_ms, truncated) = generate(&crate::default_dll_path(), &body, progress)?;
+        if !progress(1.) {
+            return Err("Speech generation cancelled.".into());
+        }
         crate::storage::atomic::write_atomically(&path, &wav)?;
-        Ok(serde_json::json!({"relativePath": format!("media/generated/{filename}"),
-            "durationMs": (count as f64 * 1000.0 / RATE as f64).round() as u64, "truncated": truncated}))
-    }).await
+        Ok(
+            serde_json::json!({"relativePath": format!("media/generated/{filename}"),
+            "durationMs": duration_ms, "truncated": truncated}),
+        )
+    })
+    .await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    #[ignore = "requires local H3 weights and SLOPUS_H3_WEIGHTS"]
+    fn h3_speech_with_and_without_voice() {
+        let root = std::path::PathBuf::from(std::env::var("SLOPUS_H3_WEIGHTS").unwrap());
+        let library = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../lib/slopfab")
+            .join(if cfg!(windows) {
+                "slopfab.dll"
+            } else {
+                "libslopfab.so"
+            });
+        let mut reference = Vec::new();
+        for (transformer, speaker, line) in [
+            (
+                "MiniMax_H3_FL2VA_pruned_nvfp4",
+                "",
+                "Please remember to bring your umbrella tomorrow morning.",
+            ),
+            (
+                "minimax_h3_ref2va_pruned_nvfp4",
+                "Speaker (S1) has the voice characteristics of <Audio 1>. ",
+                "The last train leaves the station at seven tonight.",
+            ),
+        ] {
+            let mut provider = json!({"enabled":true, "options":{
+                "modelType":"minimax-h3", "attention":"sage2",
+                "transformer":root.join(format!("transformer/{transformer}.safetensors")),
+                "textEncoder":root.join("text_encoder/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"),
+                "audioVae":root.join("vae/minimax_h3_audio_vae_fp32.safetensors")
+            }});
+            if !reference.is_empty() {
+                provider["options"]["videoVae"] =
+                    json!(root.join("vae/minimax_h3_video_vae_fp16.safetensors"));
+            }
+            let options = json!({
+                "engine":"h3", "provider":provider, "duration":4.5, "steps":9, "seed":42,
+                "prompt":format!("integrated_multimodal_description: [Shot 1] A close-up of a speaker (S1) recording a podcast in a quiet studio. {speaker}Clear, natural speech at an easy conversational pace. (S1) says <d>[English] {line}</d>\n\noverall_soundscape: Pristine close-miked speech, dry and intimate. No background voices, music, or sound effects.\n\nnon_diegetic_music: N/A"),
+                "voices":if reference.is_empty() { vec![] } else { vec![reference.len()/4] }
+            }).to_string();
+            let mut body = (options.len() as u32).to_le_bytes().to_vec();
+            body.extend_from_slice(options.as_bytes());
+            body.extend_from_slice(&reference);
+            let (wav, ms, _) = generate(&library, &body, &|_| true).unwrap();
+            assert!((4000..=5000).contains(&ms));
+            assert_eq!(&wav[22..24], &2u16.to_le_bytes());
+            assert_eq!(&wav[24..28], &h3::RATE.to_le_bytes());
+            if let Some(directory) = std::env::var_os("SLOPUS_H3_TEST_OUTPUT") {
+                std::fs::write(
+                    Path::new(&directory).join(format!("{transformer}.wav")),
+                    &wav,
+                )
+                .unwrap();
+            }
+            reference = wav[44..]
+                .chunks_exact(6)
+                .flat_map(|b| {
+                    (i32::from_le_bytes([0, b[0], b[1], b[2]]) as f32 / 2147483648.).to_le_bytes()
+                })
+                .collect::<Vec<u8>>();
+            assert!(reference.iter().any(|&b| b != 0));
+        }
+    }
 
     #[test]
     fn rejects_incomplete_requests_before_loading_cuda() {
@@ -225,7 +321,7 @@ mod tests {
         let mut reference = Vec::new();
         for text in ["Hello there.", "Good morning."] {
             let options = json!({
-                "text": text, "seed": 42, "temperature": 1.0, "topP": 0.9, "topK": 30, "maxFrames": 48,
+                "engine": "drama3", "text": text, "seed": 42, "temperature": 1.0, "topP": 0.9, "topK": 30, "maxFrames": 48,
                 "model": root.join("drama3_fp8experts_bf16.safetensors"),
                 "codec": root.join("drama3_codec.safetensors"),
                 "tokenizer": root.join("drama3_tokenizer.json"),
@@ -234,9 +330,12 @@ mod tests {
             let mut body = (options.len() as u32).to_le_bytes().to_vec();
             body.extend_from_slice(options.as_bytes());
             body.extend_from_slice(&reference);
-            let (wav, samples, _) = generate(&library, &body, &|_| true).unwrap();
-            assert!(samples > 0);
-            assert_eq!(wav.len(), 44 + 3 * samples);
+            let (wav, duration_ms, _) = generate(&library, &body, &|_| true).unwrap();
+            assert!(duration_ms > 0);
+            assert_eq!(
+                duration_ms,
+                (((wav.len() - 44) / 3) as f64 * 1000. / RATE as f64).round() as u64
+            );
             assert_eq!(&wav[..4], b"RIFF");
             reference = wav[44..]
                 .chunks_exact(3)

@@ -1098,9 +1098,10 @@ export function saveEngineSettings(settings: EngineSettings): void {
 /** The `slopfab` provider setting these paths describe, with blanks dropped so
  *  an unset field falls through to whatever the project (or the Rust default)
  *  already had rather than overwriting it with "". */
-export function engineProviderSetting(settings: EngineSettings, base?: ProviderSetting, attention = defaultGeneratorTemplate().attention, selection = defaultGeneratorTemplate().loras, mode = defaultGeneratorTemplate().mode, additionalSafetensors = defaultGeneratorTemplate().additionalSafetensors, motionCache = defaultGeneratorTemplate().motionCache ?? false, sources = defaultGeneratorTemplate().sources, shifts: SigmaShifts & SamplingChoices & { modelType?: string; editingModel?: boolean; kreaVariant?: "raw" | "turbo"; referenceCache?: boolean } = defaultGeneratorTemplate(), sceneLoras: TemplateLora[] = []): ProviderSetting {
+export function engineProviderSetting(settings: EngineSettings, base?: ProviderSetting, attention = defaultGeneratorTemplate().attention, selection = defaultGeneratorTemplate().loras, mode = defaultGeneratorTemplate().mode, additionalSafetensors = defaultGeneratorTemplate().additionalSafetensors, motionCache = defaultGeneratorTemplate().motionCache ?? false, sources = defaultGeneratorTemplate().sources, shifts: SigmaShifts & SamplingChoices & { modelType?: string; editingModel?: boolean; kreaVariant?: "raw" | "turbo"; referenceCache?: boolean } = defaultGeneratorTemplate(), sceneLoras: TemplateLora[] = [], target: "auto" | "local-speech" = "auto"): ProviderSetting {
+  const localSpeech = target === "local-speech";
   // Resolve again at submission: a queued generator may predate a default encoder change.
-  if (isSharedH3Field(shifts.modelType, "textEncoder")) {
+  if (!localSpeech && isSharedH3Field(shifts.modelType, "textEncoder")) {
     const library = loadGeneratorTemplateSettings().h3Components!;
     const resolved = resolveH3Components({ id: "", name: "", defaultSteps: 20, attention, ...shifts,
       modelType: shifts.modelType!, mode, paths: settings, sources } as GeneratorTemplate, library);
@@ -1113,7 +1114,7 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
       ...("audioVaeId" in shifts ? { audioVae: resolved.sources?.audioVae } : {}) };
   }
   // A LAN worker receives URLs for weights it should download itself.
-  const remote = remoteWorkerSelected();
+  const remote = !localSpeech && remoteWorkerSelected();
   const options: ProviderSetting["options"] = { ...(base?.options ?? {}), attention, inferenceBackend: loadInferenceBackend() };
   const pathFields = generatorPathFields({ modelType: shifts.modelType, mode });
   options.modelType = shifts.modelType ?? MINIMAX_H3_MODEL_TYPE;
@@ -1144,9 +1145,9 @@ export function engineProviderSetting(settings: EngineSettings, base?: ProviderS
   delete options.latentUpscaler;
   delete options.previewVae;
   const previewVae = otherWeightPaths()[TAEH3_URL];
-  if (loadGenerationPreviewsEnabled() && (shifts.modelType ?? "minimax-h3") === "minimax-h3" && previewVae) options.previewVae = previewVae;
+  if (!localSpeech && loadGenerationPreviewsEnabled() && (shifts.modelType ?? "minimax-h3") === "minimax-h3" && previewVae) options.previewVae = previewVae;
   const latentUpscaler = latentUpscalerPath();
-  if (latentUpscaler && !generatorModel(shifts.modelType).musicGeneration && shifts.modelType !== IDEOGRAM_MODEL_TYPE) options.latentUpscaler = latentUpscaler;
+  if (!localSpeech && latentUpscaler && !generatorModel(shifts.modelType).musicGeneration && shifts.modelType !== IDEOGRAM_MODEL_TYPE) options.latentUpscaler = latentUpscaler;
   if (remote && sources) {
     options.workerWeightSources = JSON.stringify(Object.fromEntries(Object.entries(sources)
       .filter(([role, entries]) => entries?.length && pathFields.some(({ id }) => id === role))

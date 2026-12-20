@@ -1,8 +1,8 @@
 import type { MusicSong, SpeechSettings } from "../../lib/music";
 import { isTauri } from "../../lib/persistence";
 import type { ProjectReference } from "../../lib/project";
-import type { GeneratorTemplate } from "../../lib/settings";
-import { referenceTranscript, speechProblem, speechTemplateReady, voiceReference } from "../../lib/speech";
+import { MINIMAX_H3_MODEL_TYPE, type GeneratorTemplate } from "../../lib/settings";
+import { referenceTranscript, speechGeneratorName, speechProblem, speechTemplateReady, supportsVoiceReferences, voiceReference } from "../../lib/speech";
 import type { WorkItem } from "../../lib/workQueue";
 import { ComboBox, PropRow, PropSection } from "../ui";
 import { Delete16, Sparkle16, Stop14 } from "../ui/icons";
@@ -19,6 +19,8 @@ export function SpeechInspector({ song, templates, references, work, edit, gener
   const { voices, result } = speech;
   const busy = Boolean(work);
   const template = templates.find(item => item.id === song.generatorId);
+  const h3 = template?.modelType === MINIMAX_H3_MODEL_TYPE;
+  const canReference = !template || supportsVoiceReferences(template);
   const available = references.filter(voiceReference);
   const update = (patch: Partial<SpeechSettings>) => edit({ speech: { ...speech, ...patch, result: undefined } });
   const chooseVoice = (index: number, id: string) => {
@@ -28,19 +30,33 @@ export function SpeechInspector({ song, templates, references, work, edit, gener
     else next.splice(index, 1);
     update({ voices: next });
   };
-  const missing = !isTauri() ? "Open Slopus on a computer with CUDA to generate speech."
-    : !template ? "Select a speech generator."
-    : !speechTemplateReady(template) ? "Download the model, codec and tokenizer in Settings > Generators > Drama 3." : "";
-  const problem = missing || speechProblem(speech, references);
+  const problem = !isTauri() ? "Open the Slopus desktop app to generate speech."
+    : !template ? "Select a speech generator." : speechProblem(speech, references, template);
   return <>
     <div className="music-inspector__fields">
       <PropSection title="Speech" persistKey="audio.speech">
         <PropRow label="Title"><input className="text-field" aria-label="Speech title" value={song.title} maxLength={200}
           disabled={busy} onChange={event => edit({ title: event.target.value || "New speech" })} /></PropRow>
         <label className="music-prompt">Script
-          <textarea className="text-field" aria-label="Speech script" placeholder="Enter the words to speak. Add cues like [laughs] for delivery."
+          <textarea className="text-field" aria-label="Speech script" placeholder={h3 ? "Enter a short line of dialogue." : "Enter the words to speak. Add cues like [laughs] for delivery."}
             value={speech.text} disabled={busy} maxLength={30000} rows={7} onChange={event => update({ text: event.target.value })} />
         </label>
+        {h3 && <>
+          <PropRow label="Language">
+            <input className="text-field" aria-label="Speech language" placeholder="English" disabled={busy}
+              maxLength={80} value={speech.language ?? ""} onChange={event => update({ language: event.target.value })} />
+          </PropRow>
+          <label className="music-prompt">Voice and delivery
+            <textarea className="text-field" rows={3} disabled={busy} maxLength={10000} aria-label="Voice and delivery"
+              placeholder="A warm, low voice with a gentle Irish accent, speaking slowly." value={song.style}
+              onChange={event => edit({ style: event.target.value })} />
+          </label>
+          <PropRow label="Duration" tooltip="H3 rounds to the nearest supported clip length. Long lines may be cut off.">
+            <SliderNumberInput aria-label="Speech duration" minimum={2} maximum={15} step={0.5} disabled={busy}
+              value={speech.duration ?? 4.5} onCommit={duration => update({ duration })} />
+          </PropRow>
+          <p className="speech-note">Allow about {speech.duration ?? 4.5} seconds for the line, including pauses.</p>
+        </>}
       </PropSection>
       <PropSection title="Voice references" persistKey="audio.speech.voices">
         {voices.map((voice, index) => <div key={index} className="speech-voice">
@@ -51,26 +67,30 @@ export function SpeechInspector({ song, templates, references, work, edit, gener
             <button type="button" className="icon-button" disabled={busy} aria-label={`Remove speaker ${index}`}
               onClick={() => chooseVoice(index, "")}><Delete16 /></button>
           </PropRow>
-          <label className="music-prompt">Transcript
+          {!h3 && <label className="music-prompt">Transcript
             <textarea className="text-field" rows={3} disabled={busy} maxLength={10000} aria-label={`Speaker ${index} transcript`}
               placeholder="Exact words spoken in the clip" value={voice.transcript}
               onChange={event => update({ voices: voices.map((item, i) => i === index ? { ...item, transcript: event.target.value } : item) })} />
-          </label>
+          </label>}
         </div>)}
-        {voices.length < 16 && <PropRow label={voices.length ? "Add voice" : "Reference"}>
+        {canReference && voices.length < (h3 ? 3 : 16) && <PropRow label={voices.length ? "Add voice" : "Reference"}>
           <ComboBox aria-label="Voice reference" disabled={busy || !available.length} value="" placeholder={voices.length ? "Add speaker" : "None"}
             options={available.map(ref => ({ value: ref.id, label: ref.name, description: ref.kind === "lipsync" ? "Lipsync" : ref.kind === "video" ? "Video" : "Audio" }))}
             onChange={value => chooseVoice(voices.length, value)} />
         </PropRow>}
-        <p className="speech-note">{voices.length > 1 ? "Use <|speaker:0|>, <|speaker:1|> and so on in the script to switch voices."
+        {h3 && <p className="speech-note">{canReference
+          ? "Optional. Use 2 to 15 seconds of speech per voice, up to 15 seconds total. No transcript needed."
+          : "Choose MiniMax H3 · References to guide the voice with a recording."}</p>}
+        {(voices.length > 1 || !h3) && <p className="speech-note">{voices.length > 1 ? "Use <|speaker:0|>, <|speaker:1|> and so on in the script to switch voices."
           : available.length ? "Optional. Use the words from the selected clip, up to 30 seconds. Only use voices you have permission to use."
-          : "Optional. Add an audio, video with sound or Lipsync reference in References to guide the voice."}</p>
+          : "Optional. Add an audio, video with sound or Lipsync reference in References to guide the voice."}</p>}
       </PropSection>
       <PropSection title="Generation" persistKey="audio.speech.generation">
         <PropRow label="Generator">
           <GeneratorSelector showLabel={false} aria-label="Speech generator" value={template?.id ?? ""}
             placeholder="Choose a generator" disabled={busy || !templates.length}
-            options={templates.map(item => ({ value: item.id, label: item.name, description: speechTemplateReady(item) ? "Local CUDA" : "Download in Settings" }))}
+            options={templates.map(item => ({ value: item.id, label: speechGeneratorName(item), description: !speechTemplateReady(item) ? "Download in Settings"
+              : item.modelType !== MINIMAX_H3_MODEL_TYPE ? "Local CUDA" : supportsVoiceReferences(item) ? "Local with voice references" : "Local, script only" }))}
             onChange={generatorId => edit({ generatorId })} />
         </PropRow>
         <PropRow label="Seed" tooltip="Use -1 for a random seed.">
@@ -82,16 +102,16 @@ export function SpeechInspector({ song, templates, references, work, edit, gener
           <UsedGenerator id="speech-used-generator" name={result.generatorName} />
           {result.truncated && <p className="speech-note">Speech reached the frame limit. Increase Max frames or shorten the script.</p>}
         </>}
-        <p className="speech-note">{missing || "Runs locally on CUDA."}</p>
+        <p className="speech-note">{problem || (h3 ? "Runs locally with MiniMax H3." : "Runs locally on CUDA.")}</p>
       </PropSection>
-      <PropSection title="Advanced" persistKey="audio.speech.advanced" defaultOpen={false}>
+      {!h3 && <PropSection title="Advanced" persistKey="audio.speech.advanced" defaultOpen={false}>
         {([["temperature", "Temperature", 0, 10, 0.05], ["topK", "Top K", 1, 4096, 1],
           ["topP", "Top P", 0.01, 1, 0.01], ["maxFrames", "Max frames", 1, 8192, 1]] as const).map(([key, label, minimum, maximum, step]) =>
           <PropRow key={key} label={label} tooltip={key === "maxFrames" ? "2048 frames allow about 95 seconds of speech." : undefined}>
             <SliderNumberInput aria-label={`Speech ${label}`} minimum={minimum} maximum={maximum} step={step} disabled={busy}
               value={speech[key]} onCommit={value => update({ [key]: value })} />
           </PropRow>)}
-      </PropSection>
+      </PropSection>}
     </div>
     <div className="inspector-actions">
       {work ? <button type="button" className="primary-button" disabled={work.cancelling || work.status === "encoding"}
