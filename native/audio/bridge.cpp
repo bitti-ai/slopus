@@ -1,4 +1,4 @@
-// Slopfab e4b89cdf. Keep C++ objects and exceptions on this side of the ABI.
+// Slopfab 0260b13c. Keep C++ objects and exceptions on this side of the ABI.
 #include "slopfab/audio/mastering.h"
 #include "slopfab/sheetsage.h"
 #include "slopfab/separate.h"
