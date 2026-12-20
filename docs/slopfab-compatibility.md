@@ -1,9 +1,9 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 3fdcb5df (API 1.56.0)
+## Bundled SlopFab cdfe7396 (API 1.56.0)
 
 Windows and Linux use SlopFab commit
-`3fdcb5df52bc17e6693fbe3e3e1a8a95f80bb3a4`, 164 commits after v0.3.1,
+`cdfe7396abe38d7857df00963c600f1c333757c3`, 165 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
 Worker protocol 39 supports score-only jobs and separate music renderers. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
