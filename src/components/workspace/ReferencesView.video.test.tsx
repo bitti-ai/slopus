@@ -45,6 +45,34 @@ it("shows picked frames as images, keeps unrelated attachments on removal, and c
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; });
 
+it("adds a video from the library background without replacing the selected reference", async () => {
+  Object.assign(window, { __TAURI_INTERNALS__: {} });
+  vi.mocked(invoke).mockResolvedValue([{ kind: "video", name: "Night train.mp4", sourcePath: "D:/Night train.mp4" }]);
+  vi.mocked(inspectReferenceVideo).mockRejectedValueOnce(new Error("Unreadable video")).mockResolvedValue({ durationSeconds: 4, includeAudio: true });
+  let latest = createProjectConfig({ name: "Video", prompt: "", aspectRatio: "16:9", resolution: "416p", targetDurationSeconds: 10 });
+  latest.references = [{ id: "original", name: "Hero", kind: "text", description: "", intendedUse: [], createdAt: latest.createdAt }];
+  const original = latest.references[0];
+  function Harness() {
+    const [config, setConfig] = useState(latest); latest = config;
+    return <ReferencesView folderPath="C:/project" config={config} onChange={setConfig} />;
+  }
+  render(<Harness />);
+  const background = screen.getByRole("region", { name: "Reference library" });
+  const importFromMenu = () => {
+    fireEvent.contextMenu(background);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add file…" }));
+  };
+  importFromMenu();
+  expect(await screen.findByText("Unreadable video")).toBeInTheDocument();
+  expect(latest.references).toEqual([original]);
+  importFromMenu();
+  await waitFor(() => expect(latest.references).toHaveLength(2));
+  expect(parseProjectConfig(latest).references).toMatchObject([
+    { kind: "video", name: "Night train", sourcePath: "D:/Night train.mp4", video: { durationSeconds: 4 } }, original,
+  ]);
+  expect(screen.getByRole("option", { selected: true })).toHaveTextContent("Night train");
+});
+
 it("attaches mixed files through Add file and renders an icon with an enabled refmod", async () => {
   Object.assign(window, { __TAURI_INTERNALS__: {} });
   vi.mocked(invoke).mockResolvedValue([
@@ -126,7 +154,7 @@ it("imports a video, edits its saved trim and soundtrack, then removes its attac
   }
   render(<Harness />);
   expect(screen.queryByRole("button", { name: "Import video" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Add Empty" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add empty" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(latest.references[0]).toMatchObject({ name: "Uncategorized", kind: "text", description: "", intendedUse: [] });
   fireEvent.click(screen.getByRole("button", { name: "Add file" }));

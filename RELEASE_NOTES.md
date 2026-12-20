@@ -2,6 +2,7 @@
 
 ## 0.4.4
 
+- In References, use Add file with nothing selected to create a reference directly. Right-click the library background to add references, select all or change the view.
 - Write multi-speaker dialogue in the right panel in Audio. Name speakers, preview and assign voice references, and reorder lines without typing speaker tags.
 - Add emotion, delivery, pause and action chips to speech scripts and dialogue lines. Slopus translates them for MiniMax H3 and Drama 3.
 - In Audio, choose MiniMax H3 to generate up to 180 seconds of speech. Set the language, delivery and duration. Use the References template to guide up to three voices with recordings, without typing transcripts.

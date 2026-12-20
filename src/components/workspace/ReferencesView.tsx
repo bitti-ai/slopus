@@ -77,6 +77,10 @@ const referenceFile = (folderPath: string, reference: ProjectReference): string 
 };
 
 type LibraryView = "icons" | "details";
+const newReference = (name: string, description = "", type: ReferenceType = "custom", subcategory = ""): ProjectReference => ({
+  id: `ref-${crypto.randomUUID()}`, kind: "text", name, description, content: description || null,
+  intendedUse: type === "custom" ? [] : [type], subcategory, createdAt: new Date().toISOString(),
+});
 type SortKey = "name" | "type" | "contents" | "usedBy";
 const VIEW_KEY = "slopus.references.view";
 const readView = (): LibraryView => {
@@ -252,14 +256,12 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
   // Starts empty on purpose. Seeding it with the instruction text meant an
   // unedited definition shipped "Describe the traits…" to the model as if the
   // user had written it. The guidance lives in the field's placeholder instead.
-  const addTextReference = (name: string, description: string, type: ReferenceType, subcategory = "") => {
-    const id = `ref-${crypto.randomUUID()}`;
-    const reference: ProjectReference = { id, kind: "text", name, description, content: description || null, intendedUse: type === "custom" ? [] : [type], subcategory, createdAt: new Date().toISOString() };
-    onChange({ ...config, references: [reference, ...config.references] });
-    selectOnly(id);
-    return id;
+  const insertReference = (reference: ProjectReference) => {
+    const current = configRef.current;
+    onChange({ ...current, references: [reference, ...current.references] });
+    selectOnly(reference.id);
   };
-  const addEmptyReference = () => addTextReference("Uncategorized", "", "custom");
+  const addEmptyReference = () => insertReference(newReference("Uncategorized"));
   const openReferenceBrowser = () => {
     const visit = ++catalogVisit.current;
     setPickerType("character");
@@ -319,9 +321,9 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
     const remaining = list.filter((id) => !gone.has(id));
     selectOnly(remaining[Math.min(Number.isFinite(at) ? at : 0, remaining.length - 1)]);
   };
-  const addFiles = async (id = selected?.id, imagesOnly = false) => {
+  const addFiles = async (id?: string, imagesOnly = false) => {
     const chosen = configRef.current.references.find((reference) => reference.id === id);
-    if (!chosen || chosen.kind === "lipsync" || chosen.refmods?.length || importingFiles) return;
+    if ((id && !chosen) || chosen?.kind === "lipsync" || chosen?.refmods?.length || importingFiles) return;
     setImportError(null);
     if (!isTauri()) { setImportError("File import is available in the desktop app."); return; }
     setImportingFiles(true);
@@ -333,33 +335,36 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
       // A sound is cited as <Audio N>, never as a subject, so pictures on the
       // same reference would have nothing to belong to.
       const sound = files.find((file) => file.kind === "audio");
-      if (sound && (files.length > 1 || chosen.kind === "video" || referenceImages(chosen).length)) {
+      if (sound && (files.length > 1 || chosen?.kind === "video" || (chosen && referenceImages(chosen).length))) {
         throw new Error("Add a sound to its own reference, without images or a video.");
       }
-      if (chosen.kind === "audio" && !sound) throw new Error("A sound reference can’t hold images or videos. Use another reference.");
+      if (chosen?.kind === "audio" && !sound) throw new Error("A sound reference can’t hold images or videos. Use another reference.");
       const clip = files.find((file) => file.kind === "video");
       const video = clip ? { startSeconds: 0, ...await inspectReferenceVideo(folderPath, clip.sourcePath!) } : undefined;
       if (video && clip?.sourcePath) audioTracks.current.set(clip.sourcePath, video.includeAudio);
       const audio = sound ? await inspectReferenceAudio(folderPath, sound.sourcePath!) : undefined;
-      const current = configRef.current;
-      const target = current.references.find((reference) => reference.id === chosen.id);
+      // Commit a new reference and its files together, only after inspection succeeds.
+      const first = files[0];
+      const name = first.kind === "image" ? first.name : first.name.replace(/\.[^.]+$/, "");
+      const target = chosen ? configRef.current.references.find((reference) => reference.id === chosen.id)
+        : newReference(name.trim() || "Uncategorized");
       if (!target) throw new Error("The reference was removed while the files were importing.");
       if (target.refmods?.length) throw new Error("Remove the refmods before adding more files.");
-      if (sound) {
-        update(target.id, { kind: "audio", relativePath: null, sourcePath: sound.sourcePath, audio, video: undefined, images: [] });
-        return;
-      }
       const images: ProjectReferenceImage[] = files.filter((file) => file.kind === "image").map((file) => ({
         id: `ref-image-${crypto.randomUUID()}`, name: file.name, relativePath: file.relativePath, sourcePath: file.sourcePath,
       }));
       const refmods = files.filter((file) => file.kind === "refmod").map((file) => ({
         id: `refmod-${crypto.randomUUID()}`, name: file.name, relativePath: file.relativePath, sourcePath: file.sourcePath, strength: 1, copies: 1,
       }));
-      update(target.id, {
+      const patch: Partial<ProjectReference> = sound ? {
+        kind: "audio", relativePath: null, sourcePath: sound.sourcePath, audio, video: undefined, images: [],
+      } : {
         ...(clip ? { kind: "video", relativePath: null, sourcePath: clip.sourcePath, video } : {}),
         images: [...(clip ? referenceImages(target) : target.images ?? []), ...images],
         ...(refmods.length ? { refmods: [...(target.refmods ?? []), ...refmods], iconRelativePath: undefined } : {}),
-      });
+      };
+      if (chosen) update(target.id, patch);
+      else insertReference({ ...target, ...patch });
     } catch (reason) { setImportError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setImportingFiles(false); }
   };
@@ -373,14 +378,14 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
     } catch (reason) { setExportError(reason instanceof Error ? reason.message : String(reason)); }
   };
   const createEmptyReference = () => {
-    addTextReference(`New ${referenceTypeLabel(pickerType).toLocaleLowerCase()}`, "", pickerType, pickerSubcategory === "all" ? "" : pickerSubcategory);
+    insertReference(newReference(`New ${referenceTypeLabel(pickerType).toLocaleLowerCase()}`, "", pickerType, pickerSubcategory === "all" ? "" : pickerSubcategory));
     setPresetDialog(false);
   };
   const choosePreset = (preset: ReferencePreset) => {
     const prompt = preset.type === "location"
       ? composeLocationPrompt(preset, {})
       : preset.prompt;
-    addTextReference(preset.name, prompt, preset.type, preset.subcategory);
+    insertReference(newReference(preset.name, prompt, preset.type, preset.subcategory));
     setPresetDialog(false);
   };
   const closePicker = () => { catalogVisit.current += 1; setPresetDialog(false); };
@@ -407,7 +412,11 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
      whole library. Scoped to this screen and ignored while typing. */
   useShortcut("F2", () => { if (!selected) return false; rename(); }, { scope: root, enabled: Boolean(selected) });
   useShortcut("Delete", () => { if (!selection.length) return false; remove(); }, { scope: root, enabled: selection.length > 0 });
-  useShortcut("Ctrl+A", () => { setSelectedIds(new Set(config.references.map((reference) => reference.id))); }, { scope: library, enabled: config.references.length > 0 });
+  const selectAll = () => {
+    if (!selected) selectOnly(ordered[0]?.id);
+    setSelectedIds(new Set(config.references.map((reference) => reference.id)));
+  };
+  useShortcut("Ctrl+A", selectAll, { scope: library, enabled: config.references.length > 0 });
 
   /* Arrow keys move the focus and the selection through the library (one Tab
      stop — the roving tabindex); Shift+arrows extend it. The icon grid's Up
@@ -452,6 +461,16 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
     focusItem(ids[next]);
   };
 
+  const openLibraryMenu = (source: MouseEvent | KeyboardEvent) => menu.open(source, [
+    { label: "Reference browser", icon: <Add16 />, onSelect: openReferenceBrowser },
+    { label: "Add file…", icon: <ImageAdd16 />, disabled: importingFiles, onSelect: () => void addFiles() },
+    { label: "Add empty", icon: <TextFile16 />, onSelect: addEmptyReference },
+    { separator: true },
+    { label: "Select all", shortcut: "Ctrl+A", disabled: !ordered.length, onSelect: selectAll },
+    { separator: true },
+    { label: "Icons", checked: view === "icons", onSelect: () => chooseView("icons") },
+    { label: "Details", checked: view === "details", onSelect: () => chooseView("details") },
+  ], { "aria-label": "Reference library actions" });
   const referenceMenu = (reference: ProjectReference): MenuEntry[] => {
     const users = usedBy(reference.id);
     const file = referenceFile(folderPath, reference);
@@ -531,16 +550,24 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
         </>}
       >
         <CommandBarButton icon={<Add16 />} label="Reference browser" tooltip="Reference browser" showLabel onClick={openReferenceBrowser} />
-        <CommandBarButton icon={<TextFile16 />} label="Add Empty" showLabel onClick={addEmptyReference} />
+        <CommandBarButton icon={<ImageAdd16 />} label="Add file" showLabel
+          tooltip={selected ? `Attach files to ${selected.name}` : "Create a reference from files"}
+          disabled={selected?.kind === "lipsync" || importingFiles || hasRefmods || selection.length > 1}
+          onClick={() => void addFiles(selected?.id)} />
+        <CommandBarButton icon={<TextFile16 />} label="Add empty" showLabel onClick={addEmptyReference} />
         <CommandBarSeparator />
-        <CommandBarButton icon={<ImageAdd16 />} label="Add file" showLabel disabled={!selected || selected.kind === "lipsync" || importingFiles || hasRefmods || selection.length > 1} onClick={() => void addFiles()} />
         <CommandBarButton icon={<Export16 />} label="Export refmod" tooltip={exportBlocker(selected) ?? "Export as a refmod .safetensors file"} showLabel disabled={selection.length > 1 || Boolean(exportBlocker(selected))} onClick={() => { if (selected) void exportRefmod(selected); }} />
         <CommandBarButton icon={<Delete16 />} label="Delete" shortcut="Delete" disabled={!selection.length} onClick={() => remove()} />
       </CommandBar>
       {importError && <InfoBar severity="error" title="Couldn’t add reference" message={importError} onClose={() => setImportError(null)} />}
       {iconError && <InfoBar severity="error" title="Couldn’t regenerate icon" message={iconError} onClose={() => setIconError(null)} />}
       {exportError && <InfoBar severity="error" title="Couldn’t export refmod" message={exportError} onClose={() => setExportError(null)} />}
-      <section ref={library} className="reference-library" aria-labelledby="reference-library-heading">
+      <section ref={library} className="reference-library" aria-labelledby="reference-library-heading"
+        tabIndex={rovingId ? -1 : 0} onContextMenu={openLibraryMenu}
+        onKeyDown={event => { if (isMenuKey(event)) openLibraryMenu(event); }}
+        onClick={event => {
+          if (!(event.target as Element).closest("[data-reference-id], button")) selectOnly(undefined);
+        }}>
         <h2 className="sr-only" id="reference-library-heading">Reference library</h2>
         {config.references.length === 0
           ? <EmptyState

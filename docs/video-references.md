@@ -47,9 +47,10 @@ it does not resolve or validate the remaining conditioning/transformer failure.
 
 ## Adding video references
 
-In **References**, choose **Add Empty** to create an
-**Uncategorized** reference, then choose **Add file** in its details. Video
-can also be attached to an existing reference. The reference card shows the
+In **References**, choose **Add file** with nothing selected to create a reference
+from a video. You can also right-click the library background and choose **Add file**.
+To attach a video to an existing reference, select it first. Use **Add empty** to
+start with a blank reference. The reference card shows the
 video's first source frame, including after reopening the project; replacing
 the video updates the icon. MP4, M4V, and MOV containers are accepted; the computer's WebCodecs
 decoder must support the video codec. Video files remain at their original

@@ -612,6 +612,53 @@ describe("Reference library views and selection", () => {
     expect(screen.getByRole("region", { name: "References status" })).toHaveTextContent("2 selected");
   });
 
+  it("offers Add file before Add empty and imports into an empty library without a placeholder", async () => {
+    Object.assign(window, { __TAURI_INTERNALS__: {} });
+    const state = setup({ ...project(), references: [] });
+    const toolbar = within(screen.getByRole("toolbar", { name: "References" }));
+    const add = toolbar.getByRole("button", { name: "Add file" });
+    const empty = toolbar.getByRole("button", { name: "Add empty" });
+    expect(add.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(add).toBeEnabled();
+    vi.mocked(invoke).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("Cannot read file")).mockResolvedValueOnce([
+      { kind: "image", name: "Portrait", relativePath: "references/front.png" },
+      { kind: "image", name: "Profile", relativePath: "references/side.png" },
+    ]);
+    fireEvent.click(add);
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(state.latest().references).toEqual([]);
+    fireEvent.click(add);
+    expect(await screen.findByText("Cannot read file")).toBeInTheDocument();
+    expect(state.latest().references).toEqual([]);
+    fireEvent.click(add);
+    await waitFor(() => expect(state.latest().references).toHaveLength(1));
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent("Portrait");
+    expect(state.latest().references[0]).toMatchObject({
+      name: "Portrait", intendedUse: [], images: [{ name: "Portrait" }, { name: "Profile" }],
+    });
+  });
+
+  it("opens library actions from the keyboard and keeps them separate from reference actions", () => {
+    const state = setup({ ...project(), references: [] });
+    const library = screen.getByRole("region", { name: "Reference library" });
+    fireEvent.keyDown(library, { key: "F10", shiftKey: true });
+    const menu = within(screen.getByRole("menu", { name: "Reference library actions" }));
+    expect(menu.getByRole("menuitem", { name: /^Select all/ })).toBeDisabled();
+    fireEvent.click(menu.getByRole("menuitem", { name: "Add empty" }));
+    expect(state.latest().references).toHaveLength(1);
+    fireEvent.contextMenu(screen.getByRole("listbox", { name: "References" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Details" }));
+    fireEvent.contextMenu(screen.getByRole("row", { name: /^Uncategorized/ }));
+    expect(screen.getByRole("menuitem", { name: /^Rename/ })).toBeEnabled();
+    expect(screen.queryByRole("menuitem", { name: "Add empty" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.click(library);
+    expect(screen.queryByRole("textbox", { name: "Reference name" })).toBeNull();
+    fireEvent.contextMenu(library);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Select all/ }));
+    expect(screen.getByRole("row", { selected: true })).toHaveTextContent("Uncategorized");
+  });
+
   it("creates and selects an empty reference directly from the empty state", () => {
     const state = setup({ ...project(), references: [] });
     expect(screen.getByText("Nothing selected")).toBeInTheDocument();
