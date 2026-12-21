@@ -1,16 +1,21 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer-hooks.nsh"
+      }
+    },
     "resources": {
       "../lib/slopfab/slopfab.dll": "slopfab.dll",
       "../lib/slopfab/slopus_audio.dll": "slopus_audio.dll",
-      "../lib/slopfab/HTDemucs-LICENSE.txt": "HTDemucs-LICENSE.txt",
-      "../lib/slopfab/Whisper-LICENSE.txt": "Whisper-LICENSE.txt",
-      "../lib/slopfab/SheetSage2-LICENSE.txt": "SheetSage2-LICENSE.txt",
+      "../lib/slopfab/HTDemucs-LICENSE.txt": "licenses/HTDemucs-LICENSE.txt",
+      "../lib/slopfab/Whisper-LICENSE.txt": "licenses/Whisper-LICENSE.txt",
+      "../lib/slopfab/SheetSage2-LICENSE.txt": "licenses/SheetSage2-LICENSE.txt",
       "../lib/slopfab/dstorage.dll": "dstorage.dll",
       "../lib/slopfab/dstoragecore.dll": "dstoragecore.dll",
-      "../lib/slopfab/DirectStorage-LICENSE.txt": "DirectStorage-LICENSE.txt",
-      "../lib/slopfab/DirectStorage-NOTICES.txt": "DirectStorage-NOTICES.txt"
+      "../lib/slopfab/DirectStorage-LICENSE.txt": "licenses/DirectStorage-LICENSE.txt",
+      "../lib/slopfab/DirectStorage-NOTICES.txt": "licenses/DirectStorage-NOTICES.txt"
     }
   }
 }

@@ -4,6 +4,16 @@ use slopus_core::worker::update::{archive_name, newer, Manifest, MAX_BYTES};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+fn update_folder(root: &Path, info: &WorkerInfo) -> PathBuf {
+    // The update helper belongs to the currently running worker. Through
+    // 0.4.4 on Windows it can only extract a flat ZIP.
+    if info.update_target.as_deref() == Some("windows-x64") && !newer(&info.version, "0.4.4") {
+        root.join("legacy")
+    } else {
+        root.to_owned()
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Offer {
     version: &'static str,
@@ -82,6 +92,7 @@ impl Workers {
             .get()
             .zip(archive)
             .is_some_and(|(dir, name)| {
+                let dir = update_folder(dir, info);
                 dir.join(name).is_file()
                     && dir.join("manifest.json.sig").is_file()
                     && dir.join("manifest.json").is_file()
@@ -119,7 +130,7 @@ impl Workers {
             .bundles
             .get()
             .ok_or("Worker packages are unavailable.")?;
-        let package = Package::load(folder, target)?;
+        let package = Package::load(&update_folder(folder, &info), target)?;
         package.send(
             &info,
             &address,
@@ -165,6 +176,19 @@ mod tests {
             "requiresToken": true, "gpus": [],
             "runtime": { "state": "ready", "cudaAvailable": false, "cudaDeviceNames": [], "detail": "" }
         })).unwrap()
+    }
+
+    #[test]
+    fn only_older_windows_workers_need_flat_archives() {
+        let root = Path::new("workers");
+        let mut info = legacy_worker();
+        info.version = "0.4.4".into();
+        info.update_target = Some("linux-x64".into());
+        assert_eq!(update_folder(root, &info), root);
+        info.update_target = Some("windows-x64".into());
+        assert_eq!(update_folder(root, &info), root.join("legacy"));
+        info.version = "0.4.5".into();
+        assert_eq!(update_folder(root, &info), root);
     }
 
     #[test]

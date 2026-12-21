@@ -41,6 +41,7 @@ fn main() {
         let destination = profile.join(name);
         // Same-size releases can differ. Avoid rewriting an unchanged DLL in use.
         if fs::read(&destination).ok().as_ref() != Some(&bytes) {
+            fs::create_dir_all(destination.parent().unwrap()).expect("Cannot create runtime resource directory");
             fs::copy(&source, &destination).unwrap_or_else(|e| panic!("Cannot stage {name}: {e}"));
         }
     }

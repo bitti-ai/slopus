@@ -77,8 +77,8 @@ const FILES: &[&str] = &[
     "slopfab.dll",
     "dstorage.dll",
     "dstoragecore.dll",
-    "DirectStorage-LICENSE.txt",
-    "DirectStorage-NOTICES.txt",
+    "licenses/DirectStorage-LICENSE.txt",
+    "licenses/DirectStorage-NOTICES.txt",
     "README.txt",
 ];
 #[cfg(not(windows))]
@@ -97,8 +97,13 @@ fn write_entry(path: &Path, entry: impl Read) -> Result<(), String> {
 #[cfg(windows)]
 fn extract(bytes: &[u8], dir: &Path, _version: &str) -> Result<(), String> {
     let mut archive = zip::ZipArchive::new(io::Cursor::new(bytes)).map_err(message)?;
+    fs::create_dir(dir.join("licenses")).map_err(message)?;
     for name in FILES {
-        let entry = archive.by_name(name).map_err(message)?;
+        // Windows PowerShell Compress-Archive can use backslashes in ZIP names.
+        let index = archive.index_for_name(name)
+            .or_else(|| archive.index_for_name(&name.replace('/', "\\")))
+            .ok_or_else(|| format!("Missing {name}."))?;
+        let entry = archive.by_index(index).map_err(message)?;
         if !entry.is_file() || entry.is_symlink() {
             return Err("Invalid ZIP entry.".into());
         }
@@ -187,9 +192,30 @@ fn rename(from: &Path, to: &Path) -> io::Result<()> {
     unreachable!()
 }
 
+#[cfg(windows)]
+fn ensure_licenses(dir: &Path) -> io::Result<()> {
+    use std::os::windows::fs::MetadataExt;
+    let path = dir.join("licenses");
+    match fs::create_dir(&path) {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            let meta = path.symlink_metadata()?;
+            if !meta.is_dir() || meta.file_attributes() & 0x400 != 0 {
+                return Err(io::Error::other("Expected a regular licenses directory."));
+            }
+            Ok(())
+        }
+        result => result,
+    }
+}
+
 fn install(dir: &Path, stage: &Path, start: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
     let backup = stage.join("backup");
     fs::create_dir(&backup)?;
+    #[cfg(windows)]
+    {
+        ensure_licenses(dir)?;
+        fs::create_dir(backup.join("licenses"))?;
+    }
     let mut changed = Vec::new();
     let result = (|| {
         for name in FILES {
@@ -265,11 +291,9 @@ pub fn apply_if_requested() -> Result<bool, String> {
         eprintln!("Worker update failed: {error}. Restarting the previous worker.");
         launch().spawn().map_err(message)?;
         // Preserve the backup if rollback itself failed.
-        if stage
-            .join("backup")
-            .read_dir()
-            .is_ok_and(|mut entries| entries.next().is_some())
-        {
+        #[cfg(windows)]
+        let _ = fs::remove_dir(stage.join("backup/licenses"));
+        if stage.join("backup").read_dir().is_ok_and(|mut entries| entries.next().is_some()) {
             return Err(format!("Check worker backups in {}", stage.display()));
         }
     }
@@ -277,14 +301,33 @@ pub fn apply_if_requested() -> Result<bool, String> {
     for file in FILES {
         let _ = fs::remove_file(stage.join(file));
     }
+    #[cfg(windows)]
+    let _ = fs::remove_dir(stage.join("licenses"));
     let _ = fs::remove_file(ready);
     let _ = fs::remove_file(&exe);
     let _ = fs::remove_dir(stage);
     Ok(true)
 }
 
+// Older update helpers install these two files at the root. Relocate them
+// before reporting a successful restart to the helper.
+#[cfg(windows)]
+fn migrate_notices(dir: &Path) -> io::Result<()> {
+    for name in FILES {
+        let Some(old) = name.strip_prefix("licenses/") else { continue };
+        let source = dir.join(old);
+        if source.try_exists()? && source.symlink_metadata()?.is_file() && !dir.join(name).try_exists()? {
+            ensure_licenses(dir)?;
+            rename(&source, &dir.join(name))?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn ready() -> Result<(), String> {
     if let Some(path) = std::env::var_os(READY) {
+        #[cfg(windows)]
+        migrate_notices(std::env::current_exe().map_err(message)?.parent().ok_or("Missing worker folder.")?).map_err(message)?;
         let path = std::path::PathBuf::from(path);
         fs::File::create_new(&path).map_err(message)?;
         // A running Windows helper cannot delete itself.
@@ -334,6 +377,9 @@ mod tests {
         let worker = tempfile::tempdir().unwrap();
         extract(&package, worker.path(), env!("CARGO_PKG_VERSION")).unwrap();
         assert!(worker.path().join("slopfab.dll").is_file());
+        assert!(worker.path().join("licenses/DirectStorage-LICENSE.txt").is_file());
+        assert!(worker.path().join("licenses/DirectStorage-NOTICES.txt").is_file());
+        assert!(!worker.path().join("DirectStorage-NOTICES.txt").exists());
 
         // Mirror SlopFab's DLL search flags without requiring a GPU or weights.
         let flags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
@@ -374,6 +420,10 @@ mod tests {
         for missing in [true, false] {
             let dir = tempfile::tempdir().unwrap();
             let stage = tempfile::tempdir_in(dir.path()).unwrap();
+            #[cfg(windows)]
+            for root in [dir.path(), stage.path()] {
+                ensure_licenses(root).unwrap();
+            }
             for name in FILES {
                 fs::write(dir.path().join(name), "old").unwrap();
                 if !missing || *name != FILES[1] {
@@ -396,6 +446,8 @@ mod tests {
     fn install_keeps_unrelated_files() {
         let dir = tempfile::tempdir().unwrap();
         let stage = tempfile::tempdir_in(dir.path()).unwrap();
+        #[cfg(windows)]
+        ensure_licenses(stage.path()).unwrap();
         fs::write(dir.path().join("model"), "mine").unwrap();
         for name in FILES {
             fs::write(stage.path().join(name), "new").unwrap();
@@ -405,5 +457,20 @@ mod tests {
             assert_eq!(fs::read(dir.path().join(name)).unwrap(), b"new");
         }
         assert_eq!(fs::read(dir.path().join("model")).unwrap(), b"mine");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn legacy_update_moves_only_the_bundled_notices() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["DirectStorage-LICENSE.txt", "DirectStorage-NOTICES.txt", "README.txt"] {
+            fs::write(dir.path().join(name), name).unwrap();
+        }
+        migrate_notices(dir.path()).unwrap();
+        for name in ["DirectStorage-LICENSE.txt", "DirectStorage-NOTICES.txt"] {
+            assert!(!dir.path().join(name).exists());
+            assert_eq!(fs::read_to_string(dir.path().join("licenses").join(name)).unwrap(), name);
+        }
+        assert!(dir.path().join("README.txt").is_file());
     }
 }

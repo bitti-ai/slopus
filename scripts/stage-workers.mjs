@@ -7,6 +7,7 @@ import { releaseVersion } from './updater-manifest.mjs';
 
 const archives = { 'windows-x64': 'zip', 'linux-x64': 'tar.gz' };
 const manifest = 'manifest.json';
+const legacyFiles = ['windows-x64.zip', manifest, manifest + '.sig'];
 
 function sign(path) {
   const env = { ...process.env, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? '' };
@@ -17,6 +18,23 @@ function sign(path) {
   const cli = resolve(import.meta.dirname, '../node_modules/@tauri-apps/cli/tauri.js');
   const result = spawnSync(process.execPath, [cli, 'signer', 'sign', path], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   if (result.status !== 0 || !readFileSync(path + '.sig', 'utf8').trim()) throw new Error('Failed to sign the worker manifest.');
+}
+
+// Windows workers through 0.4.4 require the notices at the ZIP root. Only
+// their signed update payload needs this layout. New installs use licenses/.
+export function stageLegacyUpdate(root, version, dir) {
+  const worker = join(root, 'artifacts', `Slopus-${version}-windows-x64-worker`);
+  const destination = join(dir, 'legacy');
+  mkdirSync(destination, { recursive: true });
+  const archive = join(destination, 'windows-x64.zip');
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    "$ErrorActionPreference='Stop'; $files = Get-ChildItem -LiteralPath $env:WORKER_DIR -File -Recurse; Compress-Archive -LiteralPath $files.FullName -DestinationPath $env:WORKER_ZIP -Force"],
+    { env: { ...process.env, WORKER_DIR: worker, WORKER_ZIP: archive }, stdio: 'inherit', windowsHide: true });
+  if (result.status !== 0) throw new Error('Failed to package the Windows worker update for older installations.');
+  const hash = createHash('sha256').update(readFileSync(archive)).digest('hex');
+  const path = join(destination, manifest);
+  writeFileSync(path, JSON.stringify({ version, 'slopus-worker-v1': { 'windows-x64': hash } }));
+  return path;
 }
 
 // Both desktop platforms ship the very same pair of standalone worker packages.
@@ -37,7 +55,11 @@ export function stageWorkers(root, version, signed) {
     hashes[platform] = createHash('sha256').update(data).digest('hex');
   }
   writeFileSync(path, JSON.stringify({ version, 'slopus-worker-v1': hashes }));
-  if (signed) sign(path);
+  for (const file of legacyFiles) rmSync(join(dir, 'legacy', file), { force: true });
+  if (signed) {
+    sign(path);
+    sign(stageLegacyUpdate(root, version, dir));
+  }
   return dir;
 }
 
@@ -52,6 +74,10 @@ export function copyWorkers(source, destination) {
     if (existsSync(join(source, name))) copyFileSync(join(source, name), join(dir, name));
     else if (name === manifest) throw new Error('Missing worker manifest.');
     else rmSync(join(dir, name), { force: true });
+  }
+  if (existsSync(join(source, 'legacy', manifest + '.sig'))) {
+    mkdirSync(join(dir, 'legacy'), { recursive: true });
+    for (const name of legacyFiles) copyFileSync(join(source, 'legacy', name), join(dir, 'legacy', name));
   }
 }
 

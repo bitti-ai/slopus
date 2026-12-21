@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { copyWorkers, stageWorkers } from './stage-workers.mjs';
+import { copyWorkers, stageLegacyUpdate, stageWorkers } from './stage-workers.mjs';
 
 let root;
 const win = Buffer.from('504b03041234', 'hex');
@@ -17,6 +17,26 @@ beforeEach(() => {
   writeFileSync(join(root, 'artifacts/Slopus-1.0.0-linux-x64-worker.tar.gz'), linux);
 });
 afterEach(() => rmSync(root, { recursive: true }));
+
+it.runIf(process.platform === 'win32')('keeps the flat update for older workers separate from the install ZIP', () => {
+  const worker = join(root, 'artifacts/Slopus-1.0.0-windows-x64-worker');
+  mkdirSync(join(worker, 'licenses'), { recursive: true });
+  writeFileSync(join(worker, 'slopus-worker.exe'), 'worker');
+  writeFileSync(join(worker, 'licenses/DirectStorage-NOTICES.txt'), 'notice');
+  const dir = stageWorkers(root, '1.0.0', false);
+  const manifest = stageLegacyUpdate(root, '1.0.0', dir);
+  const data = readFileSync(join(dir, 'legacy/windows-x64.zip'));
+  expect(data.includes('DirectStorage-NOTICES.txt')).toBe(true);
+  expect(data.includes('licenses')).toBe(false);
+  expect(JSON.parse(readFileSync(manifest, 'utf8'))['slopus-worker-v1']['windows-x64']).toBe(hash(data));
+  writeFileSync(manifest + '.sig', 'signature');
+  const portable = join(root, 'portable');
+  copyWorkers(dir, portable);
+  expect(readFileSync(join(portable, 'workers/windows-x64.zip'))).toEqual(win);
+  expect(readFileSync(join(portable, 'workers/legacy/windows-x64.zip'))).toEqual(data);
+  stageWorkers(root, '1.0.0', false);
+  expect(existsSync(manifest + '.sig')).toBe(false);
+}, 15000);
 
 it('ships the same two offline packages with the desktop installers and portable ZIP', () => {
   const dir = stageWorkers(root, '1.0.0', false);

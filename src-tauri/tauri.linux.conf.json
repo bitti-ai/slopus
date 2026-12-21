@@ -6,9 +6,9 @@
     "resources": {
       "../lib/slopfab/libslopfab.so": "libslopfab.so",
       "../lib/slopfab/libslopus_audio.so": "libslopus_audio.so",
-      "../lib/slopfab/HTDemucs-LICENSE.txt": "HTDemucs-LICENSE.txt",
-      "../lib/slopfab/Whisper-LICENSE.txt": "Whisper-LICENSE.txt",
-      "../lib/slopfab/SheetSage2-LICENSE.txt": "SheetSage2-LICENSE.txt"
+      "../lib/slopfab/HTDemucs-LICENSE.txt": "licenses/HTDemucs-LICENSE.txt",
+      "../lib/slopfab/Whisper-LICENSE.txt": "licenses/Whisper-LICENSE.txt",
+      "../lib/slopfab/SheetSage2-LICENSE.txt": "licenses/SheetSage2-LICENSE.txt"
     },
     "linux": {
       "appimage": {

@@ -22,10 +22,32 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true }));
 
-it('stages the installer runtime and DirectStorage notices beside the executable', () => {
+function expectRuntime(names) {
+  expect(readdirSync(destination).sort()).toEqual([...names.filter(name => name.endsWith(".dll")), "licenses"].sort());
+  expect(readdirSync(join(destination, "licenses")).sort()).toEqual(names.filter(name => name.endsWith(".txt")).sort());
+  for (const name of names) {
+    const dir = name.endsWith(".txt") ? join(destination, "licenses") : destination;
+    expect(readFileSync(join(dir, name), "utf8")).toBe("MZ" + name);
+  }
+}
+
+it("stages desktop notices under licenses and keeps DLLs beside the executable", () => {
   stageWindowsRuntime(destination, root);
-  expect(readdirSync(destination).sort()).toEqual(files);
-  for (const name of files) expect(readFileSync(join(destination, name), 'utf8')).toBe('MZ' + name);
+  expectRuntime(files);
+});
+
+it('cleans up only the previous desktop notice names after an in-place NSIS update', () => {
+  const { bundle } = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.windows.conf.json'), 'utf8'));
+  const hook = readFileSync(new URL('../src-tauri/' + bundle.windows.nsis.installerHooks, import.meta.url), 'utf8');
+  const names = [...hook.matchAll(/!insertmacro SlopusRemoveOldNotice "([^"]+)"/g)].map(match => match[1]);
+  expect(names.sort()).toEqual(files.filter(name => name.endsWith('.txt')));
+});
+
+it("installs all Linux license and notice files under licenses", () => {
+  const { bundle } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.linux.conf.json", import.meta.url)));
+  const notices = Object.entries(bundle.resources).filter(([source]) => source.endsWith(".txt"));
+  expect(notices.length).toBeGreaterThan(0);
+  for (const [source, target] of notices) expect(target).toBe("licenses/" + source.split("/").pop());
 });
 
 it('rejects an unhydrated DirectStorage DLL', () => {
@@ -35,5 +57,5 @@ it('rejects an unhydrated DirectStorage DLL', () => {
 
 it('keeps the song importer local to the desktop app', () => {
   stageWindowsRuntime(destination, root, true);
-  expect(readdirSync(destination).sort()).toEqual(workerFiles);
+  expectRuntime(workerFiles);
 });
