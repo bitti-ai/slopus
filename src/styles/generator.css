@@ -13,6 +13,7 @@
    breakpoints any more: a narrow window narrows the board, and the splitter
    is how the inspector gets out of the way. */
 .generator-view {
+  --item-header: var(--command-row);
   --pane-generator-inspector: var(--pane-side-default); /* usePaneSize sets the real width inline */
   height: 100%;
   min-height: 0;
@@ -39,10 +40,9 @@
   flex-direction: column;
 }
 
-/* Align the command bar with the inspector's selected-item header. */
 .generator-command {
   flex: 0 0 auto;
-  height: var(--item-header);
+  height: var(--command-row);
   border-bottom: 1px solid var(--stroke-divider);
   background: var(--surface-chrome);
 }

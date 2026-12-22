@@ -12,6 +12,7 @@
    user's (usePaneSize → --pane-references-inspector); there are no width
    breakpoints, so a narrow window narrows the library instead. */
 .references-view {
+  --item-header: var(--command-row);
   --pane-references-inspector: var(--pane-side-default); /* usePaneSize sets the real width inline */
   height: 100%;
   min-height: 0;
@@ -29,10 +30,9 @@
   flex-direction: column;
 }
 
-/* Align the command bar with the inspector's selected-item header. */
 .references-command {
   flex: 0 0 auto;
-  height: var(--item-header);
+  height: var(--command-row);
   border-bottom: 1px solid var(--stroke-divider);
   background: var(--surface-chrome);
 }
