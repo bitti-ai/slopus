@@ -148,18 +148,54 @@ pub(crate) fn generated_summary(job_id: String) -> Option<rendered::RenderedSumm
 
 /// Save audio-only generations as PCM WAV without a media subprocess.
 #[tauri::command]
-pub(crate) async fn save_generated_music(folder_path: String, job_id: String) -> Result<serde_json::Value, String> {
+pub(crate) async fn save_generated_music(folder_path: String, job_id: String,
+    music_retake: Option<crate::slopfab::music::MusicRetake>) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let summary = rendered::summary(&job_id).ok_or("Generated music is no longer available.")?;
         let samples = rendered::audio(&job_id).ok_or("Generated music has no audio.")?;
-        let wav = music_wav(&samples, summary.audio_channels, summary.audio_sample_rate)?;
+        let mut wav = music_wav(&samples, summary.audio_channels, summary.audio_sample_rate)?;
         let root = ProjectRoot::open(&folder_path)?;
         let stem = generated_file_stem(&job_id)?;
+        if let Some(edit) = music_retake {
+            let source = generated_file_stem(&edit.source_id)?;
+            if !source.starts_with("music-") || source == stem { return Err("Invalid original song.".into()); }
+            let file = fs::File::open(root.existing(&format!("media/generated/{source}.wav"))?).map_err(|e| e.to_string())?;
+            preserve_opening(file, &mut wav, edit.at)?;
+        }
         let relative_path = format!("media/generated/{stem}.wav");
         crate::storage::atomic::write_atomically(&root.directory("media/generated")?.join(format!("{stem}.wav")), &wav)?;
         Ok(serde_json::json!({ "relativePath": relative_path,
             "durationMs": (samples.len() as f64 / 4.0 / f64::from(summary.audio_channels) / f64::from(summary.audio_sample_rate) * 1000.0).round() as u64 }))
     }).await.map_err(|e| e.to_string())?
+}
+
+// SlopFab crossfades at a code boundary. Keep the actual project samples up to
+// the clicked time, even if an older song had to be reconstructed on another GPU.
+fn preserve_opening(mut source: impl std::io::Read, wav: &mut [u8], at: f64) -> Result<(), String> {
+    let mut header = [0; 44];
+    source.read_exact(&mut header).map_err(|e| e.to_string())?;
+    if header[..4] != wav[..4] || header[8..40] != wav[8..40] || !at.is_finite() || !(0.0..300.0).contains(&at) {
+        return Err("The original song must use the same PCM format as the extension.".into());
+    }
+    let rate = u32::from_le_bytes(header[24..28].try_into().unwrap()) as usize;
+    let stride = u16::from_le_bytes(header[32..34].try_into().unwrap()) as usize;
+    let original = u32::from_le_bytes(header[40..44].try_into().unwrap()) as usize;
+    let cut = (at * rate as f64).round() as usize * stride;
+    let audio = &mut wav[44..];
+    if cut > original || cut >= audio.len() { return Err("Choose an earlier point in the song.".into()); }
+    source.read_exact(&mut audio[..cut]).map_err(|e| e.to_string())?;
+    if cut == 0 { return Ok(()); }
+    // Ease any decoding differences into the model's own transition over 40 ms.
+    let frames = ((original.min(audio.len()) - cut) / stride).min(rate / 25);
+    let mut fade = vec![0; frames * stride];
+    source.read_exact(&mut fade).map_err(|e| e.to_string())?;
+    let pcm = |p: &[u8]| i32::from_le_bytes([0, p[0], p[1], p[2]]) >> 8;
+    for (i, (old, new)) in fade.chunks_exact(3).zip(audio[cut..].chunks_exact_mut(3)).enumerate() {
+        let weight = (i * 3 / stride + 1) as f64 / frames as f64;
+        let value = pcm(old) as f64 + (pcm(new) - pcm(old)) as f64 * weight;
+        new.copy_from_slice(&(value.round() as i32).to_le_bytes()[..3]);
+    }
+    Ok(())
 }
 
 pub(super) fn music_wav(samples: &[u8], channels: u32, rate: u32) -> Result<Vec<u8>, String> {
@@ -185,6 +221,19 @@ pub(super) fn music_wav(samples: &[u8], channels: u32, rate: u32) -> Result<Vec<
 #[cfg(test)]
 mod music_tests {
     use super::music_wav;
+    #[test]
+    fn extension_preserves_original_samples_and_blends_into_new_audio() {
+        let original = music_wav(&(-0.5_f32).to_le_bytes().repeat(16000), 2, 8000).unwrap();
+        let mut result = music_wav(&0.75_f32.to_le_bytes().repeat(16000), 2, 8000).unwrap();
+        let new = result.clone();
+        super::preserve_opening(&original[..], &mut result, 0.501).unwrap();
+        let cut = 44 + 4008 * 6;
+        assert_eq!(result[..cut], original[..cut]);
+        assert_ne!(result[cut..cut + 6], new[cut..cut + 6]);
+        assert_eq!(result[cut..cut + 3], result[cut + 3..cut + 6]);
+        assert_eq!(result[cut + 320 * 6..], new[cut + 320 * 6..]);
+        assert!(super::preserve_opening(&original[..], &mut result, 1.1).is_err());
+    }
     #[test]
     fn music_wav_encodes_stereo_pcm_and_rejects_invalid_samples() {
         let samples: Vec<u8> = [0_f32, 1.0, -1.0, 0.5].into_iter().flat_map(f32::to_le_bytes).collect();

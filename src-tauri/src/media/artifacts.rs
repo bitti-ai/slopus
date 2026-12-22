@@ -60,6 +60,17 @@ pub(crate) fn prepare_continuation_path(
     request.keystone_path = None;
     request.bridge_left_path = None;
     request.bridge_right_path = None;
+    if let Some(edit) = &request.music_retake {
+        let root = ProjectRoot::open(folder_path.ok_or("A project is required to extend music.")?)?;
+        let stem = generated_file_stem(&edit.source_id)?;
+        if !stem.starts_with("music-") || !root.existing(&format!("media/generated/{stem}.wav"))?.is_file() {
+            return Err("The original song is missing.".into());
+        }
+        let archive = format!("latents/{stem}.safetensors");
+        if root.path().join(&archive).try_exists().map_err(|e| e.to_string())? {
+            request.continuation_path = Some(root.existing(&archive)?);
+        }
+    }
     if let Some(source) = &mut request.latent_upscale_source {
         let root = ProjectRoot::open(folder_path.ok_or("A project folder is required to upscale a Take.")?)?;
         let path = root.existing(&source.path)?;

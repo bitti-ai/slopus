@@ -82,3 +82,10 @@ mod tests;
 pub fn supports_saved_latents(settings: &std::collections::BTreeMap<String, crate::settings::ProviderSetting>) -> bool {
     !config::Configuration::from_settings(settings).is_pi_h3()
 }
+
+pub fn saves_archive(request: &GenerationRequest, settings: &std::collections::BTreeMap<String, crate::settings::ProviderSetting>) -> bool {
+    if request.music.is_some() {
+        return !request.music_abc_only && music::editable(&config::Configuration::from_settings(settings));
+    }
+    !request.still_image && supports_saved_latents(settings)
+}

@@ -44,7 +44,8 @@ pub const SERVICE_TYPE: &str = "_slopus-worker._tcp.local.";
 // v39 returns ABC without transferring any media. Older workers would render the song.
 // v40 carries H3 post-generation audio refinement instead of a separate audio schedule.
 // v41 distinguishes ImageSR from SeedVR2 in streaming exports.
-pub const PROTOCOL_VERSION: u32 = 41;
+// v42 sends music edit points and transfers source and result compositions.
+pub const PROTOCOL_VERSION: u32 = 42;
 
 /// Streaming export restoration; model paths are resolved on the worker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -437,7 +438,7 @@ mod tests {
         let single = restored.single_shot.unwrap();
         assert_eq!(single.ending_prompt, "The subject waves goodbye");
         assert!(single.ending_path.is_none());
-        assert_eq!(PROTOCOL_VERSION, 41);
+        assert_eq!(PROTOCOL_VERSION, 42);
     }
 
     #[test]

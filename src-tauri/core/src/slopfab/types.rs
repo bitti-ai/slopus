@@ -60,6 +60,8 @@ pub struct GenerationRequest {
     pub single_shot: Option<SingleShotRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music: Option<super::music::MusicSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_retake: Option<super::music::MusicRetake>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub music_abc_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

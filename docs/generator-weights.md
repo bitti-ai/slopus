@@ -299,7 +299,12 @@ and YuE2 both available, choose **Renderer** just below it.
 and guidance. Changing the renderer sets its default flow sampler and steps.
 You can then adjust the steps, and YuE2 also offers a choice of flow sampler.
 Both combinations support CUDA and Vulkan. Rendering YuE2 compositions with ACE is
-experimental. For LAN generation, update the worker to protocol 41.
+experimental. For LAN generation, update the worker to protocol 42.
+
+To replace the ending of a song made with **Same as composer**, open it in
+Audio and click the waveform or score. **Extend** keeps the opening and
+generates a new ending up to the original duration limit. The result appears
+as a separate variation. Use **Clear** to return to regular generation.
 
 MiniMax Music3 selects FP32 at 10 GB or more, FP16 at 5 GB or more, and INT8
 below 5 GB. Its text encoder still requires 9 GB; smaller GPUs receive the

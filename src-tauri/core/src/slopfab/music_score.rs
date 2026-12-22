@@ -1,4 +1,4 @@
-//! Read just the score from SlopFab's temporary composition. Failure to recover
+//! Read just the score from SlopFab's composition. Failure to recover
 //! a preview must never discard an otherwise playable render.
 use serde::Deserialize;
 use serde_json::Value;

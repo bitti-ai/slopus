@@ -376,6 +376,34 @@ fn music_plans_on_cuda_and_vulkan_without_video_controls() {
 }
 
 #[test]
+fn music_retake_requires_matching_audio_controls_and_valid_time() {
+    let mut config = Configuration::from_settings(&BTreeMap::new());
+    let mut request = GenerationRequest { job_id: "music-next".into(), prompt: "Jazz".into(), steps: 6,
+        music: Some(Default::default()), save_latents_path: Some("new.safetensors".into()),
+        music_retake: Some(music::MusicRetake { source_id: "music-old".into(), source_seed: 42, at: 12.25 }),
+        ..Default::default() };
+    let wire = serde_json::to_value(&request).unwrap();
+    assert_eq!(wire["musicRetake"], serde_json::json!({"sourceId":"music-old","sourceSeed":42,"at":12.25}));
+    assert!(wire.get("saveLatentsPath").is_none());
+    for model in ["ace_music_v1_flash", "yue2"] {
+        config.model_type = model.into();
+        request.continuation_path = None;
+        music::validate(&request, &config).unwrap();
+        request.continuation_path = Some("old.safetensors".into());
+        music::validate(&request, &config).unwrap();
+    }
+    config.model_type = "minimax_music3".into();
+    assert!(music::validate(&request, &config).is_err());
+    config.model_type = "yue2".into();
+    for at in [-1.0, f64::NAN, 30.0] {
+        request.music_retake.as_mut().unwrap().at = at;
+        assert!(music::validate(&request, &config).is_err());
+    }
+    request.music_retake = None;
+    assert!(music::validate(&request, &config).is_err());
+}
+
+#[test]
 fn abc_only_requests_round_trip_and_require_a_supported_composer() {
     let mut config = Configuration::from_settings(&BTreeMap::new());
     let mut request = GenerationRequest { music_abc_only: true, prompt: "Jazz".into(), steps: 6,

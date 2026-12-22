@@ -74,6 +74,49 @@ fn saved_latent_upscale_gpu_smoke() {
 }
 
 #[test]
+#[ignore = "requires ACE and YuE2 checkpoints and a free GPU; set SLOPUS_MUSIC_WEIGHTS"]
+fn music_retake_gpu_smoke() {
+    use crate::slopfab::music::{MusicRetake, MusicSettings};
+    let root = std::path::PathBuf::from(std::env::var("SLOPUS_MUSIC_WEIGHTS").unwrap());
+    for (model, file) in [("ace_music_v1_flash", "ace_music_v1_flash_int8_convrot.safetensors"),
+                          ("yue2", "yue2_3b_int8_convrot.safetensors")] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut configuration = Configuration::from_settings(&Default::default());
+        configuration.model_type = model.into();
+        configuration.dll_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(crate::slopfab::DLL_FILE_NAME);
+        configuration.models[0].2 = Some(root.join(file));
+        let request = GenerationRequest { job_id: "music-original".into(), prompt: "Quiet solo piano, instrumental".into(),
+            steps: 2, seed: 42, music: Some(MusicSettings { duration: 4.0, planning: "off".into(), ..Default::default() }),
+            save_latents_path: Some(directory.path().join("original.safetensors")), ..Default::default() };
+        let mut item = QueueItem { request, configuration, references: ReferenceVideos::default(),
+            events: Arc::new(|_| {}), cancel: Arc::new(AtomicBool::new(false)) };
+        let render = |item: &QueueItem| {
+            let (_, output) = run_generation(item).unwrap();
+            assert!(item.request.save_latents_path.as_ref().unwrap().is_file());
+            output.audio_bytes().to_vec()
+        };
+        let original = render(&item);
+        let mut previous = original.clone();
+        for (index, at) in [0.8, 1.6, 0.8].into_iter().enumerate() {
+            let legacy = index == 2;
+            item.request.music_retake = Some(MusicRetake { source_id: if legacy { "music-original".into() } else { item.request.job_id.clone() },
+                source_seed: if legacy { 42 } else { item.request.seed }, at });
+            item.request.continuation_path = if legacy { None } else { item.request.save_latents_path.take() };
+            item.request.job_id = format!("music-{index}");
+            item.request.seed += 1;
+            item.request.save_latents_path = Some(directory.path().join(format!("{index}.safetensors")));
+            let edited = render(&item);
+            let cut = (at * 48000.0) as usize * 2 * 4;
+            let source = if legacy { &original } else { &previous };
+            assert!(source[..cut] == edited[..cut], "{model} opening changed at edit {index}");
+            assert!(source[cut..] != edited[cut..], "{model} ending unchanged at edit {index}");
+            previous = edited;
+            eprintln!("{model} edit {index} preserved {at}s and changed the ending");
+        }
+    }
+}
+
+#[test]
 #[ignore = "requires ACE and YuE2 checkpoints and a GPU; set SLOPUS_MUSIC_WEIGHTS"]
 fn music_abc_gpu_smoke() {
     let root = std::path::PathBuf::from(std::env::var("SLOPUS_MUSIC_WEIGHTS").unwrap());

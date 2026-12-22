@@ -95,6 +95,9 @@ pub(super) fn validate_generation_controls(request: &GenerationRequest) -> Resul
             return Err("Single Shot requires a video of at least 2 seconds, an ending prompt or Context video, and optional ending latents from a Previous video.".into());
         }
     }
+    if request.music_retake.is_some() && request.music.is_none() {
+        return Err("Extend requires a music request.".into());
+    }
     if request.music_abc_only && request.music.is_none() {
         return Err("Generate ABC requires music settings.".into());
     }

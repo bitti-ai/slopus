@@ -47,6 +47,9 @@ fn collect(value: &Value, root: &ProjectRoot, paths: &mut BTreeSet<String>) {
                             paths.insert(format!("cache/image-edits/{stem}"));
                         }
                     }
+                    if let Some(stem) = relative.strip_prefix("media/generated/").and_then(|name| name.strip_suffix(".wav")) {
+                        if stem.starts_with("music-") { paths.insert(format!("latents/{stem}.safetensors")); }
+                    }
                     paths.insert(relative);
                 }
             } else { collect(value, root, paths); }

@@ -280,20 +280,43 @@ fn run_single_generation(
             "jobId": item.request.job_id, "version": version, "platform": platform.label(),
         }),
     );
+    // Older projects saved the recipe and WAV only. Rebuild the original codes
+    // with the recorded seed. SlopFab renders these before applying the edit.
+    let mut recovered;
+    let recovery_dir;
+    let mut composition_seconds = 0.0;
+    let mut events = item.events.clone();
+    let input = if let Some(edit) = item.request.music_retake.as_ref().filter(|_| item.request.continuation_path.is_none()) {
+        item.configuration.validate_inputs(&item.request)?;
+        let started = std::time::Instant::now();
+        recovery_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let path = recovery_dir.path().join("original.safetensors");
+        let mut original = item.request.clone();
+        original.music_retake = None;
+        original.save_latents_path = None;
+        original.seed = edit.source_seed;
+        let composer = RequestHandle::new(&api)?;
+        configure_request(&api, &composer, &original, &item.configuration, platform, RequestPurpose::Generate, &item.references)?;
+        compose_music(item, &api, composer, &path, timing_profile.clone())?;
+        composition_seconds = started.elapsed().as_secs_f64();
+        events = music_stage(item, "musicRender", composition_seconds);
+        recovered = item.request.clone();
+        recovered.continuation_path = Some(path);
+        &recovered
+    } else { &item.request };
     let request = RequestHandle::new(&api)?;
     let _blank_reference = configure_request(
         &api,
         &request,
-        &item.request,
+        input,
         &item.configuration,
         platform,
         RequestPurpose::Generate,
         &item.references,
     )?;
-    let mut composition_seconds = 0.0;
-    let mut events = item.events.clone();
     let mut music_abc = None;
     let mut score_dir = None;
+    let archive = item.request.save_latents_path.as_ref().filter(|_| item.request.music.is_some());
     let capture_score = item.request.music.as_ref().is_some_and(|music|
         music.planning != "off" && music.abc.is_empty()
         && matches!(item.configuration.model_type.as_str(), "ace_music_v1_flash" | "yue2"));
@@ -315,8 +338,11 @@ fn run_single_generation(
         events = music_stage(item, "musicRender", composition_seconds);
         render
     } else {
-        // A normal render can also write its score. Older runtimes can still produce audio.
-        if capture_score {
+        if let Some(destination) = archive {
+            let dir = tempfile::tempdir_in(destination.parent().ok_or("Missing composition directory.")?).map_err(|e| e.to_string())?;
+            api.set_music_dump(&request, &dir.path().join("score.safetensors"), false)?;
+            score_dir = Some(dir);
+        } else if capture_score {
             score_dir = tempfile::tempdir().ok().filter(|dir| {
                 api.set_music_dump(&request, &dir.path().join("score.safetensors"), false).is_ok()
             });
@@ -359,7 +385,12 @@ fn run_single_generation(
     );
     let generation = wait_for_generation(generation, item)?;
     if let Some(dir) = score_dir {
-        music_abc = super::music_score::read(&dir.path().join("score.safetensors"), &item.configuration);
+        let path = dir.path().join("score.safetensors");
+        if capture_score { music_abc = super::music_score::read(&path, &item.configuration); }
+        if let Some(destination) = archive {
+            if item.cancel.load(Ordering::Acquire) { return Err("Generation cancelled.".into()); }
+            std::fs::rename(path, destination).map_err(|e| format!("Could not save music composition: {e}"))?;
+        }
     }
     let mut output = generation.output()?;
     output.seconds_total += composition_seconds;

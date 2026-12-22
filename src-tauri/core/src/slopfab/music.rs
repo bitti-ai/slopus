@@ -5,6 +5,18 @@ use std::path::PathBuf;
 
 pub const YUE2_DEFAULT_STEPS: i32 = 6;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MusicRetake {
+    pub source_id: String,
+    pub source_seed: i64,
+    pub at: f64,
+}
+
+pub(super) fn editable(config: &Configuration) -> bool {
+    matches!(config.model_type.as_str(), "ace_music_v1_flash" | "yue2") && config.music_renderer.is_none()
+}
+
 pub fn compatible_renderer(composer: &str, renderer: &str) -> bool {
     matches!((composer, renderer), ("yue2", "ace_music_v1_flash") | ("ace_music_v1_flash", "yue2"))
 }
@@ -88,6 +100,13 @@ impl MusicSettings {
 pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> Result<(), String> {
     let settings = request.music.as_ref().ok_or("Music settings are missing.")?;
     settings.validate()?;
+    if let Some(edit) = &request.music_retake {
+        if !editable(config) || request.music_abc_only || !edit.at.is_finite() || edit.at < 0.0
+            || edit.at >= settings.duration || edit.source_seed < 0 || !edit.source_id.starts_with("music-")
+            || crate::names::generated_file_stem(&edit.source_id).is_err() || request.job_id == edit.source_id {
+            return Err("Choose a point inside a song composed and rendered with the same ACE Music or YuE2 model.".into());
+        }
+    }
     if request.music_abc_only && (!matches!(config.model_type.as_str(), "ace_music_v1_flash" | "yue2")
         || config.music_renderer.is_some() || !settings.abc.is_empty() || settings.planning == "off") {
         return Err("Generate ABC requires ACE Music Flash or YuE2 with planning enabled, no input score and no renderer.".into());
@@ -96,8 +115,8 @@ pub(super) fn validate(request: &GenerationRequest, config: &Configuration) -> R
     if request.prompt.trim().is_empty() || request.prompt.contains('\0') || request.prompt.chars().count() > 10000
         || !(2..=100).contains(&request.steps) || request.seed < -1 { return Err("Music needs a style prompt, 2–100 steps and a valid seed.".into()); }
     if request.still_image || request.image_edit.is_some() || request.reference_count() != 0 || !request.refmods.is_empty()
-        || request.latent_upscale || request.latent_bridge.is_some() || request.continuation_path.is_some()
-        || request.continuation_relative_path.is_some() || request.video_transition.is_some() || request.save_latents_path.is_some()
+        || request.latent_upscale || request.latent_bridge.is_some() || (request.continuation_path.is_some() && request.music_retake.is_none())
+        || request.continuation_relative_path.is_some() || request.video_transition.is_some() || (request.save_latents_path.is_some() && (!editable(config) || request.music_abc_only))
         || request.audio_refine_steps.is_some() || request.video_sigma_shift.is_some() || request.audio_sigma_shift.is_some()
         || request.guidance_scale.is_some() || request.negative_prompt.is_some() || request.generation_effects.is_some()
         || config.animate || config.motion_cache || config.prompt_embedding.is_some()
@@ -135,11 +154,19 @@ pub(super) fn configure(api: &Api, handle: &RequestHandle, request: &GenerationR
         api.require_music_renderer()?;
     }
     api.set_model_family(handle, &config.model_type)?;
-    api.set_prompt(handle, &request.prompt)?;
     let mut settings = request.music.as_ref().unwrap().clone();
     if config.music_renderer.is_some() { settings.flow_sampler = "default".into(); }
     else if config.model_type == "yue2" && settings.flow_sampler == "default" { settings.flow_sampler = "dpmpp_2m".into(); }
-    api.set_music_settings(handle, &serde_json::to_string(&settings).map_err(|e| e.to_string())?)?;
+    if let (Some(edit), Some(path)) = (&request.music_retake, &request.continuation_path) {
+        api.set_music_composition(handle, path)?;
+        // SlopFab keeps the archived prompt, lyrics, score and duration ceiling.
+        api.set_music_settings(handle, &serde_json::json!({
+            "retake_at": edit.at, "flow_sampler": settings.flow_sampler,
+        }).to_string())?;
+    } else {
+        api.set_prompt(handle, &request.prompt)?;
+        api.set_music_settings(handle, &serde_json::to_string(&settings).map_err(|e| e.to_string())?)?;
+    }
     api.set_steps(handle, request.steps)?;
     api.set_seed(handle, super::planning::generation_seed(request.seed)?)?;
     api.set_inference_backend(handle, platform.backend())?;

@@ -149,11 +149,11 @@ mod tests {
         edited.image_generation = Some(serde_json::from_value(recipe).unwrap());
         let mut absolute = asset("absolute", "media/generated/absolute.png", "image");
         absolute.source_path = Some(folder.path().join(absolute.relative_path.take().unwrap()).to_string_lossy().into_owned());
-        config.assets = vec![video, edited, absolute];
+        config.assets = vec![video, edited, absolute, asset("music-song", "media/generated/music-song.wav", "audio")];
         config.thumbnail = Some("media/generated/cover.jpg".into());
         write_project(folder.path(), &config).unwrap();
         let before = fs::read(folder.path().join("slopus.json")).unwrap();
-        let live = ["media/generated/video.mp4", "latents/shared.safetensors", "media/generated/edited.png", "media/generated/source.png",
+        let live = ["media/generated/music-song.wav", "latents/music-song.safetensors", "media/generated/video.mp4", "latents/shared.safetensors", "media/generated/edited.png", "media/generated/source.png",
             "media/generated/absolute.png", "media/generated/cover.jpg", "cache/scene-last/video.png", "cache/image-edits/edited/resized.png", "thumbnails/timeline/scene/00000000.jpg"];
         let orphaned = ["media/generated/old.mp4", "media/generated/old.png", "media/generated/old.wav", "media/generated/old-cover.jpg", "latents/old.safetensors",
             "cache/scene-last/old.png", "cache/image-edits/0123456789abcdef.png", "cache/image-edits/old/resized.png", "thumbnails/timeline/old/00000000.jpg"];

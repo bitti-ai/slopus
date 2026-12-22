@@ -59,8 +59,18 @@ in compose-only mode and loads the result into a new request with
 actual duration. The composition contains readable lyrics and stays in a
 temporary directory on the machine running the job. Slopus removes it after
 the renderer takes its snapshot. Slopus saves the finished audio and, when available,
-the composer's ABC score for playback preview. For single-template planned songs
-Slopus also requests a temporary composition to recover the score. YuE2 scores
+the composer's ABC score for playback preview.
+
+For songs composed and rendered with the same ACE Music Flash or YuE2 template,
+Slopus saves a full composition in `latents/music-<id>.safetensors` alongside
+the project audio. This archive can contain readable lyrics. **Extend** sends
+the archive, a new seed and `retake_at` to SlopFab. The model rounds down to
+80 ms for ACE or 40 ms for YuE2 and crossfades into the new ending. Slopus
+retains the original WAV samples up to the selected time. For older songs
+without an archive, Slopus first rebuilds the codes using the saved settings
+and original seed. Results may differ if the checkpoint or backend changed.
+
+YuE2 scores
 are decoded using the composer's embedded vocabulary. New variations inherit
 the score saved with the original render. An edited score replaces that input
 in the draft.
