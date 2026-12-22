@@ -36,7 +36,7 @@ import { generationDimensions } from "../../lib/export";
 import { sceneVideoReference } from "../../lib/sceneReference";
 
 interface GeneratorViewProps {
-  toolbarStart?: ReactNode;
+  boardHeader?: ReactNode;
   sceneIds?: readonly string[];
   config: ProjectConfig;
   folderPath: string;
@@ -72,7 +72,7 @@ const readDensity = (): BoardDensity => {
  * The panel is whatever is open — one shot, or the scene itself. Nothing is
  * edited on the board, and nothing is duplicated in the panel: there is exactly
  * one place to change any given thing. */
-export function GeneratorView({ config, sceneIds, toolbarStart, folderPath, runtime = null, generationPreviews = {}, generationCompletionTimes = {}, onChange, selectedJobId, onSelectedJobChange, onRuntimeChange, onGenerate, onCancelGeneration, cancellingJobIds = new Set() }: GeneratorViewProps) {
+export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runtime = null, generationPreviews = {}, generationCompletionTimes = {}, onChange, selectedJobId, onSelectedJobChange, onRuntimeChange, onGenerate, onCancelGeneration, cancellingJobIds = new Set() }: GeneratorViewProps) {
   const jobs = sceneIds ? sceneIds.flatMap((id) => { const job = config.generationJobs.find((job) => job.id === id); return job ? [job] : []; }) : config.generationJobs;
   const [selection, setSelection] = useState<GeneratorSelection>(() => ({ jobId: selectedJobId ?? jobs.find((job) => job.status === "generating")?.id ?? jobs[0]?.id ?? "", shotId: null }));
   const [templateSettings, setTemplateSettings] = useState(loadGeneratorTemplateSettings);
@@ -542,7 +542,6 @@ export function GeneratorView({ config, sceneIds, toolbarStart, folderPath, runt
             onClick={() => void generateAll()}
           />}
       >
-        {toolbarStart}
         {/* The generator the next render uses, with its readiness as a glyph
             beside the name; the words for a state that needs attention are
             in the tooltip and the status bar. */}
@@ -558,6 +557,7 @@ export function GeneratorView({ config, sceneIds, toolbarStart, folderPath, runt
       </CommandBar>
 
       <div className="generator-board-viewport"><div className="generator-board">
+        {boardHeader}
         {jobs.length > 0
           ? <SceneBoard
             frameAspectRatio={job => {

@@ -2,6 +2,7 @@
 
 ## 0.4.4
 
+- The scene and shot editor shows the video name and clickable folder path above the scenes, alongside scene and shot counts.
 - Back and the mouse Back button retrace project tabs, folders and Settings pages. Click the Slopus icon to return directly to Projects.
 - Matched the Video, Scenes and References toolbar heights to Image and Audio.
 - Click the waveform or score of a song composed and rendered with ACE Music Flash or YuE2, then choose Extend to keep the opening and generate a new ending as a separate variation.

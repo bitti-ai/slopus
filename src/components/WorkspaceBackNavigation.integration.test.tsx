@@ -27,6 +27,9 @@ it("restores scenes on Back, steps out with Alt+Left and preserves the project e
   const view = render(<ProjectWorkspace project={{ folderPath: "D:/Back", config }} initialView="generator" onBack={onBack} onSave={async () => {}} />);
   fireEvent.change(screen.getByRole("textbox", { name: "Video title" }), { target: { value: "Renamed film" } });
   fireEvent.doubleClick(screen.getByRole("button", { name: "Select Renamed film" }));
+  expect(screen.getByRole("toolbar", { name: "Generator" })).not.toHaveTextContent("Renamed film");
+  const heading = screen.getByRole("heading", { name: "Video > Renamed film" });
+  expect(heading.closest(".music-library__heading")?.nextElementSibling).toHaveClass("scene-board");
   expect(within(view.container.querySelector(".video-scenes")!).queryByRole("button", { name: "Back to Video" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Back to Video" }));
   expect(screen.getByRole("button", { name: "Select Renamed film" })).toBeInTheDocument();

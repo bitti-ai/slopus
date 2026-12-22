@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type DragEvent } from "react";
-import { PROJECT_RESOLUTIONS, isAudioReference, referenceTypeLabel, sceneDurationSeconds, sceneGenerationPending, type AspectRatio, type Resolution, type ProjectConfig, type ProjectVideo, type VideoSource } from "../../lib/project";
+import { PROJECT_RESOLUTIONS, isAudioReference, referenceTypeLabel, sceneDurationSeconds, sceneGenerationPending, sceneShots, type AspectRatio, type Resolution, type ProjectConfig, type ProjectVideo, type VideoSource } from "../../lib/project";
 import { outputDimensions } from "../../lib/export";
 import { SHOT_TAG_GROUPS } from "../../lib/shot-tags";
 import { useShortcut } from "../../lib/commands";
@@ -74,7 +74,7 @@ export function VideoLibraryView(props: ComponentProps<typeof GeneratorView> & {
     const video = newVideo(currentFolderId);
     update((current) => ({ ...current, videos: [...current.videos!, video] })); setSelectedId(video.id);
   };
-  const browse = (id: string | null) => { setFolderId(id); setPlayback(undefined); setCreatingFolder(false); menu.close(); };
+  const browse = (id: string | null) => { setOpenId(undefined); setFolderId(id); setPlayback(undefined); setCreatingFolder(false); menu.close(); };
   useBackNavigation(props.onBackNavigationChange, open ? "Back to Video" : currentFolder ? "Back to parent video folder" : null,
     () => open ? setOpenId(undefined) : browse(currentFolder?.parentId ?? null), open?.id ?? currentFolderId);
   const openVideo = (video: ProjectVideo) => { setSelectedId(video.id); setOpenId(video.id); setPlayback(undefined); menu.close(); };
@@ -102,9 +102,27 @@ export function VideoLibraryView(props: ComponentProps<typeof GeneratorView> & {
     ...config.assets.filter((asset) => (asset.kind === kind || kind === "video" && asset.kind === "generated") && (asset.relativePath || asset.sourcePath)).map((asset) => ({ value: `asset:${asset.id}`, label: config.musicSongs?.find((song) => song.assetId === asset.id)?.title ?? asset.name })),
     ...config.references.filter((reference) => kind === "audio" ? isAudioReference(reference) : reference.kind === "video" && (reference.relativePath || reference.sourcePath)).map((reference) => ({ value: `reference:${reference.id}`, label: `${reference.name} (reference range)` })),
   ];
+  const scenes = open && videoScenes(open, config);
+  const shots = scenes?.reduce((total, scene) => total + sceneShots(scene).length, 0) ?? 0;
+  const heading = <div className="music-library__heading">
+    <nav aria-label="Video path"><h2 className="music-path">
+      {breadcrumbs.map((folder, index) => <span key={folder.id ?? "root"}>
+        {index > 0 && <span className="music-path__separator">&gt;</span>}
+        <button type="button" aria-current={!open && folder.id === currentFolderId ? "page" : undefined}
+          onClick={() => browse(folder.id)} {...dropProps(folder.id)}>{folder.name}</button>
+      </span>)}
+      {open && <span>
+        <span className="music-path__separator">&gt;</span>
+        <span className="video-path__title" aria-current="page" title={open.title}>{open.title}</span>
+      </span>}
+    </h2></nav>
+    <span>{scenes
+      ? <>{scenes.length} {scenes.length === 1 ? "scene" : "scenes"} · {shots} {shots === 1 ? "shot" : "shots"}</>
+      : <>{visible.length} {visible.length === 1 ? "video" : "videos"}</>}</span>
+  </div>;
   if (open) return <div className="video-scenes">
     <GeneratorView {...props} key={open.id} config={{ ...config, videos }} sceneIds={open.sceneIds} selectedJobId={open.sceneIds.includes(props.selectedJobId ?? "") ? props.selectedJobId : undefined}
-      toolbarStart={<strong className="video-scenes__title" title={open.title}>{open.title}</strong>}
+      boardHeader={heading}
       onChange={(next, key) => onChange(mergeVideoScenes(latest.current, open.id, next), key)} />
   </div>;
   return <div ref={root} className="video-library-view" style={pane.style}>
@@ -120,7 +138,7 @@ export function VideoLibraryView(props: ComponentProps<typeof GeneratorView> & {
         <div className="music-library" aria-label="Video library" tabIndex={0}
           onClick={(event) => { if (!(event.target as Element).closest(".music-song, button, form")) setSelectedId(null); }}
           onContextMenu={(event) => { if (!(event.target as HTMLElement).closest("input, textarea")) menu.open(event, newItems()); }}>
-          <div className="music-library__heading"><nav aria-label="Video path"><h2 className="music-path">{breadcrumbs.map((folder, index) => <span key={folder.id ?? "root"}>{index > 0 && <span className="music-path__separator">&gt;</span>}<button type="button" aria-current={folder.id === currentFolderId ? "page" : undefined} onClick={() => browse(folder.id)} {...dropProps(folder.id)}>{folder.name}</button></span>)}</h2></nav><span>{visible.length} videos</span></div>
+          {heading}
           {creatingFolder && <form className="music-new-folder" onSubmit={(event) => { event.preventDefault(); if (!folderName.trim()) return; const folder = newMusicFolder(folderName, currentFolderId); update((current) => ({ ...current, videoFolders: [...(current.videoFolders ?? []), folder] })); browse(folder.id); }}>
             <input className="text-field" aria-label="Folder name" maxLength={200} autoFocus value={folderName} onChange={(event) => setFolderName(event.target.value)} />
             <button className="primary-button" disabled={!folderName.trim()}>Create folder</button><button type="button" className="secondary-button" onClick={() => setCreatingFolder(false)}>Cancel</button>

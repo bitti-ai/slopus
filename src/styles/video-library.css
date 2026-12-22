@@ -6,7 +6,7 @@
 .video-library-body > .music-inspector { grid-row: 1; }
 .video-scenes { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .video-scenes > .generator-view { flex: 1; min-height: 0; height: auto; }
-.video-scenes__title { min-width: 0; max-width: 200px; margin-inline: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.video-scenes .generator-board > .music-library__heading { flex: none; margin: var(--space-4); }
 .video-reference-help { color: var(--text-secondary); font-size: var(--text-xs); }
 .video-reference-range { display: block; margin-block: var(--space-1); }
 .video-library-stage .music-songs--grid { grid-template-columns: repeat(auto-fill, minmax(0, min(300px, 100%))); gap: var(--space-2); align-items: start; }

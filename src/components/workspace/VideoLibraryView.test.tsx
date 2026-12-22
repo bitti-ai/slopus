@@ -14,8 +14,8 @@ import { choose } from "./comboTestUtils";
 
 vi.mock("./ShotThumbnail", async (original) => ({ ...await original<typeof import("./ShotThumbnail")>(), shotPoster: vi.fn(async () => ({ poster: "data:image/jpeg;base64,preview", failed: false })) }));
 vi.mock("../../lib/nativeShell", async (original) => ({ ...await original<typeof import("../../lib/nativeShell")>(), askNative: vi.fn(async () => true) }));
-vi.mock("./GeneratorView", () => ({ GeneratorView: ({ config, sceneIds, toolbarStart, onChange }: { config: ProjectConfig; sceneIds: string[]; toolbarStart?: ReactNode; onChange: (next: ProjectConfig) => void }) => <div aria-label="Scenes editor">
-  {toolbarStart}
+vi.mock("./GeneratorView", () => ({ GeneratorView: ({ config, sceneIds, boardHeader, onChange }: { config: ProjectConfig; sceneIds: string[]; boardHeader?: ReactNode; onChange: (next: ProjectConfig) => void }) => <div aria-label="Scenes editor">
+  {boardHeader}
   <span>{sceneIds.join(",")}</span><span data-testid="all-scenes">{config.generationJobs.length}</span>
   <button onClick={() => onChange({ ...config, generationJobs: [...config.generationJobs, createDraftGenerationJob("New", { id: "added" })] })}>Add scene</button>
 </div> }));
@@ -78,7 +78,10 @@ it("creates nested folders and videos, moves cards to a folder, and opens only t
   fireEvent.click(screen.getByRole("button", { name: "Select Track one" }));
   expect(screen.queryByLabelText("Scenes editor")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Edit Scenes" }));
+  expect(screen.getByRole("heading", { name: "Video > Album > Track one" })).toBeVisible();
+  expect(screen.getByText("0 scenes · 0 shots")).toBeVisible();
   expect(screen.getByTestId("all-scenes")).toHaveTextContent("1"); fireEvent.click(screen.getByRole("button", { name: "Add scene" }));
+  expect(screen.getByText("1 scene · 1 shot")).toBeVisible();
   expect(view.config().videos!.find((item) => item.id === video.id)?.sceneIds).toEqual(["added"]);
   expect(view.config().generationJobs.map((scene) => scene.id)).toEqual(["legacy", "added"]);
   fireEvent.click(screen.getByRole("button", { name: "Back to Video" }));
@@ -90,6 +93,26 @@ it("creates nested folders and videos, moves cards to a folder, and opens only t
   expect(view.config().videos!.find((item) => item.id === "video-default")?.folderId).toBe(video.folderId);
   fireEvent.click(screen.getByRole("button", { name: "List view" })); fireEvent.click(screen.getByRole("button", { name: "Open Album" }));
   expect(screen.getByRole("button", { name: "Select Track one" })).toBeInTheDocument(); expect(screen.getByRole("button", { name: "Select Library" })).toBeInTheDocument();
+});
+
+it("opens a video from a scene link and lets each breadcrumb return to its library level", () => {
+  const config = project();
+  config.videoFolders = [{ id: "album", name: "Album" }, { id: "cuts", name: "Cuts", parentId: "album" }];
+  config.generationJobs = [createDraftGenerationJob("Walk", { id: "scene" })];
+  config.videos = [{ ...newVideo("cuts"), title: "Trailer", sceneIds: ["scene"] }];
+  mount(config, { id: "scene" });
+  const path = () => within(screen.getByRole("navigation", { name: "Video path" }));
+  expect(path().getByRole("heading", { name: "Video > Album > Cuts > Trailer" })).toBeVisible();
+  expect(path().getByText("Trailer")).toHaveAttribute("aria-current", "page");
+  fireEvent.click(path().getByRole("button", { name: "Cuts" }));
+  expect(screen.getByRole("button", { name: "Select Trailer" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Edit Scenes" }));
+  fireEvent.click(path().getByRole("button", { name: "Album" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open Cuts" }));
+  fireEvent.doubleClick(screen.getByRole("button", { name: "Select Trailer" }));
+  fireEvent.click(path().getByRole("button", { name: "Video" }));
+  expect(screen.getByRole("button", { name: "Open Album" })).toBeVisible();
+  expect(screen.queryByLabelText("Scenes editor")).toBeNull();
 });
 
 it("creates a whole-song scene sequence and opens the owner for a timeline navigation", () => {
