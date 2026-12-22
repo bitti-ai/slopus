@@ -1033,7 +1033,11 @@ describe("Generator scene controls", () => {
 
     const scene = screen.getByRole("region", { name: "First scene" });
     expect(within(scene).queryByRole("button", { name: "Delete scene First scene" })).not.toBeInTheDocument();
-    expect(within(scene).queryByRole("button", { name: "Settings for First scene" })).not.toBeInTheDocument();
+    const settings = within(scene).getByRole("button", { name: "Settings for First scene" });
+    expect(settings.nextElementSibling).toBe(within(scene).getByRole("button", { name: "Add a shot to First scene" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shot 1 of Second scene" }));
+    fireEvent.click(settings);
+    expect(screen.getByRole("complementary", { name: "Scene: First scene" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Shot 1 of First scene" }));
     fireEvent.click(scene.querySelector(".scene-rule")!);
     expect(screen.getByRole("textbox", { name: "Rename First scene" })).toBeInTheDocument();

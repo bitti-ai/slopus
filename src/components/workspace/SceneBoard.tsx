@@ -2,7 +2,7 @@ import type { GenerationPreview } from "../../lib/generationPreview";
 import { GenerationPreviewSource } from "./GenerationPreviewSource";
 import { SceneHistoryBar } from "./SceneHistoryBar";
 import { scenePreviewJob, scenePreviewAsset } from "../../lib/sceneHistory";
-import { Copy16, Add16, ArrowDown16, ArrowUp16, ChevronDown12, ChevronRight12, Delete16, Grip16, MoveTo16, OpenExternal16, References16, Rename16, Stop14, Stop16, Wand16 } from "../ui/icons";
+import { Copy16, Add16, ArrowDown16, ArrowUp16, ChevronDown12, ChevronRight12, Delete16, Grip16, MoveTo16, OpenExternal16, References16, Rename16, Settings16, Stop14, Stop16, Wand16 } from "../ui/icons";
 import { useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   SCENE_MAX_SECONDS,
@@ -288,8 +288,9 @@ export function SceneBoard({
         if (shotDrop?.beforeShotId !== beforeShotId || !shotDrop) setDropTarget({ kind: "shot", jobId: job.id, beforeShotId });
       };
 
+      const selectScene = () => onSelect({ jobId: job.id, shotId: null });
       const openSceneMenu = (source: Parameters<typeof menu.open>[0]) => {
-        onSelect({ jobId: job.id, shotId: null });
+        selectScene();
         menu.open(source, sceneMenu(job, jobIndex), { "aria-label": `${job.title} actions` });
       };
 
@@ -330,7 +331,7 @@ export function SceneBoard({
           onClick={(event) => {
             const target = event.target;
             if (target instanceof Element && target.closest("button, input, label, [role='button']")) return;
-            onSelect({ jobId: job.id, shotId: null });
+            selectScene();
           }}
           onContextMenu={(event) => {
             if ((event.target as HTMLElement).closest("input")) return;
@@ -381,7 +382,7 @@ export function SceneBoard({
             className="scene-rule__summary"
             aria-label={`Select scene ${job.title}`}
             aria-pressed={sceneOpen}
-            onClick={() => onSelect({ jobId: job.id, shotId: null })}
+            onClick={selectScene}
             onKeyDown={(event) => {
               if (!isMenuKey(event)) return;
               event.preventDefault();
@@ -408,6 +409,7 @@ export function SceneBoard({
             />
           </label>
 
+          <HeaderButton label={`Settings for ${job.title}`} tooltip="Scene settings" onClick={selectScene}><Settings16 /></HeaderButton>
           {job.sceneType !== "single-shot" && <HeaderButton label={`Add a shot to ${job.title}`} tooltip="Add shot" onClick={() => onAddShot(job)}><Add16 /></HeaderButton>}
           <HeaderButton
             label={cancellable ? "Cancel" : "Generate"}
