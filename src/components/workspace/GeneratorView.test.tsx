@@ -37,10 +37,18 @@ afterEach(cleanup);
 
 it("offers upscale actions above Generate and dismisses them without submitting", () => {
   const state = setup();
-  const open = () => fireEvent.click(screen.getByRole("button", { name: "Scene generation actions" }));
+  const arrow = screen.getByRole("button", { name: "Scene generation actions" });
+  const open = () => fireEvent.click(arrow);
+  vi.spyOn(arrow.parentElement!, "getBoundingClientRect").mockReturnValue(new DOMRect(320, 500, 220, 32));
   open();
   const dialog = screen.getByRole("dialog", { name: "Scene generation actions" });
-  for (const scale of [1.5, 2, 4]) expect(within(dialog).getByRole("button", { name: `Upscale ${scale}x` })).toBeDisabled();
+  expect(dialog.style.left).toBe("320px");
+  expect(dialog.style.width).toBe("220px");
+  expect(parseFloat(dialog.style.top) + dialog.offsetHeight).toBe(500 - 8);
+  for (const scale of [1.5, 2, 4]) expect(within(dialog).getByRole("button", { name: `Latent Upscale ${scale}x` })).toBeDisabled();
+  for (const name of ["Audio Upscale (2 steps)", "Audio Upscale (8 steps)", "Regenerate Audio"]) {
+    expect(within(dialog).getByRole("button", { name })).toBeDisabled();
+  }
   fireEvent.keyDown(dialog, { key: "Escape" });
   expect(screen.queryByRole("dialog", { name: "Scene generation actions" })).toBeNull();
   open();
@@ -59,9 +67,33 @@ it("submits the selected Take to upscale and closes the action popup", () => {
     const generate = vi.fn();
     render(<GeneratorView config={config} folderPath="C:/project" onChange={() => {}} onOpenTimeline={() => {}} onGenerate={generate} />);
     fireEvent.click(screen.getByRole("button", { name: "Scene generation actions" }));
-    fireEvent.click(screen.getByRole("button", { name: "Upscale 2x" }));
+    fireEvent.click(screen.getByRole("button", { name: "Latent Upscale 2x" }));
     expect(generate).toHaveBeenCalledWith([expect.objectContaining({ upscaleSource: expect.objectContaining({ id: "take" }), request: expect.objectContaining({ latentUpscaleSource: { path: "latents/take.safetensors", scale: 2 } }) })]);
     expect(screen.queryByRole("dialog", { name: "Scene generation actions" })).toBeNull();
+  } finally { delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; }
+});
+
+it("uses the current generator for both audio upscales and full soundtrack replacement", () => {
+  Object.assign(window, { __TAURI_INTERNALS__: {} });
+  try {
+    const saved = createGeneratorTemplate("Saved H3"), active = createGeneratorTemplate("Selected H3");
+    saveGeneratorTemplateSettings({ templates: [saved, active], defaultTemplateId: saved.id });
+    saveActiveGeneratorId("video", active.id);
+    let config = project();
+    const job = config.generationJobs[0];
+    job.generatorTemplateId = saved.id;
+    config = completeSceneGeneration(config, job.id, { id: "source", scene: sceneInput(job), createdAt: config.createdAt,
+      latentRelativePath: "latents/saved.safetensors", media: { id: "asset-" + job.id, kind: "generated", mimeType: "video/mp4",
+        name: job.title, relativePath: "media/source.mp4", createdAt: config.createdAt } });
+    const generate = vi.fn();
+    render(<GeneratorView config={config} folderPath="C:/project" runtime={readyRuntime} onChange={() => {}} onOpenTimeline={() => {}} onGenerate={generate} />);
+    for (const [label, steps, regenerate] of [["Audio Upscale (2 steps)", 2, false], ["Audio Upscale (8 steps)", 8, false], ["Regenerate Audio", 8, true]] as const) {
+      fireEvent.click(screen.getByRole("button", { name: "Scene generation actions" }));
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(generate.mock.calls.at(-1)![0][0]).toMatchObject({ template: { id: active.id }, upscaleSource: { id: "source" },
+        request: { audioUpscaleSource: { path: "latents/saved.safetensors", regenerate }, audioRefineSteps: steps } });
+      expect(screen.queryByRole("dialog", { name: "Scene generation actions" })).toBeNull();
+    }
   } finally { delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; }
 });
 

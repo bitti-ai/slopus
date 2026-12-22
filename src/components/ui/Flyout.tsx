@@ -31,6 +31,9 @@ export interface FlyoutProps {
   initialFocus?: RefObject<HTMLElement | null>;
   /** Width in px (default: content). */
   width?: number;
+  /** Align to a wider control while keeping the trigger for focus and dismissal. */
+  matchWidthOf?: RefObject<HTMLElement | null>;
+  gap?: number;
   /** Default "dialog". */
   role?: "dialog" | "region" | "group";
 }
@@ -42,7 +45,7 @@ const resolveAnchor = (anchor: FlyoutProps["anchor"]): { element: HTMLElement | 
   return { element: null, rect: anchor as RectLike };
 };
 
-export function Flyout({ open, anchor, onClose, children, placement = "bottom", className, initialFocus, width, role = "dialog", ...aria }: FlyoutProps) {
+export function Flyout({ open, anchor, onClose, children, placement = "bottom", className, initialFocus, width, matchWidthOf, gap = 4, role = "dialog", ...aria }: FlyoutProps) {
   const panel = useRef<HTMLDivElement>(null);
   /* The width is on the panel from the first frame, so what is measured below
      is the size it will have: measured at its content width, a wide flyout
@@ -52,11 +55,25 @@ export function Flyout({ open, anchor, onClose, children, placement = "bottom", 
 
   useLayoutEffect(() => {
     if (!open || !panel.current) return;
-    const { rect } = resolveAnchor(anchor);
-    const size = { width: width ?? panel.current.offsetWidth, height: panel.current.offsetHeight };
-    const placed = rect ? placeAnchored(rect, size, placement, 4) : { left: 8, top: 8 };
-    setStyle({ left: placed.left, top: placed.top, width });
+    const element = panel.current;
+    const control = matchWidthOf?.current;
+    const position = () => {
+      const rect = control?.getBoundingClientRect() ?? resolveAnchor(anchor).rect;
+      const panelWidth = control ? rect?.width : width;
+      if (panelWidth !== undefined) element.style.width = panelWidth + "px";
+      const size = { width: panelWidth ?? element.offsetWidth, height: element.offsetHeight };
+      const placed = rect ? placeAnchored(rect, size, placement, gap) : { left: 8, top: 8 };
+      setStyle({ left: placed.left, top: placed.top, width: panelWidth });
+    };
+    position();
     focusSafely(initialFocus?.current ?? focusables(panel.current)[0] ?? panel.current);
+    // Keep the gap when validation messages change the panel's height.
+    if (control && typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(position);
+      observer.observe(control);
+      observer.observe(element);
+      return () => observer.disconnect();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 

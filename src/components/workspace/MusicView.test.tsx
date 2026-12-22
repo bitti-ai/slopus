@@ -746,7 +746,9 @@ it("edits draft ABC in the song view and offers score-only generation independen
   expect(screen.getByRole("textbox", { name: "Source" })).toHaveValue(abc);
   fireEvent.click(screen.getByRole("button", { name: "Generation options" }));
   fireEvent.change(screen.getByRole("spinbutton", { name: "Count" }), { target: { value: "3" } });
-  fireEvent.click(screen.getByRole("button", { name: "Generate ABC" }));
+  const abcButton = screen.getByRole("button", { name: "Generate ABC" });
+  expect(screen.getByRole("spinbutton", { name: "Count" }).compareDocumentPosition(abcButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(abcButton);
   expect(generateAbc).toHaveBeenCalledWith(song.id, expect.objectContaining({ id: "yue2" }));
   expect(generate).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog", { name: "Generation options" })).toBeNull();

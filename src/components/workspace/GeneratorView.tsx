@@ -1,8 +1,7 @@
 import type { GenerationPreview } from "../../lib/generationPreview";
 import { generatorOptions } from "../generatorOptions";
-import { sceneUpscaleSubmission, selectedUpscaleTake } from "../../lib/sceneUpscale";
-import { Flyout } from "../ui";
-import { ChevronDown14 } from "../ui/icons";
+import { AUDIO_ACTIONS, audioUpscaleBlocker, sceneAudioSubmission, sceneUpscaleSubmission, selectedUpscaleTake } from "../../lib/sceneUpscale";
+import { GenerationMenu } from "./GenerationMenu";
 import { duplicateScene, makeSceneGenerationPrimary, removeSceneDraft, removeSceneGeneration, saveSceneDrafts, selectSceneGeneration, sceneUsedSeed } from "../../lib/sceneHistory";
 import { sceneLoraBlocker, sceneGenerationRequest, sendBlocker, templateSceneBlocker } from "../../lib/sceneGeneration";
 import { longShotBlocker, longShotDependencies, longShotPosition } from "../../lib/longShot";
@@ -101,7 +100,7 @@ export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runti
   const titleInput = useRef<HTMLInputElement>(null);
   const [showDebugPrompt, setShowDebugPrompt] = useState(false);
   const [generationActionsOpen, setGenerationActionsOpen] = useState(false);
-  const generationActionsButton = useRef<HTMLButtonElement>(null);
+  const generationControls = useRef<HTMLDivElement>(null);
   useEffect(() => setGenerationActionsOpen(false), [selection.jobId, selection.shotId]);
   const debugEnabled = useSyncExternalStore(subscribeDebugOptions, loadDebugOptionsEnabled);
   const [startFrameError, setStartFrameError] = useState<string | null>(null);
@@ -162,7 +161,7 @@ export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runti
      Falling back to the first scene beats a panel pointing at nothing. */
   const selected = jobs.find((job) => job.id === selection.jobId) ?? jobs[0];
   const selectedTake = selected && selectedUpscaleTake(selected, config);
-  const usedGenerator = selectedTake && templateSettings.templates.find((candidate) => candidate.id === selectedTake.scene.generatorTemplateId && templateSupportsVideo(candidate));
+  const usedGenerator = selectedTake && templateSettings.templates.find((candidate) => candidate.id === (selectedTake.audioEdit?.generatorTemplateId ?? selectedTake.scene.generatorTemplateId) && templateSupportsVideo(candidate));
   const inheritedSettings = selected ? sceneVideoSettings(selected, config) : config.settings;
   const parentVideo = selected && config.videos?.find((video) => video.sceneIds.includes(selected.id));
   const animate = selected ? sceneTypeFor(selected) === "animate" : false;
@@ -471,11 +470,18 @@ export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runti
   const selectedCancellable = selected?.status === "queued" || selected?.status === "generating";
   const selectedCancelling = Boolean(selected && cancellingJobIds.has(selected.id));
   const selectedBlocker = selected && !selectedCancellable ? generationBlocker(selected) : null;
-  const upscaleTake = selected && selectedUpscaleTake(selected, config);
-  const upscaleBlocker = !upscaleTake?.latentRelativePath ? "Select a generated Take with saved latents."
+  const upscaleBlocker = !selectedTake?.latentRelativePath ? "Select a generated Take with saved latents."
     : selected && sceneGenerationPending(selected) ? "Wait for this scene to finish."
     : selectedTemplate.modelType && selectedTemplate.modelType !== "minimax-h3" ? "Saved latent upscaling requires MiniMax H3."
     : !isTauri() ? "Upscaling requires the desktop app." : null;
+  const audioBlocker = upscaleBlocker ?? audioUpscaleBlocker(selectedTemplate);
+  const submitTakeAction = (action: number | typeof AUDIO_ACTIONS[number]) => {
+    setGenerationActionsOpen(false);
+    try {
+      onGenerate?.([typeof action === "number" ? sceneUpscaleSubmission(selected, config, action, selectedTemplate)
+        : sceneAudioSubmission(selected, config, folderPath, action, selectedTemplate)]);
+    } catch (reason) { setRuntimeError(reason instanceof Error ? reason.message : String(reason)); }
+  };
 
   /* --- Keyboard ------------------------------------------------------------
      Scoped to the Generator, so the same keys can mean something else on the
@@ -711,7 +717,7 @@ export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runti
               job={selected}
               shots={selectedShots}
               template={selectedTemplate}
-              usedGeneration={selectedTake ? { seed: sceneUsedSeed(selectedTake), generatorName: selectedTake.generatorName ?? usedGenerator?.name ?? selectedTake.scene.generatorTemplateId ?? undefined } : undefined}
+              usedGeneration={selectedTake ? { seed: selectedTake.audioEdit?.seed ?? sceneUsedSeed(selectedTake), generatorName: selectedTake.generatorName ?? usedGenerator?.name ?? selectedTake.scene.generatorTemplateId ?? undefined } : undefined}
               onUseGenerator={usedGenerator && templateUsable(usedGenerator) ? () => chooseGeneratorTemplate(usedGenerator.id) : undefined}
               onCopyError={setRuntimeError}
               defaultSteps={defaultGenerationSteps}
@@ -741,7 +747,7 @@ export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runti
           aria-haspopup="dialog"
           onClick={() => setShowDebugPrompt(true)}
         >Debug prompt</button>}
-        <div className={`scene-generation-controls${!openShot && !selectedCancellable ? " scene-generation-controls--split" : ""}`}>
+        <div ref={generationControls} className={`scene-generation-controls${!openShot && !selectedCancellable ? " scene-generation-controls--split" : ""}`}>
         <button
           type="button"
           className="primary-button scene-generate-button"
@@ -752,19 +758,15 @@ export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runti
           {selectedCancellable ? <Stop14 aria-hidden="true" /> : <Sparkle16 aria-hidden="true" />}
           {selectedCancellable ? selectedCancelling ? "Cancelling…" : "Cancel" : "Generate"}
         </button>
-        {!openShot && !selectedCancellable && <button ref={generationActionsButton} type="button" className="primary-button scene-generation-options"
-          aria-label="Scene generation actions" aria-haspopup="dialog" aria-expanded={generationActionsOpen}
-          onClick={() => setGenerationActionsOpen(!generationActionsOpen)}><ChevronDown14 aria-hidden="true" /></button>}
-        </div>
-        <Flyout open={generationActionsOpen && !openShot && !selectedCancellable} anchor={generationActionsButton} onClose={() => setGenerationActionsOpen(false)}
-          placement="top-end" width={240} aria-label="Scene generation actions" className="scene-generation-actions">
+        {!openShot && !selectedCancellable && <GenerationMenu scene control={generationControls} open={generationActionsOpen} onOpenChange={setGenerationActionsOpen}>
           {[1.5, 2, 4].map(scale => <button key={scale} type="button" className="primary-button" disabled={Boolean(upscaleBlocker)} data-tooltip={upscaleBlocker ?? "Create a new Take from the selected Take's saved latents"}
-            onClick={() => {
-              setGenerationActionsOpen(false);
-              try { onGenerate?.([sceneUpscaleSubmission(selected, config, scale, selectedTemplate)]); }
-              catch (reason) { setRuntimeError(reason instanceof Error ? reason.message : String(reason)); }
-            }}>Upscale {scale}x</button>)}
-        </Flyout>
+            onClick={() => submitTakeAction(scale)}>Latent Upscale {scale}x</button>)}
+          {AUDIO_ACTIONS.map(action => <button key={action.label} type="button" className="primary-button" disabled={Boolean(audioBlocker)}
+            data-tooltip={audioBlocker ?? (action.regenerate ? "Replace the entire soundtrack in a new Take using 8 steps. Keep the video fixed."
+              : "Refine the selected Take’s audio with the current generator. Save as a new Take with the video fixed.")}
+            onClick={() => submitTakeAction(action)}>{action.label}</button>)}
+        </GenerationMenu>}
+        </div>
       </div>
     </aside>}
 

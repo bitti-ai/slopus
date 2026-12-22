@@ -1,3 +1,4 @@
+import { GenerationMenu } from "./GenerationMenu";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { loadActiveGeneratorId, saveActiveGeneratorId, selectedGeneratorTemplate, subscribeActiveGenerators } from "../../lib/settings";
 import type { ProjectAsset, ProjectConfig } from "../../lib/project";
@@ -11,8 +12,8 @@ import { speechPreview } from "../../lib/dialogue";
 import { DRAMA3_MODEL_TYPE, loadGeneratorTemplateSettings, subscribeGeneratorTemplates, templateSupportsMusic, templateUsable, generatorPathFields, type GeneratorTemplate } from "../../lib/settings";
 import { ACE_MUSIC_MODEL_TYPE, YUE2_DEFAULT_STEPS, canRenderMusic, duplicateSong, musicSettingsForModel, moveSong, newMusicFolder, newSpeech, newSong, newSongVariation, removeMusicFolder, songReference, songSettings, updateSong, type MusicSettings, type MusicSong } from "../../lib/music";
 import { isWorkActive, MAX_MUSIC_BATCH_COUNT, type WorkItem } from "../../lib/workQueue";
-import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing, PropRow, PropSection, Splitter, useContextMenu, usePaneSize, type MenuEntry } from "../ui";
-import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, Import16, ListView16, Mic16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
+import { ComboBox, CommandBarButton, InfoBar, ProgressBar, ProgressRing, PropRow, PropSection, Splitter, useContextMenu, usePaneSize, type MenuEntry } from "../ui";
+import { Add16, Audio16, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, Import16, ListView16, Mic16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
 import { MusicPlaybackControls } from "./MusicPlaybackControls";
 import { useAudioPosition, type MusicAudio } from "./musicPlayback";
 import { useBackNavigation, type BackNavigationChange } from "./useBackNavigation";
@@ -104,9 +105,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const [error, setError] = useState<string | null>(null);
   const [generationCount, setGenerationCount] = useState("1");
   const [generationOptionsOpen, setGenerationOptionsOpen] = useState(false);
-  const [generationOptionsWidth, setGenerationOptionsWidth] = useState<number>();
   const generationControls = useRef<HTMLDivElement>(null);
-  const generationOptionsButton = useRef<HTMLButtonElement>(null);
   const generationCountInput = useRef<HTMLInputElement>(null);
   const count = Number(generationCount);
   const validCount = Number.isInteger(count) && count >= 1 && count <= MAX_MUSIC_BATCH_COUNT;
@@ -576,22 +575,16 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
               <div ref={generationControls} className="image-generation-controls image-generation-controls--split">
                 <button type="button" className="primary-button image-generate-button" data-tooltip={generatorStatus.state !== "ready" ? generatorStatus.detail : undefined}
                   disabled={generateDisabled || !validCount} onClick={() => generate()}><Sparkle16 aria-hidden="true" />{extendAt !== undefined ? "Extend" : "Generate"}{count > 1 && validCount && " (" + count + ")"}</button>
-                <button ref={generationOptionsButton} type="button" className="primary-button image-generation-options" aria-label="Generation options"
-                  aria-haspopup="dialog" aria-expanded={generationOptionsOpen} data-tooltip="Generation options" disabled={generateDisabled && !canGenerateAbc}
-                  onClick={() => {
-                    setGenerationOptionsWidth(generationControls.current?.getBoundingClientRect().width);
-                    setGenerationOptionsOpen(!generationOptionsOpen);
-                  }}><ChevronDown14 aria-hidden="true" style={{ transform: "rotate(180deg)" }} /></button>
-                <Flyout open={generationOptionsOpen && active} anchor={generationOptionsButton} initialFocus={generationCountInput} onClose={() => setGenerationOptionsOpen(false)}
-                  placement="top-end" width={generationOptionsWidth} aria-label="Generation options" className="image-generation-options-panel">
-                  {supportsScore && <button type="button" className="secondary-button music-generate-abc" disabled={!canGenerateAbc}
-                    onClick={() => generate(true)}><Sparkle16 aria-hidden="true" />Generate ABC</button>}
+                <GenerationMenu control={generationControls} open={generationOptionsOpen && active} onOpenChange={setGenerationOptionsOpen}
+                  disabled={generateDisabled && !canGenerateAbc} initialFocus={generationCountInput}>
                   <PropRow label="Count" tooltip="Different seeds for each song. Resets after generating." htmlFor="music-generation-count">
                     <input ref={generationCountInput} id="music-generation-count" className="text-field" type="number" min={1} max={MAX_MUSIC_BATCH_COUNT} step={1}
                       value={generationCount} aria-invalid={!validCount} aria-describedby={!validCount ? "music-generation-count-help" : undefined} onChange={(event) => setGenerationCount(event.target.value)} />
                   </PropRow>
                   <p hidden={validCount} id="music-generation-count-help">{`Enter a whole number from 1 to ${MAX_MUSIC_BATCH_COUNT}.`}</p>
-                </Flyout>
+                  {supportsScore && <button type="button" className="secondary-button music-generate-abc" disabled={!canGenerateAbc}
+                    onClick={() => generate(true)}><Sparkle16 aria-hidden="true" />Generate ABC</button>}
+                </GenerationMenu>
               </div>}
           </div>
         </> : <p className="music-inspector__empty">{visibleSongs.length ? "Select a song or speech clip to edit its settings." : "Create a song or speech clip to get started."}</p>}

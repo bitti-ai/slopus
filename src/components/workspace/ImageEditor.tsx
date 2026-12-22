@@ -1,3 +1,4 @@
+import { GenerationMenu } from "./GenerationMenu";
 import { applyImageEditCommand, imageTemplateOptionsSchema } from "../../lib/imageEditCommands";
 import { imageCfgScale } from "../../lib/generatorModels";
 import { activeGenerationEffects } from "../../lib/generationEffects";
@@ -40,7 +41,7 @@ import { copyImageNode, getImageNodeClipboard, pasteImageNode, subscribeImageNod
 import { HierarchyContextMenu } from "./HierarchyContextMenu";
 import { GeneratorSelector } from "./GeneratorSelector";
 import { useShortcut } from "../../lib/commands";
-import { ComboBox, Flyout, InfoBar, ItemHeader, PaneHeader, ProgressBar, PropRow, PropSection, Splitter, tooltipProps, useContextMenu, usePaneSize } from "../ui";
+import { ComboBox, InfoBar, ItemHeader, PaneHeader, ProgressBar, PropRow, PropSection, Splitter, tooltipProps, useContextMenu, usePaneSize } from "../ui";
 import "../../styles/image-editor.css";
 
 const MIN_IMAGE_ZOOM = 0.1;
@@ -146,9 +147,7 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
   const [error, setError] = useState<string | null>(null);
   const [generationCount, setGenerationCount] = useState("1");
   const [generationOptionsOpen, setGenerationOptionsOpen] = useState(false);
-  const [generationOptionsWidth, setGenerationOptionsWidth] = useState<number>();
   const generationControls = useRef<HTMLDivElement>(null);
-  const generationOptionsButton = useRef<HTMLButtonElement>(null);
   const generationCountInput = useRef<HTMLInputElement>(null);
   const count = Number(generationCount);
   const validCount = Number.isInteger(count) && count >= 1 && count <= MAX_IMAGE_BATCH_COUNT;
@@ -684,19 +683,14 @@ export function ImageEditor({ config, folderPath, onChange: changeConfig, onGene
         setGenerationCount("1"); setGenerationOptionsOpen(false);
         attempt(() => onGenerate(template!, count));
       }}>{active ? <Stop14 aria-hidden="true" /> : <Sparkle16 aria-hidden="true" />}{active ? work.cancelling ? "Cancelling?" : "Cancel" : count > 1 && validCount ? `Generate (${count})` : "Generate"}</button>
-    {!active && <button ref={generationOptionsButton} type="button" className="primary-button image-generation-options" aria-label="Generation options"
-      aria-haspopup="dialog" aria-expanded={generationOptionsOpen} data-tooltip="Generation options" disabled={generateDisabled}
-      onClick={() => {
-        setGenerationOptionsWidth(generationControls.current?.getBoundingClientRect().width);
-        setGenerationOptionsOpen(!generationOptionsOpen);
-      }}><ChevronDown14 aria-hidden="true" /></button>}
-    <Flyout open={generationOptionsOpen && !active} anchor={generationOptionsButton} initialFocus={generationCountInput} onClose={() => setGenerationOptionsOpen(false)} placement="top-end" width={generationOptionsWidth} aria-label="Generation options" className="image-generation-options-panel">
+    {!active && <GenerationMenu control={generationControls} open={generationOptionsOpen} onOpenChange={setGenerationOptionsOpen}
+      disabled={generateDisabled} initialFocus={generationCountInput}>
       <PropRow label="Count" tooltip="Different seeds for each image. Resets after generating." htmlFor={rootField("generation-count")}>
         <input ref={generationCountInput} id={rootField("generation-count")} className="text-field" type="number" min={1} max={MAX_IMAGE_BATCH_COUNT} step={1}
           value={generationCount} aria-invalid={!validCount} aria-describedby={!validCount ? rootField("generation-count-help") : undefined} onChange={(event) => setGenerationCount(event.target.value)} />
       </PropRow>
       <p hidden={validCount} id={rootField("generation-count-help")}>{`Enter a whole number from 1 to ${MAX_IMAGE_BATCH_COUNT}.`}</p>
-    </Flyout>
+    </GenerationMenu>}
   </div>;
 
   return <div ref={editorRoot} className="image-editor" style={{ ...treePane.style, ...inspectorPane.style }}>
