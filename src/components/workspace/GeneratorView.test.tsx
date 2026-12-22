@@ -1452,6 +1452,27 @@ it("shows template shifts and locks active LoRA overrides without replacing save
 });
 
 
+it("shows audio edits only in Take tooltips and keeps latent upscale labels visible", () => {
+  let config = project();
+  const job = config.generationJobs[0];
+  for (const regenerate of [false, true]) {
+    const id = regenerate ? "new" : "refined";
+    config = completeSceneGeneration(config, job.id, { id, scene: sceneInput(job), createdAt: config.createdAt,
+      audioEdit: { steps: 8, regenerate, seed: 42, generatorTemplateId: "h3" },
+      upscaleFactor: regenerate ? 2 : undefined,
+      media: { id: `asset-${job.id}`, kind: "generated", name: job.title, mimeType: "video/mp4",
+        relativePath: `media/${id}.mp4`, width: 1472, height: 832, createdAt: config.createdAt } });
+  }
+  setup(config);
+  const refined = screen.getByRole("button", { name: "Generation 1 of First scene" });
+  const primary = screen.getByRole("button", { name: "Generation 2 (Primary) of First scene" });
+  expect(refined).toHaveTextContent(/^Take 1$/);
+  expect(refined.getAttribute("data-tooltip")).toContain("Audio · 8 steps");
+  expect(primary).toHaveTextContent("2x upscale");
+  expect(primary).not.toHaveTextContent("New audio");
+  expect(primary.getAttribute("data-tooltip")).toContain("Primary - Upscaled 2x (1472 × 832) - New audio");
+});
+
 it.each(["mouse", "keyboard"])("removes the Draft through its %s context menu and restores the primary Take", method => {
   let config = project();
   const job = config.generationJobs[0];
