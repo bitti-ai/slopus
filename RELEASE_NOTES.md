@@ -4,6 +4,8 @@ Changes since 0.4.4.
 
 ## What's new
 
+- **Weight streaming, lower memory use and faster generation.** Slopus now loads model layers into GPU memory as needed, so supported models can run even when their weights don’t all fit in VRAM at once. MiniMax H3 can also reuse reference calculations to speed up generation.
+- **Audio Refine Steps** controls a separate audio pass after MiniMax H3 video generation. Choose up to 64 steps in Advanced options. New and existing sessions start at zero.
 - **Speech and dialogue** are now part of Audio, formerly Music. Write multi-speaker scripts for MiniMax H3 or Drama 3. MiniMax H3 supports up to 180 seconds per clip and adjustable step counts. Drama 3 runs on CUDA and Vulkan.
 - **Project speakers** can be reused across scripts. Mark an audio reference as Speaker to add a voice to the project. Choose a speaker for each line or create one without a recording. The editor translates emotion, delivery, pause and action tags for each model.
 - **Lipsync references** isolate vocals with HTDemucs and use Whisper Small to transcribe a full audio file or a video clip. Click a timestamp to hear the corresponding words or use the transcript to guide a voice.
@@ -13,7 +15,6 @@ Changes since 0.4.4.
 - **Audio export** includes songs, speech and dialogue. Filter by Songs or Speech, compare the original with a mastering preset and export the version you hear.
 - **ImageSR upscaling** is available for image and video exports, locally or on a LAN worker. Choose the output resolution and adjust Creativity from 0 to 8.
 - **Model quantization** can be selected per file in generator templates. Download the chosen weights, switch between cached variants or leave Auto enabled. The selector groups FP8 variants and lists INT4 and W4A8 separately. Added 15 optional weight downloads.
-- **Audio Refine Steps** controls a separate audio pass after MiniMax H3 video generation. Choose up to 64 steps in Advanced options. New and existing sessions start at zero.
 
 ## Fixes and improvements
 
