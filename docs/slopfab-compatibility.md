@@ -1,11 +1,11 @@
 # Slopfab compatibility
 
-## Bundled SlopFab 1e32c7e0 (API 1.58.0)
+## Bundled SlopFab c9cbaeea (API 1.58.0)
 
 Windows and Linux use SlopFab commit
-`1e32c7e00a970539ab70ee1f1392dae8d1b81c94`, 197 commits after v0.3.1,
+`c9cbaeea305e717f655c5b749c84ba4c20106cff`, 209 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
-Worker protocol 41 adds ImageSR export with a per-export creativity setting. Linux retains Ubuntu 22.04
+Worker protocol 42 transfers saved compositions for music edits. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
 
 ImageSR export uses the planar RGB interface in SlopFab API 1.58. Slopus
