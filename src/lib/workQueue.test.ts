@@ -483,6 +483,28 @@ it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue
     expect(first.getSnapshot().config.providerSettings.slopfab?.options.musicRendererTransformer).toBeUndefined();
   });
 
+it.each(["yue2", "ace_music_v1_flash"])("preserves the original %s recipe and queues a fresh ending as a variation", async generatorId => {
+  const { first, queue } = setup();
+  const template = musicTemplates().find(item => item.id === generatorId)!;
+  const draft = { ...newSong(generatorId), style: "Folk", seed: 27 };
+  const generation = { generatorId, settings: draft.settings, style: draft.style, seed: 27, steps: 7, abc: "K:C\nC4|" };
+  const song = { ...draft, generation, status: "completed" as const, assetId: "music-source" };
+  first.update(config => ({ ...config, musicSongs: [song] }));
+  vi.mocked(invoke).mockResolvedValue({ relativePath: "media/generated/edited.wav", durationMs: 30000 });
+  const id = queue.enqueueMusic(first, song.id, template, 1, undefined, 12.25);
+  expect(id).not.toBe(song.id);
+  await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+  const [request] = vi.mocked(enqueueSlopfabGeneration).mock.calls[0];
+  const musicRetake = { sourceId: song.assetId, sourceSeed: 27, at: 12.25 };
+  expect(request).toMatchObject({ prompt: "Folk", steps: 7, music: { abc: "" }, musicRetake });
+  expect(request.seed).not.toBe(27);
+  await finish(queue, request.jobId, generation.abc);
+  expect(invoke).toHaveBeenCalledWith("save_generated_music", expect.objectContaining({ musicRetake }));
+  const songs = first.getSnapshot().config.musicSongs!;
+  expect(songs[0]).toEqual(song);
+  expect(songs[1]).toMatchObject({ id, assetId: request.jobId, status: "completed", generation: { seed: request.seed, steps: 7 } });
+});
+
 describe("Lipsync", () => {
   const fullDuration = 187.25;
   beforeEach(() => {

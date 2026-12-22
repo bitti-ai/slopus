@@ -335,14 +335,14 @@ export class WorkQueue {
     });
   }
 
-  enqueueMusic(session: ProjectSession, songId: string, template: GeneratorTemplate, count = 1, rendererOverride?: string) {
-    return this.queueMusic(session, songId, template, count, false, rendererOverride);
+  enqueueMusic(session: ProjectSession, songId: string, template: GeneratorTemplate, count = 1, rendererOverride?: string, at?: number) {
+    return this.queueMusic(session, songId, template, count, false, rendererOverride, at);
   }
   enqueueMusicAbc(session: ProjectSession, songId: string, template: GeneratorTemplate) {
     if (!["yue2", "ace_music_v1_flash"].includes(template.modelType)) throw new Error("Generate ABC requires YuE2 or ACE Music Flash.");
     return this.queueMusic(session, songId, template, 1, true);
   }
-  private queueMusic(session: ProjectSession, songId: string, template: GeneratorTemplate, count: number, abcOnly: boolean, rendererOverride?: string) {
+  private queueMusic(session: ProjectSession, songId: string, template: GeneratorTemplate, count: number, abcOnly: boolean, rendererOverride?: string, at?: number) {
     if (!Number.isInteger(count) || count < 1 || count > MAX_MUSIC_BATCH_COUNT) throw new Error(`Count must be a whole number from 1 to ${MAX_MUSIC_BATCH_COUNT}.`);
     if (!isTauri()) throw new Error("Music generation requires the desktop app and model weights.");
     if (!templateSupportsMusic(template)) throw new Error("Choose a music generator.");
@@ -352,7 +352,13 @@ export class WorkQueue {
     if (!source.style.trim()) throw new Error("Describe the song's style before generating.");
     const projectKey = projectQueueKey(session.record);
     if (this.items.some((item) => item.projectKey === projectKey && item.kind === "music" && item.sceneId === songId && isWorkActive(item))) return songId;
-    const rendererId = abcOnly || rendererOverride === template.id ? undefined : rendererOverride ?? source.rendererId;
+    const original = at !== undefined ? source.generation : undefined;
+    if (at !== undefined && (!original || original.generatorId !== template.id || original.rendererId || rendererOverride || abcOnly
+        || !["ace_music_v1_flash", "yue2"].includes(template.modelType) || !source.assetId?.startsWith("music-")
+        || !Number.isFinite(at) || at < 0 || at >= original.settings.duration)) {
+      throw new Error("Choose a point in a song generated with ACE Music or YuE2.");
+    }
+    const rendererId = original || abcOnly || rendererOverride === template.id ? undefined : rendererOverride ?? source.rendererId;
     const slopfab = musicProviderSetting(template, current.providerSettings.slopfab, rendererId);
     const rendererType = rendererId ? String(slopfab.options.musicRenderer) : template.modelType;
     const rendererName = rendererId ? loadGeneratorTemplateSettings().templates.find(item => item.id === rendererId)?.name : template.name;
@@ -363,16 +369,20 @@ export class WorkQueue {
       entries.push(song);
       if (song.id !== source.id) songs.push(song);
     }
-    let seed = imageGenerationSeed(source.seed);
+    let seed = imageGenerationSeed(original ? -1 : source.seed);
     const items: WorkItem[] = [];
     for (const song of entries) {
       const songId = song.id;
       const id = `music-${crypto.randomUUID()}`;
-      const { prompt, music: settings } = musicPrompt(song, template.modelType, rendererType, abcOnly);
+      if (original && seed === original.seed) seed = seed === Number.MAX_SAFE_INTEGER ? 0 : seed + 1;
+      const { prompt, music: settings } = original ? { prompt: original.style, music: original.settings }
+        : musicPrompt(song, template.modelType, rendererType, abcOnly);
+      if (original) { song.steps = original.steps; song.seed = seed; }
       const captured = { generatorId: template.id, rendererId, composerName: template.name, rendererName,
         style: prompt, steps: song.steps, seed, settings };
       const config = structuredClone({ ...current, providerSettings: { ...current.providerSettings, slopfab } });
       const request: SlopfabGenerationRequest = { jobId: id, prompt, steps: song.steps, seed: captured.seed,
+        ...(original && at !== undefined ? { musicRetake: { sourceId: source.assetId!, sourceSeed: original.seed, at } } : {}),
         music: captured.settings, ...(abcOnly ? { musicAbcOnly: true } : {}), frames: 0, canvasWidth: 0, canvasHeight: 0, referencePaths: [] };
       let finish!: () => void;
       const done = new Promise<void>((resolve) => { finish = resolve; });
@@ -380,7 +390,7 @@ export class WorkQueue {
         request, config, snapshot: JSON.stringify(captured), cancelled: false, submitted: false, done, finish });
       items.push({ id, kind: "music", projectKey, folderPath: session.record.folderPath, projectName: current.name,
         sceneId: songId, title: song.title, submittedAt: new Date().toISOString(), status: "queued", progress: 0,
-        detail: abcOnly ? "Waiting to generate ABC" : "Waiting to generate music", error: null, completionAt: null, cancelling: false, needsSave: false,
+        detail: abcOnly ? "Waiting to generate ABC" : original ? "Waiting to extend music" : "Waiting to generate music", error: null, completionAt: null, cancelling: false, needsSave: false,
         settings: { frames: 0, steps: song.steps, seed: captured.seed, canvasWidth: 0, canvasHeight: 0 } });
       seed = seed === Number.MAX_SAFE_INTEGER ? 0 : seed + 1;
     }
@@ -1226,7 +1236,8 @@ export class WorkQueue {
             settings: { ...draft.settings, planning: song.generation.settings.planning, abc } });
         });
       } else {
-        const saved = await invoke<{ relativePath: string; durationMs: number }>("save_generated_music", { folderPath: work.session.record.folderPath, jobId: id });
+        const saved = await invoke<{ relativePath: string; durationMs: number }>("save_generated_music", { folderPath: work.session.record.folderPath, jobId: id,
+          ...(work.request.musicRetake ? { musicRetake: work.request.musicRetake } : {}) });
         const asset: ProjectAsset = { id, kind: "audio", name: song.title, ...saved, mimeType: "audio/wav", hasAudio: true, createdAt: new Date().toISOString() };
         work.session.update((current) => ({ ...updateSong(current, song.id, { status: "completed", assetId: id, error: null,
           generation: { ...song.generation, abc } }), assets: [...current.assets.filter((item) => item.id !== id), asset] }));

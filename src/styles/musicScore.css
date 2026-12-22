@@ -182,6 +182,22 @@
   box-shadow: 0 0 0 2px var(--surface-pane);
   z-index: 1;
 }
+.score-wave__cut {
+  position: absolute;
+  top: 0;
+  bottom: var(--ruler-height);
+  border-left: 2px dashed var(--accent);
+  pointer-events: none;
+}
+.music-extension {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
 .score-wave__ruler {
   position: absolute;
   bottom: 0;

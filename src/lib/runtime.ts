@@ -109,6 +109,7 @@ export interface SlopfabGenerationRequest {
   keystoneRelativePath?: string;
   singleShot?: { endingPrompt: string };
   music?: import("./music").MusicSettings;
+  musicRetake?: { sourceId: string; sourceSeed: number; at: number };
   musicAbcOnly?: boolean;
   jobId: string;
   videoTransition?: "extend" | "bridge";

@@ -9,6 +9,7 @@ interface Props {
   duration: number;
   audio: MusicAudio;
   playing: boolean;
+  extendAt?: number;
   onSeek: (seconds: number) => void;
 }
 
@@ -50,6 +51,7 @@ function Ruler({ width, duration, pointer }: { width: number; duration: number; 
 function WaveformSeek({ audio, duration, onSeek, width }: Pick<Props, "audio" | "duration" | "onSeek"> & { width: number }) {
   const time = useAudioPosition(audio);
   const [pointer, setPointer] = useState<number>();
+  const moved = useRef(false);
   return <>
     <Ruler width={width} duration={duration} pointer={pointer} />
     {pointer !== undefined && <div className="score-wave__hover" aria-hidden="true">
@@ -58,16 +60,21 @@ function WaveformSeek({ audio, duration, onSeek, width }: Pick<Props, "audio" | 
     </div>}
     <input type="range" min={0} max={duration} step="0.01" value={Math.min(time, duration)} aria-label="Seek waveform"
       aria-valuetext={timestamp(time) + " of " + timestamp(duration)}
+      onPointerDown={() => { moved.current = false; }}
+      onClick={event => {
+        // Clicking the current position (including 0:00) produces no change event.
+        if (!moved.current) onSeek(event.currentTarget.valueAsNumber);
+      }}
       onPointerMove={event => {
         const { left, width } = event.currentTarget.getBoundingClientRect();
         if (width > 0) setPointer(Math.min(1, Math.max(0, (event.clientX - left) / width)));
       }}
       onPointerLeave={() => setPointer(undefined)} onPointerCancel={() => setPointer(undefined)}
-      onChange={event => onSeek(event.currentTarget.valueAsNumber)} />
+      onChange={event => { moved.current = true; onSeek(event.currentTarget.valueAsNumber); }} />
   </>;
 }
 
-export const SongWaveform = memo(function SongWaveform({ asset, folderPath, duration, onSeek, audio, playing }: Props) {
+export const SongWaveform = memo(function SongWaveform({ asset, folderPath, duration, onSeek, audio, playing, extendAt }: Props) {
   const { cursor, clip, tint } = usePlayhead(audio, playing, 0, duration);
   const track = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -112,6 +119,7 @@ export const SongWaveform = memo(function SongWaveform({ asset, folderPath, dura
       {!path && <span>{asset && levels !== null ? "Loading waveform…" : "Waveform unavailable"}</span>}
       {duration > 0 && <>
         <i className="score-cursor" ref={cursor} />
+        {extendAt !== undefined && <i className="score-wave__cut" aria-hidden="true" style={{ left: extendAt / duration * 100 + "%" }} />}
         <WaveformSeek width={width} audio={audio} duration={duration} onSeek={onSeek} />
       </>}
     </div>

@@ -42,6 +42,38 @@ beforeEach(() => {
   vi.stubGlobal("URL", Object.assign(URL, { revokeObjectURL: vi.fn() }));
 });
 
+it.each(["yue2", "ace_music_v1_flash"])("extends %s only after choosing a fixed point in the song timeline", async generatorId => {
+  const settings = loadGeneratorTemplateSettings();
+  saveGeneratorTemplateSettings({ ...settings, templates: settings.templates.map(template => template.id === generatorId
+    ? { ...template, paths: { ...template.paths, transformer: "C:/weights/music.safetensors" }, sources: {} } : template) });
+  const song = { ...newSong(generatorId), title: "First", style: "Folk", assetId: "music-original", status: "completed" as const };
+  const generation = { generatorId, style: song.style, settings: song.settings, steps: song.steps, seed: 33 };
+  const asset = { id: song.assetId, kind: "audio" as const, name: song.title, relativePath: "media/generated/music-original.wav",
+    durationMs: 30000, mimeType: "audio/wav", createdAt: song.createdAt };
+  const { container } = render(<Harness initial={{ ...createConfig(), musicSongs: [{ ...song, generation }], assets: [asset] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Select First" }));
+  await waitFor(() => expect(readMediaFileUrl).toHaveBeenCalled());
+  const audio = container.querySelector("audio")!;
+  Object.defineProperty(audio, "duration", { value: 30 });
+  fireEvent.loadedMetadata(audio);
+  fireEvent.change(screen.getByLabelText("Audio playback position"), { target: { value: 7 } });
+  expect(screen.getByRole("button", { name: "Generate" })).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Seek waveform"), { target: { value: 12.25 } });
+  audio.currentTime = 19;
+  fireEvent.timeUpdate(audio);
+  expect(screen.getByText("0:12.25")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Extend" }));
+  expect(generate).toHaveBeenCalledWith(song.id, expect.objectContaining({ id: generatorId }), 1, 12.25);
+  fireEvent.click(screen.getByLabelText("Clear extension point"));
+  expect(screen.getByRole("button", { name: "Generate" })).toBeVisible();
+  fireEvent.pointerDown(screen.getByLabelText("Seek waveform"));
+  fireEvent.click(screen.getByLabelText("Seek waveform"));
+  expect(screen.getByRole("button", { name: "Extend" })).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Seek waveform"), { target: { value: 4 } });
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByRole("button", { name: "Extend" })).toBeNull();
+});
+
 it.each(["Grid", "List"])("clears song selection on empty %s space and allows selecting again", (mode) => {
   const songs = [{ ...newSong(), title: "First" }, { ...newSong(), title: "Second" }];
   render(<Harness initial={{ ...createConfig(), musicSongs: songs }} />);

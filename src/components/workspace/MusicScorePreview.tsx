@@ -13,6 +13,7 @@ interface Props {
   audio: MusicAudio;
   playing: boolean;
   duration: number;
+  extendAt?: number;
   onSeek: (seconds: number) => void;
   breadcrumb: React.ReactNode;
   busy: boolean;
@@ -293,6 +294,6 @@ export function MusicScorePreview(props: Props) {
         </> : !score ? <p>Loading score…</p>
         : <NoteGrid audio={props.audio} playing={props.playing} score={score} page={shownPage} cursor={cursor} onSeek={seek} seconds={seconds} duration={duration} />}
     </div>
-    {asset && <SongWaveform asset={asset} folderPath={folderPath} duration={duration} audio={props.audio} playing={props.playing} onSeek={seek} />}
+    {asset && <SongWaveform extendAt={props.extendAt} asset={asset} folderPath={folderPath} duration={duration} audio={props.audio} playing={props.playing} onSeek={seek} />}
   </section>;
 }

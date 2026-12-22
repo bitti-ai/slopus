@@ -43,7 +43,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   active?: boolean; onPlayingChange?: (playing: boolean) => void;
   openSong?: { id: string }; onSongOpened?: () => void;
   config: ProjectConfig; folderPath: string; onChange: (update: ConfigUpdate, key?: string) => void;
-  onGenerate: (songId: string, template: GeneratorTemplate, count: number) => string | void; onCancel: (id: string) => void;
+  onGenerate: (songId: string, template: GeneratorTemplate, count: number, at?: number) => string | void; onCancel: (id: string) => void;
   onGenerateSpeech?: (id: string, template: GeneratorTemplate) => string;
   onGenerateAbc?: (songId: string, template: GeneratorTemplate) => string;
   onGenerateCover?: (songId: string) => void;
@@ -75,15 +75,23 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   // null explicitly clears selection; undefined keeps the initial first-item fallback.
   const [selectedId, setSelectedId] = useState<string | null | undefined>(config.musicSongs?.[0]?.id);
   // Keep the editor mounted when the first edit forks a rendered song into a draft.
-  const [previewSession, setPreviewSession] = useState<{ id: string; key: string }>();
+  const [previewSession, setPreviewSession] = useState<{ id: string; key: string; cut?: { assetId: string; at: number } }>();
   const setPreviewId = (id?: string) => setPreviewSession(id ? { id, key: id } : undefined);
   const closePreview = () => setPreviewId(undefined);
   useEffect(() => { if (openSong) { closePreview(); setFolderId(config.musicSongs?.find((song) => song.id === openSong.id)?.folderId ?? null); setSelectedId(openSong.id); onSongOpened?.(); } }, [openSong]);
   const selected = selectedId === null ? undefined : visibleSongs.find((song) => song.id === selectedId) ?? visibleSongs[0];
+  const preview = previewSession && previewSession.id === selected?.id ? selected : undefined;
+  const [playerId, setPlayerId] = useState<string | null>(null);
+  const playerAsset = config.assets.find((asset) => asset.id === playerId);
+  const previewAsset = preview?.assetId === playerAsset?.id ? playerAsset : undefined;
+  const original = preview?.generation;
+  const extendTemplate = previewAsset?.id.startsWith("music-") && original && !original.rendererId
+    ? templates.find(item => item.id === original.generatorId && [ACE_MUSIC_MODEL_TYPE, "yue2"].includes(item.modelType)) : undefined;
+  const extendAt = extendTemplate && previewSession?.cut?.assetId === previewAsset?.id ? previewSession?.cut?.at : undefined;
   const activeGeneratorId = useSyncExternalStore(subscribeActiveGenerators, () => loadActiveGeneratorId("music"));
   const chosenTemplate = selectedGeneratorTemplate("music", loadGeneratorTemplateSettings(), activeGeneratorId);
   // Keep a saved composer/renderer pair together when the active generator changes.
-  const composerId = selected?.rendererId ? selected.generatorId : chosenTemplate.id;
+  const composerId = extendAt !== undefined && extendTemplate ? extendTemplate.id : selected?.rendererId ? selected.generatorId : chosenTemplate.id;
   const template = templates.find((item) => item.id === composerId) ?? templates.find(item => item.id === chosenTemplate.id) ?? templates[0];
   const isAce = template?.modelType === ACE_MUSIC_MODEL_TYPE;
   const supportsScore = isAce || template?.modelType === "yue2";
@@ -239,7 +247,8 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     if (!selected || !template || (abcOnly ? !canGenerateAbc : !validCount)) return;
     setError(null);
     try {
-      const id = abcOnly ? onGenerateAbc?.(selected.id, template) : onGenerate(selected.id, template, count);
+      const id = abcOnly ? onGenerateAbc?.(selected.id, template)
+        : extendAt !== undefined ? onGenerate(selected.id, template, count, extendAt) : onGenerate(selected.id, template, count);
       setGenerationCount("1"); setGenerationOptionsOpen(false);
       if (id) {
         setSelectedId(id);
@@ -249,13 +258,9 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   };
 
   const audio = useRef<HTMLAudioElement>(null);
-  const [playerId, setPlayerId] = useState<string | null>(null);
   const [playlist, setPlaylist] = useState<string[]>([]);
-  const playerAsset = config.assets.find((asset) => asset.id === playerId);
   const playerSong = playerAsset && config.musicSongs?.find((song) => song.assetId === playerAsset.id);
-  const preview = previewSession && previewSession.id === selected?.id ? selected : undefined;
   const noAudio = useRef<HTMLAudioElement>(null);
-  const previewAsset = preview?.assetId === playerAsset?.id ? playerAsset : undefined;
   useEffect(() => {
     if (!preview) { closePreview(); return; }
     if (!active) return;
@@ -354,6 +359,13 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const seek = useCallback((value: number) => {
     if (audio.current) audio.current.currentTime = value;
   }, []);
+  const seekTimeline = (seconds: number) => {
+    seek(seconds);
+    if (!extendTemplate || !previewAsset || !original || !length) return;
+    const end = Math.min(length, original.settings.duration);
+    const at = Math.max(0, Math.min(seconds, end - 0.01));
+    setPreviewSession(current => current && { ...current, cut: { assetId: previewAsset.id, at } });
+  };
   const move = (direction: number) => {
     if (!playable.length) return;
     if (!playlist.length) setPlaylist(visiblePlayable.map((item) => item.asset.id));
@@ -433,7 +445,7 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
     <div className="music-body">
       {preview && <MusicScorePreview key={previewSession?.key} song={preview} folderPath={folderPath} asset={previewAsset}
         audio={previewAsset ? audio : noAudio} playing={Boolean(previewAsset && playing && active)} duration={previewAsset ? length : 0}
-        onSeek={seek} breadcrumb={musicPath} busy={busy} onEditAbc={supportsScore ? abc => setting({ abc,
+        onSeek={seekTimeline} extendAt={extendAt} breadcrumb={musicPath} busy={busy} onEditAbc={supportsScore ? abc => setting({ abc,
           planning: preview.settings.planning === "off" ? "full" : preview.settings.planning }) : undefined} />}
       <div className="music-library" hidden={Boolean(preview)} tabIndex={0} aria-label="Audio library"
         onClick={(event) => { if (!(event.target as Element).closest(".music-song, button, form")) setSelectedId(null); }}
@@ -549,12 +561,17 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
               {supportsScore && selected.settings.planning !== "off" && <PropRow label="Planning tokens"><SliderNumberInput aria-label="Planning tokens" minimum={32} maximum={4096} step={32} integer value={selected.settings.abc_max_tokens} disabled={busy} onCommit={(abc_max_tokens) => setting({ abc_max_tokens })} /></PropRow>}
             </PropSection>
           </div>
+          {extendAt !== undefined && <div className="music-extension">
+            <span>Extend from <strong>{time(extendAt)}.{String(Math.floor(extendAt * 100 + 1e-8) % 100).padStart(2, "0")}</strong></span>
+            <button type="button" className="secondary-button" aria-label="Clear extension point"
+              onClick={() => setPreviewSession(current => current && { ...current, cut: undefined })}>Clear</button>
+          </div>}
           <div className="inspector-actions">
             <AudioDebugPrompt song={selected} template={template} renderer={renderer?.modelType} supportsScore={supportsScore} />
             {activeWork ? <button type="button" className="primary-button" disabled={activeWork.cancelling || activeWork.status === "encoding"} onClick={() => onCancel(activeWork.id)}><Stop14 aria-hidden="true" />{activeWork.cancelling ? "Cancelling…" : "Cancel"}</button> :
               <div ref={generationControls} className="image-generation-controls image-generation-controls--split">
                 <button type="button" className="primary-button image-generate-button" data-tooltip={generatorStatus.state !== "ready" ? generatorStatus.detail : undefined}
-                  disabled={generateDisabled || !validCount} onClick={() => generate()}><Sparkle16 aria-hidden="true" />{count > 1 && validCount ? `Generate (${count})` : "Generate"}</button>
+                  disabled={generateDisabled || !validCount} onClick={() => generate()}><Sparkle16 aria-hidden="true" />{extendAt !== undefined ? "Extend" : "Generate"}{count > 1 && validCount && " (" + count + ")"}</button>
                 <button ref={generationOptionsButton} type="button" className="primary-button image-generation-options" aria-label="Generation options"
                   aria-haspopup="dialog" aria-expanded={generationOptionsOpen} data-tooltip="Generation options" disabled={generateDisabled && !canGenerateAbc}
                   onClick={() => {

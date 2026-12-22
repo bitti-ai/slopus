@@ -2,6 +2,7 @@
 
 ## 0.4.4
 
+- Click the waveform or score of a song composed and rendered with ACE Music Flash or YuE2, then choose Extend to keep the opening and generate a new ending as a separate variation.
 - Choose ImageSR for image or video export. Set Creativity from 0 to 8 and choose the output resolution. ImageSR runs locally or on a LAN worker.
 - Choose quantization for individual model files in generator templates. Download the selected weights, switch between cached variants or leave Auto on for GPU-based selection.
 - Added 15 optional weight downloads across MiniMax H3, FastH3 Omni, Viggle Animate, Krea, Fibo, MOSS and MiniMax Music 3. FP8, scaled FP8 and MXFP8 share one FP8 option. INT4 and W4A8 stay separate.
@@ -30,7 +31,7 @@
 - Import a song from the Music toolbar or context menu to keep a playable recording and transcribe its melody and chords to ABC. Download SheetSage2 in Settings → Generators → Other.
 - Generated songs show the seed, composer and renderer used. Copy the seed or reuse an available template from the Generation panel.
 - On Windows, Slopus and LAN workers support DirectStorage for eligible H3 and Qwen weights on CUDA and Vulkan. MOSS and Fibo also use it for diffusion weights on Vulkan.
-- Updated SlopFab to revision `1e32c7e0` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 41.
+- Updated SlopFab to revision `c9cbaeea` based on 0.3.1. MiniMax H3 uses less memory for prompt encoding on CUDA, and Windows reads large checkpoint ranges in parallel. LAN workers require protocol 42.
 
 ## 0.4.3
 
