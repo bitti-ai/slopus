@@ -72,7 +72,13 @@
   gap: var(--space-2);
 }
 
+.project-titlebar .titlebar__title {
+  display: flex;
+}
+
 .project-titlebar .titlebar__middle {
+  /* Let long project names truncate before the navigation tabs. */
+  flex: 1 0 auto;
   justify-content: center;
   padding: 0 var(--space-3);
 }
@@ -255,12 +261,6 @@
   .project-title {
     max-width: 180px;
   }
-}
-
-@media (max-width: 1040px) {
-  .project-title {
-    max-width: 120px;
-  }
 
   .project-views .ui-selector-bar__icon {
     display: none;
@@ -269,13 +269,11 @@
   .project-views .ui-selector-bar__item {
     padding: 0 var(--space-2);
   }
+}
 
-  /* At the 900px window minimum the four views need ~320px, which the row
-     only has once the app glyph goes, the middle loses its inset and the
-     title-bar commands drop their labels (their tooltips still name them). */
-  .project-titlebar .titlebar__icon {
-    display: none;
-  }
+@media (max-width: 1040px) {
+  .project-title { max-width: 120px; }
+  .project-titlebar .titlebar__identity { gap: var(--space-1); }
 
   .project-titlebar .titlebar__middle {
     padding: 0 var(--space-1);

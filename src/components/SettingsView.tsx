@@ -378,8 +378,8 @@ const modelPageOrder = (id: string) => {
   return model?.videoGeneration ? 0 : model?.musicGeneration || id === DRAMA3_MODEL_TYPE ? 2 : model?.imageGeneration ? 1 : 3;
 };
 
-export function SettingsView({ onClose, updates, initialTab = "engine", titleBarActions, navigation, providers = CHECKING_PROVIDERS }: {
-  onClose: () => void; updates?: ReactNode; initialTab?: TabId;
+export function SettingsView({ onClose, onProjects, updates, initialTab = "engine", titleBarActions, navigation, providers = CHECKING_PROVIDERS }: {
+  onClose: () => void; onProjects?: () => void; updates?: ReactNode; initialTab?: TabId;
   /** App-wide title-bar buttons (the work queue), after Settings' own. */
   titleBarActions?: ReactNode;
   navigation?: SettingsNavigation;
@@ -611,14 +611,29 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
   };
 
   const missing = generatorPathFields(selectedTemplate).filter((field) => field.required && pathState(field, settings[field.id], status) !== "found");
+  const tabHistory = useRef<{ tab: TabId; modelPage: string | null; editingTemplateId: string | null; h3AdvancedPage: boolean }[]>([]);
   const selectTab = (id: TabId) => {
+    if (id === tab && !modelPage) return;
+    tabHistory.current.push({ tab, modelPage, editingTemplateId, h3AdvancedPage });
     setTab(id);
     setH3AdvancedPage(false);
     setEditingTemplateId(null);
     setEditingLoraId(null);
     setModelPage(null);
   };
-  const back = () => { if (h3AdvancedPage) leaveAdvanced(); else if (editingTemplateId) leaveTemplate(); else if (tab === "engine" && modelPage) leaveModel(); else onClose(); };
+  const back = () => {
+    if (h3AdvancedPage) return leaveAdvanced();
+    if (editingTemplateId) return leaveTemplate();
+    if (tab === "engine" && modelPage) return leaveModel();
+    const previous = tabHistory.current.pop();
+    if (!previous) return onClose();
+    setTab(previous.tab);
+    setModelPage(previous.modelPage);
+    setEditingTemplateId(previous.editingTemplateId);
+    setH3AdvancedPage(previous.h3AdvancedPage);
+  };
+
+  useShortcut("Alt+ArrowLeft", back, { allowInInput: true });
 
   const downloadStatus = downloadState && <DownloadStatus state={downloadState} onError={setError}
     templateName={templateSettings.templates.find((template) => template.id === downloadState.templateId)?.name} />;
@@ -879,6 +894,7 @@ export function SettingsView({ onClose, updates, initialTab = "engine", titleBar
         leaves a sub-page first, then Settings. */}
     <TitleBar
       title="Settings"
+      onProjects={onProjects ?? onClose}
       leading={<button type="button" className="icon-button" data-app-back onClick={back} aria-label="Back" data-tooltip="Back" data-tooltip-shortcut="Alt+Left" aria-keyshortcuts="Alt+ArrowLeft"><Back16 /></button>}
       actions={<>
         <button ref={agentToggle} type="button" className={`icon-button${agentOpen ? " icon-button--checked" : ""}${agentBusy ? " icon-button--busy" : ""}`}

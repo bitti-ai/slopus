@@ -15,6 +15,7 @@ import { ComboBox, CommandBarButton, Flyout, InfoBar, ProgressBar, ProgressRing,
 import { Add16, Audio16, ChevronDown14, Copy16, Delete16, Edit16, FolderAdd16, FolderOpen16, GridView16, Import16, ListView16, Mic16, Pause16, Play16, References16, Sparkle16, Stop14 } from "../ui/icons";
 import { MusicPlaybackControls } from "./MusicPlaybackControls";
 import { useAudioPosition, type MusicAudio } from "./musicPlayback";
+import { useBackNavigation, type BackNavigationChange } from "./useBackNavigation";
 import { MusicScorePreview } from "./MusicScorePreview";
 import { UsedGenerator, UsedSeed } from "./UsedGeneration";
 import { generatorOptions } from "../generatorOptions";
@@ -39,7 +40,8 @@ function LivePlaybackControls({ audio, ...controls }: Omit<React.ComponentProps<
   return <MusicPlaybackControls {...controls} position={position} />;
 }
 
-export function MusicView({ config, folderPath, onChange, onGenerate, onGenerateSpeech, onGenerateAbc, onGenerateCover, onImportSong, onCancel, workItems, openSong, onSongOpened, active = true, onPlayingChange }: {
+export function MusicView({ config, folderPath, onChange, onGenerate, onGenerateSpeech, onGenerateAbc, onGenerateCover, onImportSong, onCancel, workItems, openSong, onSongOpened, active = true, onPlayingChange, onBackNavigationChange }: {
+  onBackNavigationChange?: BackNavigationChange;
   active?: boolean; onPlayingChange?: (playing: boolean) => void;
   openSong?: { id: string }; onSongOpened?: () => void;
   config: ProjectConfig; folderPath: string; onChange: (update: ConfigUpdate, key?: string) => void;
@@ -222,6 +224,8 @@ export function MusicView({ config, folderPath, onChange, onGenerate, onGenerate
   const browseFolder = (id: string | null) => {
     setFolderId(id); setSelectedId(undefined); setCreatingFolder(false); setFolderName("");
   };
+  useBackNavigation(active ? onBackNavigationChange : undefined, preview ? "Back to Audio" : currentFolder ? "Back to parent audio folder" : null,
+    () => preview ? closePreview() : browseFolder(currentFolder?.parentId ?? null), preview?.id ?? currentFolderId);
   const folderDropProps = (id: string | null) => ({
     "data-drop-target": dropFolder === (id ?? "") ? "true" : undefined,
     onDragOver: (event: React.DragEvent<HTMLElement>) => {

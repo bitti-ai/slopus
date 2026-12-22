@@ -137,6 +137,7 @@ function App({ initialLibrary }: { initialLibrary?: ProjectLibrary }) {
   const updatePanel = <UpdatePanel updater={updater} blockReason={updateBlockReason} onOpenReleaseNotes={() => setReleaseNotesOpen(true)} />;
   const [settingsRevision, setSettingsRevision] = useState(0);
   const settingsButton = useRef<HTMLButtonElement>(null);
+  const returnToProjects = useRef<(() => void) | null>(null);
   const queueButton = useRef<HTMLButtonElement>(null);
   const settingsQueueButton = useRef<HTMLButtonElement>(null);
   const openSettings = (tab: "engine" | "updates" = "engine") => {
@@ -348,7 +349,6 @@ function App({ initialLibrary }: { initialLibrary?: ProjectLibrary }) {
   useShortcut("Ctrl+N", () => { if (!busy) void chooseCreationFolder(); }, { enabled: inLibrary, allowInInput: true });
   useShortcut("Ctrl+O", () => { if (!busy) void openFromFolder(); }, { enabled: inLibrary, allowInInput: true });
   useShortcut("Ctrl+F", () => { searchInput.current?.focus(); searchInput.current?.select(); }, { enabled: inLibrary, allowInInput: true });
-  useShortcut("Alt+ArrowLeft", closeSettings, { enabled: settingsOpen });
 
   const queueFlyout = <WorkQueuePanel queue={workQueue} items={workItems} open={workQueueOpen} anchor={settingsOpen ? settingsQueueButton : queueButton} onClose={() => setWorkQueueOpen(false)} onNavigate={navigateFromQueue} />;
   const releaseNotesDialog = releaseNotesOpen ? <ReleaseNotesDialog onClose={() => setReleaseNotesOpen(false)} /> : null;
@@ -378,7 +378,7 @@ function App({ initialLibrary }: { initialLibrary?: ProjectLibrary }) {
      its unsaved edits, the agent its draft, and the library its search. */
   const settingsPage = settingsOpen ? (
     <div className="app-screen">
-      <SettingsView providers={runtime?.providers ?? CHECKING_PROVIDERS} onClose={closeSettings} updates={updatePanel} initialTab={settingsInitialTab} navigation={settingsNavigation} titleBarActions={queueTrigger(settingsQueueButton)} />
+      <SettingsView providers={runtime?.providers ?? CHECKING_PROVIDERS} onClose={closeSettings} onProjects={() => { closeSettings(); returnToProjects.current?.(); }} updates={updatePanel} initialTab={settingsInitialTab} navigation={settingsNavigation} titleBarActions={queueTrigger(settingsQueueButton)} />
     </div>
   ) : null;
 
@@ -396,6 +396,7 @@ function App({ initialLibrary }: { initialLibrary?: ProjectLibrary }) {
           active={!settingsOpen}
           titleBarActions={shellActions}
           onGeneratorRuntimeChange={(slopfab) => setRuntime((current) => ({ providers: current?.providers ?? CHECKING_PROVIDERS, slopfab }))}
+          projectsAction={returnToProjects}
           onBack={() => setActiveProject(null)}
           onSave={async () => { await workQueue.project(activeProject).save(); }}
         />

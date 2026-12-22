@@ -29,6 +29,7 @@ export interface TitleBarProps {
   icon?: ReactNode | false;
   /** Before the icon, e.g. a Back button. */
   leading?: ReactNode;
+  onProjects?: () => void;
   /** Right after the title, e.g. a project's Save and Undo/Redo. */
   afterTitle?: ReactNode;
   /** The flexible middle, e.g. a search box or tabs. Fills the free width. */
@@ -85,6 +86,7 @@ export function TitleBar({
   secondary,
   icon: customIcon,
   leading,
+  onProjects,
   afterTitle,
   children,
   actions,
@@ -95,15 +97,14 @@ export function TitleBar({
   const classes = ["titlebar", focused ? "" : "titlebar--inactive", className ?? ""].filter(Boolean).join(" ");
   const run = (action: () => Promise<void>) => () => { void action().catch(() => undefined); };
 
+  const logo = customIcon ?? <img src={icon} alt="" draggable={false} />;
   return (
     <header className={classes} data-tauri-drag-region="deep" data-maximized={maximized || undefined}>
       {leading && <div className="titlebar__leading">{leading}</div>}
       <div className="titlebar__identity">
-        {customIcon !== false && (
-          <span className="titlebar__icon" aria-hidden="true">
-            {customIcon ?? <img src={icon} alt="" draggable={false} />}
-          </span>
-        )}
+        {customIcon !== false && (onProjects
+          ? <button type="button" className="icon-button titlebar__icon" aria-label="Go to Projects" data-tooltip="Projects" onClick={onProjects}>{logo}</button>
+          : <span className="titlebar__icon" aria-hidden="true">{logo}</span>)}
         <span className="titlebar__title">{title}</span>
         {secondary && <span className="titlebar__secondary">{secondary}</span>}
       </div>

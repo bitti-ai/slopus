@@ -2,6 +2,8 @@
 
 ## 0.4.4
 
+- Back and the mouse Back button retrace project tabs, folders and Settings pages. Click the Slopus icon to return directly to Projects.
+- Matched the Video, Scenes and References toolbar heights to Image and Audio.
 - Click the waveform or score of a song composed and rendered with ACE Music Flash or YuE2, then choose Extend to keep the opening and generate a new ending as a separate variation.
 - Choose ImageSR for image or video export. Set Creativity from 0 to 8 and choose the output resolution. ImageSR runs locally or on a LAN worker.
 - Choose quantization for individual model files in generator templates. Download the selected weights, switch between cached variants or leave Auto on for GPU-based selection.

@@ -129,7 +129,7 @@ it("keeps the application queue alive while switching projects and saves results
   await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledTimes(1));
   const workId = vi.mocked(enqueueSlopfabGeneration).mock.calls[0][0].jobId;
   fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
-  fireEvent.click(screen.getByRole("button", { name: "Back to project library" }));
+  fireEvent.click(screen.getByRole("button", { name: "Go to Projects" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.doubleClick(screen.getByRole("option", { name: "Second project" }));
   fireEvent.click(screen.getByRole("tab", { name: "Video" }));
@@ -168,7 +168,7 @@ it("keeps the application queue alive while switching projects and saves results
   fireEvent.click(screen.getByRole("button", { name: "Open Upcoming scene in First project" }));
   expect(screen.getByRole("complementary", { name: "Scene: Upcoming scene" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
-  fireEvent.click(screen.getByRole("button", { name: "Back to project library" }));
+  fireEvent.click(screen.getByRole("button", { name: "Go to Projects" }));
   fireEvent.doubleClick(screen.getByRole("option", { name: "Second project" }));
   fireEvent.click(screen.getByRole("tab", { name: "Video" }));
   screen.queryAllByRole("button", { name: "Edit Scenes" }).forEach((button) => fireEvent.click(button));

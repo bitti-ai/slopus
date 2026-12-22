@@ -21,12 +21,12 @@ const LOOKS = SHOT_TAG_GROUPS.find((group) => group.id === "visualStyle")!.optio
 const sourceValue = (source: VideoSource | null | undefined) => source ? `${source.kind}:${source.id}` : "";
 const parseSource = (value: string): VideoSource | null => value ? { kind: value.startsWith("asset:") ? "asset" : "reference", id: value.slice(value.indexOf(":") + 1) } : null;
 
-export function VideoLibraryView(props: ComponentProps<typeof GeneratorView> & { openScene?: { id: string }; onSceneOpened?: () => void; initialOpenVideoId?: string; onOpenVideoChange?: (id: string | undefined) => void; onBackNavigationChange?: BackNavigationChange }) {
+export function VideoLibraryView(props: ComponentProps<typeof GeneratorView> & { openScene?: { id: string }; onSceneOpened?: () => void; initialOpenVideoId?: string; initialFolderId?: string | null; onFolderChange?: (id: string | null) => void; onOpenVideoChange?: (id: string | undefined) => void; onBackNavigationChange?: BackNavigationChange }) {
   const { config, onChange, folderPath } = props;
   const root = useRef<HTMLDivElement>(null), titleInput = useRef<HTMLInputElement>(null);
   const latest = useRef(config); latest.current = config;
   const videos = videoLibrary(config), folders = config.videoFolders ?? [];
-  const [folderId, setFolderId] = useState<string | null>(() => videos.find((video) => video.id === props.initialOpenVideoId)?.folderId ?? null);
+  const [folderId, setFolderId] = useState<string | null>(() => videos.find((video) => video.id === props.initialOpenVideoId)?.folderId ?? props.initialFolderId ?? null);
   // null explicitly clears selection; undefined keeps the initial first-item fallback.
   const [selectedId, setSelectedId] = useState<string | null | undefined>(props.initialOpenVideoId);
   const [openId, setOpenId] = useState<string | undefined>(props.initialOpenVideoId);
@@ -43,7 +43,7 @@ export function VideoLibraryView(props: ComponentProps<typeof GeneratorView> & {
   const resolutionLabel = (resolution: Resolution) => { const size = outputDimensions(resolution, selectedSettings.aspectRatio); return `${size.width} × ${size.height}`; };
   const open = videos.find((video) => video.id === openId);
   useShortcut("F2", () => { titleInput.current?.focus(); titleInput.current?.select(); }, { scope: root, enabled: Boolean(selected) && !open });
-  useBackNavigation(props.onBackNavigationChange, open ? "Back to Video" : null, () => setOpenId(undefined));
+  useEffect(() => { props.onFolderChange?.(currentFolderId); }, [currentFolderId, props.onFolderChange]);
   useEffect(() => { props.onOpenVideoChange?.(open?.id); }, [open?.id, props.onOpenVideoChange]);
   const playing = videos.find((video) => video.id === playback?.id);
   const folderContents = (id: string) => {
@@ -75,6 +75,8 @@ export function VideoLibraryView(props: ComponentProps<typeof GeneratorView> & {
     update((current) => ({ ...current, videos: [...current.videos!, video] })); setSelectedId(video.id);
   };
   const browse = (id: string | null) => { setFolderId(id); setPlayback(undefined); setCreatingFolder(false); menu.close(); };
+  useBackNavigation(props.onBackNavigationChange, open ? "Back to Video" : currentFolder ? "Back to parent video folder" : null,
+    () => open ? setOpenId(undefined) : browse(currentFolder?.parentId ?? null), open?.id ?? currentFolderId);
   const openVideo = (video: ProjectVideo) => { setSelectedId(video.id); setOpenId(video.id); setPlayback(undefined); menu.close(); };
   const newItems = (): MenuEntry[] => [
     { label: "New video", icon: <Add16 />, onSelect: add },

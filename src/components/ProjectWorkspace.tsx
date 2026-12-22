@@ -3,7 +3,7 @@ import { MusicView } from "./workspace/MusicView";
 import { Audio16, Speaker14 } from "./ui/icons";
 import { notifyPreviewPlayback } from "../lib/mediaPlayback";
 import { ImageEditor } from "./workspace/ImageEditor";
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import type { GenerationJob, ProjectConfig, ProjectRecord } from "../lib/project";
 import { CHECKING_PROVIDERS, executeAgentCommands, type RuntimeStatus, type SlopfabStatus } from "../lib/runtime";
 import { purgeTimelineThumbnails } from "../lib/timelineThumbnails";
@@ -16,6 +16,7 @@ import { generateAgentMedia } from "../lib/agentGeneration";
 import { ExportView } from "./workspace/ExportView";
 import { ImageExportView } from "./workspace/ImageExportView";
 import { MusicExportView } from "./workspace/MusicExportView";
+import { videoLibrary } from "../lib/videoLibrary";
 import { VideoLibraryView } from "./workspace/VideoLibraryView";
 import type { BackNavigation } from "./workspace/useBackNavigation";
 import { ReferencesView } from "./workspace/ReferencesView";
@@ -96,7 +97,7 @@ const VIEW_LABELS: Record<ShownView, string> = {
    through session.edit() and are undo steps; background work (generation
    results, icons, measurements) is not (see projectSession.ts). Text fields
    keep their own native undo — the shortcuts do not fire in them. */
-export function ProjectWorkspace({ project, initialView, runtime = null, onBack, onSave, workQueue, onGeneratorRuntimeChange, titleBarActions, active = true, navigation, onNavigated }: {
+export function ProjectWorkspace({ project, initialView, runtime = null, onBack, projectsAction, onSave, workQueue, onGeneratorRuntimeChange, titleBarActions, active = true, navigation, onNavigated }: {
   project: ProjectRecord;
   initialView?: ProjectView;
   navigation?: WorkspaceNavigation;
@@ -105,6 +106,7 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
    *  while that probe is still in flight — not "nothing is installed". */
   runtime?: RuntimeStatus | null;
   onBack: () => void;
+  projectsAction?: Ref<() => void>;
   onSave: (project: ProjectRecord) => Promise<void>;
   workQueue?: WorkQueue;
   /** Keeps the app-wide probe result aligned when the active generator is
@@ -130,17 +132,48 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [mediaMode, setMediaMode] = useState<"video" | "image" | "music">(() => openingView === "music" ? "music" : openingView === "editor" || ((openingView === "references" || openingView === "export") && config.generationType === "image") ? "image" : "video");
   const [exportMode, setExportMode] = useState<typeof mediaMode | undefined>(openingView === "export" ? mediaMode : undefined);
+  const [selectedGenerationJobId, setSelectedGenerationJobId] = useState<string | undefined>(project.config.generationJobs[0]?.id);
+  const [videoNavigation, setVideoNavigation] = useState<{ id: string }>();
+  const [openVideoId, setOpenVideoId] = useState<string>();
+  const [backNavigation, setBackNavigation] = useState<BackNavigation | null>(null);
+  const [imageNavigation, setImageNavigation] = useState<{ id: string }>();
+  const [musicNavigation, setMusicNavigation] = useState<{ id: string }>();
+  const [referenceNavigation, setReferenceNavigation] = useState<{ id: string }>();
+  const [selectedReferenceId, setSelectedReferenceId] = useState<string>();
+  const [videoFolderId, setVideoFolderId] = useState<string | null>(null);
+  const [entryLocation, setEntryLocation] = useState<string>();
+  // Remember where each tab was entered so returning to an already open song
+  // or video goes back to the previous tab before unwinding the older visit.
+  const [history, setHistory] = useState<{
+    view: ShownView; mediaMode: typeof mediaMode; sceneId?: string; videoId?: string; videoFolderId: string | null;
+    location?: string; entryLocation?: string; referenceId?: string;
+  }[]>([]);
+  const remember = () => {
+    const visit = { view, mediaMode, sceneId: selectedGenerationJobId, videoId: openVideoId, videoFolderId,
+      location: backNavigation?.location, entryLocation, referenceId: selectedReferenceId };
+    setHistory(items => [visit, ...items]);
+  };
   const chooseExportMode = (mode: typeof mediaMode) => {
     setExportMode(mode);
     setMediaMode(mode);
   };
-  const setView = (next: ShownView) => {
+  const setView = (next: ShownView, sceneId?: string) => {
+    if (next === view) return;
+    remember();
+    const lastVisit = history.find(item => item.view === next);
+    const targetVideo = next === "generator" && sceneId ? videoLibrary(config).find(video => video.sceneIds.includes(sceneId)) : undefined;
+    setEntryLocation(targetVideo?.id ?? lastVisit?.location);
     if (next === "music") setMusicVisited(true);
     if (next === "editor") setMediaMode("image");
     else if (next === "music") setMediaMode("music");
     else if (next === "generator" || next === "timeline") setMediaMode("video");
     else if (next === "export") chooseExportMode(exportMode ?? mediaMode);
     setShownView(next);
+  };
+  const openGenerator = (jobId?: string) => {
+    setSelectedGenerationJobId(jobId);
+    setVideoNavigation(jobId ? { id: jobId } : undefined);
+    setView("generator", jobId);
   };
   const [agentOpen, setAgentOpenState] = useState(() => initialView === "agent" || readAgentPane());
   const [agentBusy, setAgentBusy] = useState(false);
@@ -157,16 +190,9 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
   const [savingToLeave, setSavingToLeave] = useState(false);
   const [editingProject, setEditingProject] = useState(false);
   const [savingProjectSettings, setSavingProjectSettings] = useState(false);
-  const [selectedGenerationJobId, setSelectedGenerationJobId] = useState<string | undefined>(project.config.generationJobs[0]?.id);
-  const [videoNavigation, setVideoNavigation] = useState<{ id: string }>();
-  const [openVideoId, setOpenVideoId] = useState<string>();
-  const [backNavigation, setBackNavigation] = useState<BackNavigation | null>(null);
-  const [imageNavigation, setImageNavigation] = useState<{ id: string }>();
-  const [musicNavigation, setMusicNavigation] = useState<{ id: string }>();
-  const [referenceNavigation, setReferenceNavigation] = useState<{ id: string }>();
   useEffect(() => {
     if (!navigation) return;
-    setView(navigation.view);
+    setView(navigation.view, navigation.sceneId);
     if (navigation.view === "export" && navigation.exportKind) chooseExportMode(navigation.exportKind);
     if (navigation.sceneId) { setSelectedGenerationJobId(navigation.sceneId); if (navigation.view === "generator") setVideoNavigation({ id: navigation.sceneId }); }
     if (navigation.imageId) setImageNavigation({ id: navigation.imageId });
@@ -197,7 +223,26 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
     } catch { /* The session supplies the save error and keeps the dialog open. */ }
     finally { setSavingToLeave(false); }
   };
-  const goBack = () => { if (backNavigation) backNavigation.run(); else if (dirty) setLeaving(true); else onBack(); };
+  const goToProjects = () => { if (dirty) setLeaving(true); else onBack(); };
+  useImperativeHandle(projectsAction, () => goToProjects);
+  const previous = history[0];
+  const localBack = backNavigation?.location === entryLocation ? null : backNavigation;
+  const backLabel = localBack?.label ?? (previous ? "Back to " + VIEW_LABELS[previous.view] : "Back to project library");
+  const goBack = () => {
+    if (localBack) return localBack.run();
+    if (!previous) return goToProjects();
+    setHistory(items => items.slice(1));
+    setEntryLocation(previous.entryLocation);
+    setShownView(previous.view);
+    setMediaMode(previous.mediaMode);
+    if (previous.view === "export") setExportMode(previous.mediaMode);
+    if (previous.view === "references" && previous.referenceId) setReferenceNavigation({ id: previous.referenceId });
+    if (previous.view === "generator") {
+      setVideoFolderId(previous.videoFolderId);
+      setOpenVideoId(previous.videoId);
+      setSelectedGenerationJobId(previous.sceneId);
+    }
+  };
 
   /* Scene removal can come from the Generator or from Slop replacing the
      project document. Keep derived disk caches honest at this shared boundary
@@ -235,7 +280,7 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
   }, { enabled: idle, allowInInput: true });
   useShortcut("Ctrl+E", () => { setView("export"); }, { enabled: idle, allowInInput: true });
   useShortcut("Ctrl+Shift+A", toggleAgent, { enabled: idle, allowInInput: true });
-  useShortcut("Alt+ArrowLeft", goBack, { enabled: idle });
+  useShortcut("Alt+ArrowLeft", goBack, { enabled: idle, allowInInput: true });
 
   const viewIcon = (id: ShownView, selected: boolean) => id === "music" ? <Audio16 /> : id === "timeline" ? (selected ? <Film16Filled /> : <Film16 />)
     : id === "generator" ? (selected ? <Sparkle16Filled /> : <Sparkle16 />)
@@ -262,7 +307,8 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
 
     <TitleBar
       className="project-titlebar"
-      leading={<button type="button" className="icon-button" data-app-back onClick={goBack} aria-label={backNavigation?.label ?? "Back to project library"} data-tooltip={backNavigation?.label ?? "Back to projects"} data-tooltip-shortcut="Alt+Left" aria-keyshortcuts="Alt+ArrowLeft"><Back16 /></button>}
+      onProjects={goToProjects}
+      leading={<button type="button" className="icon-button" data-app-back onClick={goBack} aria-label={backLabel} data-tooltip={backLabel} data-tooltip-shortcut="Alt+Left" aria-keyshortcuts="Alt+ArrowLeft"><Back16 /></button>}
       title={<button type="button" className="project-title" aria-label={`Edit project settings for ${config.name}`} aria-haspopup="dialog" aria-expanded={editingProject} data-tooltip="Project settings" onClick={() => { session.dismissError(); setEditingProject(true); }}><span className="project-title__name">{config.name}</span><ChevronDown12 aria-hidden="true" /></button>}
       /* Save, then Undo and Redo, right after the project's name: the commands
          about the document sit with the document's title. */
@@ -309,16 +355,17 @@ export function ProjectWorkspace({ project, initialView, runtime = null, onBack,
         if (["timeline", "generator", "export"].includes(view) && event.target instanceof Element && !event.target.closest(".music-view")) notifyPreviewPlayback();
       }}>
         {musicVisited && <div hidden={view !== "music"} style={{ height: "100%", display: view === "music" ? "block" : "none" }}>
-          <MusicView active={view === "music"} onPlayingChange={setMusicPlaying} openSong={musicNavigation} onSongOpened={() => setMusicNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onGenerate={(id, template, count, at) => queue.enqueueMusic(session, id, template, count, undefined, at)} onGenerateSpeech={(id, template) => queue.enqueueSpeech(session, id, template)} onImportSong={(song, file) => queue.enqueueSongImport(session, song, file)} onGenerateAbc={(id, template) => queue.enqueueMusicAbc(session, id, template)} onGenerateCover={(id) => queue.enqueueAlbumCover(session, id)} onCancel={(id) => void queue.cancel(id)} workItems={projectItems.filter((item) => item.kind === "music" || item.kind === "speech" || item.kind === "album-cover")} />
+          <MusicView onBackNavigationChange={setBackNavigation} active={view === "music"} onPlayingChange={setMusicPlaying} openSong={musicNavigation} onSongOpened={() => setMusicNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onGenerate={(id, template, count, at) => queue.enqueueMusic(session, id, template, count, undefined, at)} onGenerateSpeech={(id, template) => queue.enqueueSpeech(session, id, template)} onImportSong={(song, file) => queue.enqueueSongImport(session, song, file)} onGenerateAbc={(id, template) => queue.enqueueMusicAbc(session, id, template)} onGenerateCover={(id) => queue.enqueueAlbumCover(session, id)} onCancel={(id) => void queue.cancel(id)} workItems={projectItems.filter((item) => item.kind === "music" || item.kind === "speech" || item.kind === "album-cover")} />
         </div>}
-        {view === "editor" && <ImageEditor onBackNavigationChange={setBackNavigation} openImage={imageNavigation} onImageOpened={() => setImageNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onGenerate={(template, count) => queue.enqueueImage(session, template, count)} onGenerateCharacterSheet={(template, sourceId, options, draftId) => draftId ? queue.enqueueCharacterSheet(session, template, sourceId, options, draftId) : queue.enqueueCharacterSheet(session, template, sourceId, options)} onGenerateExtend={(template, sourceId, options, draftId) => draftId ? queue.enqueueExtendImage(session, template, sourceId, options, draftId) : queue.enqueueExtendImage(session, template, sourceId, options)} onCancel={(id) => queue.cancel(id)} workItems={projectItems.filter((item) => item.kind === "image")} onOpenGenerator={(jobId) => { setSelectedGenerationJobId(jobId); setVideoNavigation(jobId ? { id: jobId } : undefined); setView("generator"); }} onOpenReferences={() => setView("references")} />}
-        {view === "timeline" && <TimelineView config={config} openSceneId={selectedGenerationJobId} folderPath={project.folderPath} generationCompletionTimes={generationCompletionTimes} onChange={changeConfig} onMeasured={recordMeasurement} onOpenGenerator={(jobId) => { setSelectedGenerationJobId(jobId); setVideoNavigation(jobId ? { id: jobId } : undefined); setView("generator"); }} />}
-        {view === "generator" && <VideoLibraryView onBackNavigationChange={setBackNavigation} initialOpenVideoId={openVideoId} onOpenVideoChange={setOpenVideoId} openScene={videoNavigation} onSceneOpened={() => setVideoNavigation(undefined)} onGenerate={(submissions) => queue.enqueue(session, submissions)} onCancelGeneration={(ids) => queue.cancelScenes(session, ids)} cancellingJobIds={cancellingJobIds} config={config} folderPath={project.folderPath} generationPreviews={Object.fromEntries(projectItems.filter((item) => item.preview).map((item) => [item.sceneId, item.preview!]))} generationCompletionTimes={generationCompletionTimes} runtime={runtime?.slopfab ?? null} onRuntimeChange={onGeneratorRuntimeChange} onChange={changeConfig} selectedJobId={selectedGenerationJobId} onSelectedJobChange={setSelectedGenerationJobId} onOpenTimeline={() => setView("timeline")} />}
+        {view === "editor" && <ImageEditor onBackNavigationChange={setBackNavigation} openImage={imageNavigation} onImageOpened={() => setImageNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onGenerate={(template, count) => queue.enqueueImage(session, template, count)} onGenerateCharacterSheet={(template, sourceId, options, draftId) => draftId ? queue.enqueueCharacterSheet(session, template, sourceId, options, draftId) : queue.enqueueCharacterSheet(session, template, sourceId, options)} onGenerateExtend={(template, sourceId, options, draftId) => draftId ? queue.enqueueExtendImage(session, template, sourceId, options, draftId) : queue.enqueueExtendImage(session, template, sourceId, options)} onCancel={(id) => queue.cancel(id)} workItems={projectItems.filter((item) => item.kind === "image")} onOpenGenerator={openGenerator} onOpenReferences={() => setView("references")} />}
+        {view === "timeline" && <TimelineView config={config} openSceneId={selectedGenerationJobId} folderPath={project.folderPath} generationCompletionTimes={generationCompletionTimes} onChange={changeConfig} onMeasured={recordMeasurement} onOpenGenerator={openGenerator} />}
+        {view === "generator" && <VideoLibraryView onBackNavigationChange={setBackNavigation} initialOpenVideoId={openVideoId} initialFolderId={videoFolderId} onFolderChange={setVideoFolderId} onOpenVideoChange={setOpenVideoId} openScene={videoNavigation} onSceneOpened={() => setVideoNavigation(undefined)} onGenerate={(submissions) => queue.enqueue(session, submissions)} onCancelGeneration={(ids) => queue.cancelScenes(session, ids)} cancellingJobIds={cancellingJobIds} config={config} folderPath={project.folderPath} generationPreviews={Object.fromEntries(projectItems.filter((item) => item.preview).map((item) => [item.sceneId, item.preview!]))} generationCompletionTimes={generationCompletionTimes} runtime={runtime?.slopfab ?? null} onRuntimeChange={onGeneratorRuntimeChange} onChange={changeConfig} selectedJobId={selectedGenerationJobId} onSelectedJobChange={setSelectedGenerationJobId} onOpenTimeline={() => setView("timeline")} />}
         {view === "references" && <ReferencesView
+          onSelectedReferenceChange={setSelectedReferenceId}
           onGenerateLipsync={(id) => queue.enqueueLipsync(session, id)} onCancel={(id) => void queue.cancel(id)}
-          workItems={projectItems.filter((item) => item.kind === "lipsync")} openReference={referenceNavigation} onReferenceOpened={() => setReferenceNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onRegenerateIcon={(id) => queue.regenerateReferenceIcon(session, id)} onExportRefmod={(id, outputPath) => queue.exportReferenceRefmod(session, id, outputPath)} onGenerateBuiltinIcons={() => queue.generateBuiltinReferenceIcons(session)} onRegenerateBuiltinIcon={(id) => queue.regenerateBuiltinReferenceIcon(session, id)} pendingBuiltinIconIds={queue.pendingBuiltinIconIds()} pendingIconIds={new Set(config.references.filter((reference) => queue.isReferenceIconPending(session, reference.id)).map((reference) => reference.id))} onOpenGenerator={(jobId) => { setSelectedGenerationJobId(jobId); setVideoNavigation(jobId ? { id: jobId } : undefined); setView("generator"); }} />}
+          workItems={projectItems.filter((item) => item.kind === "lipsync")} openReference={referenceNavigation} onReferenceOpened={() => setReferenceNavigation(undefined)} config={config} folderPath={project.folderPath} onChange={changeConfig} onRegenerateIcon={(id) => queue.regenerateReferenceIcon(session, id)} onExportRefmod={(id, outputPath) => queue.exportReferenceRefmod(session, id, outputPath)} onGenerateBuiltinIcons={() => queue.generateBuiltinReferenceIcons(session)} onRegenerateBuiltinIcon={(id) => queue.regenerateBuiltinReferenceIcon(session, id)} pendingBuiltinIconIds={queue.pendingBuiltinIconIds()} pendingIconIds={new Set(config.references.filter((reference) => queue.isReferenceIconPending(session, reference.id)).map((reference) => reference.id))} onOpenGenerator={openGenerator} />}
         {view === "export" && <div className="project-export">
-          <SelectorBar aria-label="Export type" className="project-export__types" value={mediaMode} onChange={chooseExportMode} items={[{ value: "video", label: "Video" }, { value: "image", label: "Image" }, { value: "music", label: "Audio" }]} />
+          <SelectorBar aria-label="Export type" className="project-export__types" value={mediaMode} onChange={mode => { if (mode !== mediaMode) { remember(); chooseExportMode(mode); } }} items={[{ value: "video", label: "Video" }, { value: "image", label: "Image" }, { value: "music", label: "Audio" }]} />
           {mediaMode === "music" ? <MusicExportView config={config} folderPath={project.folderPath} /> : mediaMode === "image"
             ? <ImageExportView config={config} folderPath={project.folderPath} />
             : <ExportView config={config} folderPath={project.folderPath} onClose={() => setView("timeline")} />}

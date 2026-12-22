@@ -88,7 +88,7 @@ const readView = (): LibraryView => {
   try { return localStorage.getItem(VIEW_KEY) === "details" ? "details" : "icons"; } catch { return "icons"; }
 };
 
-export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync, workItems = [], onCancel, onRegenerateIcon, onExportRefmod, onGenerateBuiltinIcons, onRegenerateBuiltinIcon, pendingBuiltinIconIds = new Set<string>(), pendingIconIds = new Set<string>(), onOpenGenerator, openReference, onReferenceOpened }: {
+export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync, workItems = [], onCancel, onRegenerateIcon, onExportRefmod, onGenerateBuiltinIcons, onRegenerateBuiltinIcon, pendingBuiltinIconIds = new Set<string>(), pendingIconIds = new Set<string>(), onOpenGenerator, openReference, onReferenceOpened, onSelectedReferenceChange }: {
   config: ProjectConfig;
   folderPath: string;
   /** `key` groups rapid edits of one reference into one undo step. */
@@ -106,6 +106,7 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
   onOpenGenerator?: (jobId: string) => void;
   openReference?: { id: string };
   onReferenceOpened?: () => void;
+  onSelectedReferenceChange?: (id: string | undefined) => void;
 }) {
   const audioTracks = useRef(new Map<string, boolean>());
   const [selectedId, setSelectedId] = useState<string | undefined>(config.references[0]?.id);
@@ -114,6 +115,7 @@ export function ReferencesView({ config, folderPath, onChange, onGenerateLipsync
      Duplicate act on. A plain click makes them the same single reference again. */
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set(config.references[0] ? [config.references[0].id] : []));
   const anchorId = useRef<string | undefined>(selectedId);
+  useEffect(() => onSelectedReferenceChange?.(selectedId), [selectedId, onSelectedReferenceChange]);
   useEffect(() => {
     if (!openReference) return;
     if (config.references.some((reference) => reference.id === openReference.id)) {

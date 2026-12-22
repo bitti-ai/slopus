@@ -68,6 +68,23 @@ describe("project library controls", () => {
   beforeEach(() => { localStorage.clear(); markReleaseNotesSeen(); });
   afterEach(cleanup);
 
+  it("uses the Settings logo to return to Projects with the workspace save guard", async () => {
+    const config = createProjectConfig({ name: "Guarded", prompt: "Sunrise", aspectRatio: "16:9", resolution: "1080p", targetDurationSeconds: 30 });
+    config.references = [{ id: "hero", name: "Hero", description: "", kind: "text", intendedUse: ["character"], createdAt: config.createdAt }];
+    render(<App initialLibrary={{ projects: [{ folderPath: "D:/Guarded", config }], error: null }} />);
+    fireEvent.doubleClick(screen.getByRole("option", { name: "Guarded" }));
+    fireEvent.click(screen.getByRole("tab", { name: "References" }));
+    fireEvent.change(screen.getByLabelText("Reference name"), { target: { value: "Edited" } });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go to Projects" }));
+    const dialog = screen.getByRole("dialog", { name: /Save changes/ });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Reference name")).toHaveValue("Edited");
+    fireEvent.click(screen.getByRole("button", { name: "Go to Projects" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't save" }));
+    expect(await screen.findByRole("option", { name: "Guarded" })).toBeVisible();
+  });
+
   it("shows ready projects and unreadable folders on the first render without a second library read", async () => {
     const config = createProjectConfig({ name: "Preloaded", prompt: "Sunrise", aspectRatio: "16:9", resolution: "1080p", targetDurationSeconds: 30 });
     const list = vi.spyOn(persistence, "listRecentProjects").mockResolvedValue({

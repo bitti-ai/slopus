@@ -455,6 +455,11 @@ export function installBrowserGuards(target: Window = window): () => void {
      prevented default would make the dispatcher skip them (its rule 1), and
      app shortcuts on them could never fire. */
   const onKeyDownCapture = (event: KeyboardEvent) => {
+    if (event.key === "BrowserBack") {
+      event.preventDefault();
+      if (!event.repeat) activateBack();
+      return;
+    }
     if (!isAppClaimableKey(event)) {
       if (isBrowserShortcut(event)) event.preventDefault();
       return;
@@ -504,7 +509,9 @@ export function installBrowserGuards(target: Window = window): () => void {
     if (event.button !== 3) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.type !== "mouseup") return;
+    if (event.type === "mouseup") activateBack();
+  };
+  const activateBack = () => {
     const visible = (element: Element) => !element.closest('[hidden], [inert], [aria-hidden="true"]');
     const modal = [...doc.querySelectorAll('[aria-modal="true"]')].filter(visible).at(-1);
     const back = [...doc.querySelectorAll<HTMLButtonElement>('button[data-app-back]:not(:disabled)')]

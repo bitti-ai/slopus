@@ -70,6 +70,20 @@ describe("the settings page", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("returns from a Settings section to the previously open generator", () => {
+    const onClose = vi.fn();
+    render(<SettingsView onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "MiniMax H3" }));
+    editDefaultGenerator();
+    fireEvent.click(tab("Appearance"));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText("Generator name")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true });
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).toBe("GeneratorsMiniMax H3");
+    expect(screen.queryByLabelText("Generator name")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("closes on Escape from the top level", () => {
     const onClose = vi.fn();
     render(<SettingsView onClose={onClose} />);

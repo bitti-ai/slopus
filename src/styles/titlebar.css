@@ -77,6 +77,12 @@
   height: 16px;
 }
 
+.icon-button.titlebar__icon {
+  width: var(--icon-button);
+  height: var(--icon-button);
+  margin-right: calc(-1 * var(--space-1));
+}
+
 .titlebar__icon > img,
 .titlebar__icon > svg {
   width: 16px;

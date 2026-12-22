@@ -352,6 +352,7 @@ export interface SelectorBarProps<V extends string = string> {
 export function SelectorBar<V extends string = string>({ items, value, onChange, className, compact, ...aria }: SelectorBarProps<V>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey) return;
     const enabled = items.map((item, index) => (item.disabled ? -1 : index)).filter((index) => index >= 0);
     const at = enabled.indexOf(items.findIndex((item) => item.value === value));
     let next: number | undefined;
