@@ -175,6 +175,9 @@ impl Configuration {
             || request.video_transition.is_some() || self.animate || self.remake().is_some()) {
             return Err("First/last image anchors require an H3 video without continuation or Remake.".into());
         }
+        if request.audio_upscale_source.is_some() && (self.model_type != "minimax-h3" || self.animate || self.is_pi_h3() || self.remake().is_some()) {
+            return Err("Audio editing requires a standard MiniMax H3 generator.".into());
+        }
         if self.is_pi_h3() {
             let loras = self.loras.as_ref().map_err(Clone::clone)?;
             let active: Vec<_> = loras.iter().filter(|lora| lora.strength != 0.0).collect();

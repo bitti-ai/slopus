@@ -2,6 +2,7 @@
 # configuring Slopfab. Share the generation backends with the C API.
 function(slopus_add_speech)
   if(TARGET slopfab_c)
+    include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/audio_upscale.cmake")
     target_sources(slopfab_c PRIVATE src/drama3/prompt.cpp "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/speech.cpp")
     target_include_directories(slopfab_c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src/drama3")
     if(TARGET slopfab_vulkan)

@@ -299,7 +299,7 @@ and YuE2 both available, choose **Renderer** just below it.
 and guidance. Changing the renderer sets its default flow sampler and steps.
 You can then adjust the steps, and YuE2 also offers a choice of flow sampler.
 Both combinations support CUDA and Vulkan. Rendering YuE2 compositions with ACE is
-experimental. For LAN generation, update the worker to protocol 42.
+experimental. For LAN generation, update the worker to protocol 43.
 
 To replace the ending of a song made with **Same as composer**, open it in
 Audio and click the waveform or score. **Extend** keeps the opening and

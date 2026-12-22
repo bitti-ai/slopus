@@ -5,7 +5,19 @@ use std::{fs::File, io::Read};
 pub(super) fn plan(request: &GenerationRequest) -> Result<ResolvedPlan, String> {
     let source = request.latent_upscale_source.as_ref().ok_or("Missing upscale source.")?;
     if ![1.5, 2.0, 4.0].contains(&source.scale) { return Err("Unsupported upscale factor.".into()); }
-    let mut file = File::open(&source.path).map_err(|e| format!("Could not read saved latents: {e}"))?;
+    let (width, height, frames) = geometry(&source.path)?;
+    // Match SlopFab's nearest 32-pixel alignment, including ties to even.
+    let scaled = |n: i32| ((n as f64 * f64::from(source.scale) / 32.0).round_ties_even() as i32) * 32;
+    let (width, height) = (scaled(width), scaled(height));
+    if width > 8192 || height > 8192 { return Err("The enlarged video cannot exceed 8192 pixels per side.".into()); }
+    Ok(ResolvedPlan { canvas_width: width, canvas_height: height, aligned_frames: frames, duration_seconds: frames as f64 / 24.0,
+        model_evaluations: 0, sequence_rows_without_text: 0, latent_frames: (frames - 5) / 17 * 5 + 2,
+        latent_width: width / 16, latent_height: height / 16, description: format!("Upscale saved latents {}x to {width} × {height}", source.scale),
+        boundary: "Upscale and decode saved latents without diffusion; the source archive stays unchanged." })
+}
+
+pub(super) fn geometry(path: &str) -> Result<(i32, i32, i32), String> {
+    let mut file = File::open(path).map_err(|e| format!("Could not read saved latents: {e}"))?;
     let mut length = [0; 8];
     file.read_exact(&mut length).map_err(|e| e.to_string())?;
     let length = u64::from_le_bytes(length);
@@ -24,14 +36,7 @@ pub(super) fn plan(request: &GenerationRequest) -> Result<ResolvedPlan, String> 
     if frames < 22 || frames % 17 != 5 || [width, height].iter().any(|n| !(32..=8192).contains(n) || n % 32 != 0) {
         return Err("Invalid source latent geometry.".into());
     }
-    // Match SlopFab's nearest 32-pixel alignment, including ties to even.
-    let scaled = |n: i32| ((n as f64 * f64::from(source.scale) / 32.0).round_ties_even() as i32) * 32;
-    let (width, height) = (scaled(width), scaled(height));
-    if width > 8192 || height > 8192 { return Err("The enlarged video cannot exceed 8192 pixels per side.".into()); }
-    Ok(ResolvedPlan { canvas_width: width, canvas_height: height, aligned_frames: frames, duration_seconds: frames as f64 / 24.0,
-        model_evaluations: 0, sequence_rows_without_text: 0, latent_frames: (frames - 5) / 17 * 5 + 2,
-        latent_width: width / 16, latent_height: height / 16, description: format!("Upscale saved latents {}x to {width} × {height}", source.scale),
-        boundary: "Upscale and decode saved latents without diffusion; the source archive stays unchanged." })
+    Ok((width, height, frames))
 }
 
 #[cfg(test)]

@@ -20,6 +20,13 @@ pub(super) fn configure_request(
     references: &ReferenceVideos,
 ) -> Result<Option<tempfile::TempPath>, String> {
     configuration.validate_inputs(request)?;
+    // The archive is authoritative for joined Takes and aligned frame counts.
+    let mut saved;
+    let request = if let Some(source) = &request.audio_upscale_source {
+        saved = request.clone();
+        (saved.canvas_width, saved.canvas_height, saved.frames) = super::latent_upscale::geometry(&source.path)?;
+        &saved
+    } else { request };
     if platform == ComputePlatform::Vulkan && (configuration.is_pi_h3() || configuration.remake().is_some() || configuration.mode == "h3-hybrid") {
         api.set_vulkan_portable(handle)?;
     }
@@ -107,7 +114,12 @@ pub(super) fn configure_request(
             shifts.audio_override.or(request.audio_sigma_shift).or(shifts.audio), sampling.sampler.as_deref(), sampling.scheduler.as_deref())?;
     }
     // Sampling presets replace overrides, so apply the audio setting afterward.
-    api.set_audio_refinement(handle, request.audio_refine_steps.unwrap_or(0))?;
+    let audio_source = request.audio_upscale_source.as_ref();
+    let strength = if audio_source.is_some_and(|s| s.regenerate) { 1.0 } else { 0.08 };
+    api.set_audio_refinement(handle, request.audio_refine_steps.unwrap_or(0), strength)?;
+    if let Some(source) = audio_source {
+        api.set_audio_upscale_source(handle, Path::new(&source.path))?;
+    }
     if let Some(cfg) = &crate::models::generator_features(&configuration.model_type).cfg {
         let negative = request.negative_prompt.as_deref().unwrap_or("");
         if configuration.model_type == "krea2" {
@@ -173,13 +185,13 @@ pub(super) fn configure_request(
     api.set_inference_backend(handle, platform.backend())?;
     api.set_attention(handle, configuration.attention)?;
     // SlopFab decides whether the packed reference rows and schedule warrant replay.
-    if configuration.use_reference_cache(platform)
+    if audio_source.is_none() && configuration.use_reference_cache(platform)
         && (request.reference_count() > 0 || request.refmod_count() > 0 || request.image_edit.is_some())
     {
         api.set_reference_cache(handle, true)?;
     }
     let lock_overlap = request.continuation_path.is_some() && (request.single_shot.is_some() || request.continuation_lock_overlap);
-    api.set_motion_cache(handle, configuration.motion_cache && preset.is_none() && request.image_edit.is_none() && !lock_overlap && request.latent_bridge.is_none() && request.single_shot.is_none() && source_noise.is_none())?;
+    api.set_motion_cache(handle, audio_source.is_none() && configuration.motion_cache && preset.is_none() && request.image_edit.is_none() && !lock_overlap && request.latent_bridge.is_none() && request.single_shot.is_none() && source_noise.is_none())?;
     if let Some(bridge) = &request.latent_bridge {
         api.set_latent_bridge_files(handle,
             request.bridge_left_path.as_deref().ok_or("Missing left Long Shot archive.")?,
@@ -214,7 +226,8 @@ pub(super) fn configure_request(
             api.set_save_latents(handle, path)?;
         }
     }
-    for lora in configuration.loras.as_ref().map_err(Clone::clone)? {
+    // The audio pass uses the selected base checkpoint without video adapters.
+    for lora in configuration.loras.as_ref().map_err(Clone::clone)?.iter().filter(|_| audio_source.is_none()) {
         if lora.path.trim().is_empty() || !lora.strength.is_finite() {
             return Err("LoRA paths must be nonempty and strengths finite.".into());
         }
@@ -227,7 +240,7 @@ pub(super) fn configure_request(
         api.add_lora(handle, Path::new(&lora.path), lora.strength)?;
     }
     if purpose == RequestPurpose::Generate {
-        api.set_reuse_models(handle, true)?;
+        api.set_reuse_models(handle, audio_source.is_none())?;
     }
     // Planning reads checkpoint metadata for sampling, conditioning, geometry
     // and reference capabilities. Give it the same model paths as execution.

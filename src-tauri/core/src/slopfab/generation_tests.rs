@@ -33,6 +33,44 @@ fn h3_reference_cache_gpu_smoke() {
 }
 
 #[test]
+#[ignore = "requires H3 weights and a free GPU; set SLOPUS_H3_WEIGHTS"]
+fn saved_take_audio_gpu_smoke() {
+    let root = std::path::PathBuf::from(std::env::var("SLOPUS_H3_WEIGHTS").unwrap());
+    let mut configuration = Configuration::from_settings(&Default::default());
+    configuration.dll_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(crate::slopfab::DLL_FILE_NAME);
+    configuration.models[0].2 = Some(root.join("transformer/minimax_h3_ref2va_pruned_nvfp4.safetensors"));
+    configuration.models[1].2 = Some(root.join("text_encoder/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"));
+    configuration.models[3].2 = Some(root.join("vae/minimax_h3_video_vae_fp16.safetensors"));
+    configuration.models[4].2 = Some(root.join("vae/minimax_h3_audio_vae_fp32.safetensors"));
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.safetensors");
+    let request = GenerationRequest { job_id: "audio-source".into(), prompt: "Waves crash on a beach.".into(),
+        frames: 22, steps: 3, seed: 42, canvas_width: 128, canvas_height: 96,
+        save_latents_path: Some(source.clone()), ..Default::default() };
+    let mut item = QueueItem { request, configuration, references: ReferenceVideos::default(),
+        events: Arc::new(|_| {}), cancel: Arc::new(AtomicBool::new(false)) };
+    let (_, original) = run_generation(&item).unwrap();
+    let archive = std::fs::read(&source).unwrap();
+    let mut refined = None;
+    for (steps, regenerate) in [(2, false), (8, false), (8, true)] {
+        item.request.audio_refine_steps = Some(steps);
+        item.request.audio_upscale_source = Some(crate::slopfab::types::AudioUpscaleSource {
+            path: source.to_string_lossy().into_owned(), regenerate });
+        item.request.save_latents_path = Some(dir.path().join(format!("edit-{steps}-{regenerate}.safetensors")));
+        let (metadata, output) = run_generation(&item).unwrap();
+        assert_eq!((metadata.width, metadata.height, metadata.frames, metadata.steps_computed), (128, 96, 22, steps));
+        for frame in 0..22 {
+            assert!(original.frame(frame).unwrap() == output.frame(frame).unwrap());
+        }
+        assert!(!output.audio_bytes().is_empty() && original.audio_bytes() != output.audio_bytes());
+        if regenerate { assert!(refined.unwrap() != output.audio_bytes()); }
+        refined = Some(output.audio_bytes().to_vec());
+        assert!(item.request.save_latents_path.as_ref().unwrap().is_file());
+        assert!(std::fs::read(&source).unwrap() == archive);
+    }
+}
+
+#[test]
 #[ignore = "requires local H3 VAE/upscaler weights and a GPU; set SLOPUS_UPSCALE_WEIGHTS"]
 fn saved_latent_upscale_gpu_smoke() {
     use std::io::Write;

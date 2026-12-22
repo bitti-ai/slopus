@@ -46,6 +46,10 @@ pub fn resolve_plan(
     )?;
     let mut plan = api.resolve(&handle)?;
     let mut description = api.describe(&handle)?;
+    if let Some(source) = &request.audio_upscale_source {
+        plan.num_model_evaluations = request.audio_refine_steps.unwrap_or_default();
+        description = format!("{} audio · {} steps with video locked", if source.regenerate { "Regenerate" } else { "Upscale" }, plan.num_model_evaluations);
+    }
     if let Some(renderer) = &configuration.music_renderer {
         let render = renderer.request(&api, request, platform)?;
         let render_plan = api.resolve(&render)?;
@@ -71,6 +75,18 @@ pub fn resolve_plan(
 }
 
 pub(super) fn validate_generation_controls(request: &GenerationRequest) -> Result<(), String> {
+    if let Some(source) = &request.audio_upscale_source {
+        if source.path.is_empty() || source.path.contains('\0')
+            || !matches!(request.audio_refine_steps, Some(2 | 8))
+            || source.regenerate && request.audio_refine_steps != Some(8)
+            || request.still_image || request.music.is_some() || request.single_shot.is_some()
+            || request.latent_upscale || request.latent_upscale_source.is_some() || request.image_edit.is_some()
+            || request.latent_bridge.is_some() || request.continuation_path.is_some()
+            || request.continuation_relative_path.is_some() || request.video_transition.is_some()
+            || request.generation_effects.is_some() {
+            return Err("Audio editing requires a saved H3 Take and 2 or 8 refinement steps.".into());
+        }
+    }
     if let Some(source) = &request.latent_upscale_source {
         if ![1.5, 2.0, 4.0].contains(&source.scale) || source.path.is_empty() || source.path.contains('\0')
             || request.still_image || request.music.is_some() || request.single_shot.is_some() || request.latent_upscale

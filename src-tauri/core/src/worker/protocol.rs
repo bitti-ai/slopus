@@ -45,7 +45,8 @@ pub const SERVICE_TYPE: &str = "_slopus-worker._tcp.local.";
 // v40 carries H3 post-generation audio refinement instead of a separate audio schedule.
 // v41 distinguishes ImageSR from SeedVR2 in streaming exports.
 // v42 sends music edit points and transfers source and result compositions.
-pub const PROTOCOL_VERSION: u32 = 42;
+// v43 transfers a saved Take for audio-only refinement or replacement.
+pub const PROTOCOL_VERSION: u32 = 43;
 
 /// Streaming export restoration; model paths are resolved on the worker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -256,6 +257,7 @@ pub fn visit_paths(
         }
     }
     if let Some(source) = &mut request.latent_upscale_source { visit(PathKind::Input, &mut source.path)?; }
+    if let Some(source) = &mut request.audio_upscale_source { visit(PathKind::Input, &mut source.path)?; }
     for path in &mut request.reference_paths {
         visit(PathKind::Input, path)?;
     }
@@ -399,6 +401,26 @@ mod tests {
     }
 
     #[test]
+    fn saved_take_audio_transfers_base_weights_and_source_archive() {
+        let mut request: GenerationRequest = serde_json::from_value(serde_json::json!({
+            "jobId":"audio", "prompt":"Sea", "frames":22, "steps":8, "seed":1, "canvasWidth":64, "canvasHeight":32,
+            "audioUpscaleSource":{"path":"latents/take.safetensors","regenerate":true}, "audioRefineSteps":8
+        })).unwrap();
+        let mut settings = settings(&[("transformer","base"), ("audioVae","audio"), ("latentUpscaler","unused")]);
+        let mut seen = Vec::new();
+        visit_paths(&mut request, &mut settings, |kind, path| {
+            seen.push((kind, path.clone())); *path = file_token(seen.len() - 1); Ok(())
+        }).unwrap();
+        assert_eq!(seen, vec![(PathKind::Model,"base".into()), (PathKind::Model,"audio".into()),
+            (PathKind::Input,"latents/take.safetensors".into())]);
+        let restored: GenerationRequest = serde_json::from_slice(&serde_json::to_vec(&request).unwrap()).unwrap();
+        let source = restored.audio_upscale_source.unwrap();
+        assert_eq!(source.path, file_token(2));
+        assert!(source.regenerate);
+        assert_eq!(restored.audio_refine_steps, Some(8));
+    }
+
+    #[test]
     fn saved_latent_upscale_transfers_archive_and_decoder_weights_only() {
         let mut request: GenerationRequest = serde_json::from_value(serde_json::json!({"jobId":"upscale", "prompt":"", "frames":124, "steps":8, "seed":42, "canvasWidth":736, "canvasHeight":416,
             "latentUpscaleSource": {"path":"C:/project/latents/take.safetensors", "scale":1.5}})).unwrap();
@@ -438,7 +460,7 @@ mod tests {
         let single = restored.single_shot.unwrap();
         assert_eq!(single.ending_prompt, "The subject waves goodbye");
         assert!(single.ending_path.is_none());
-        assert_eq!(PROTOCOL_VERSION, 42);
+        assert_eq!(PROTOCOL_VERSION, 43);
     }
 
     #[test]

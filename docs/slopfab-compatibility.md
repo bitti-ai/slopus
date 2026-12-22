@@ -5,7 +5,7 @@
 Windows and Linux use SlopFab commit
 `c9cbaeea305e717f655c5b749c84ba4c20106cff`, 209 commits after v0.3.1,
 with CUDA, Vulkan and embedded tokenizers enabled and FFmpeg disabled.
-Worker protocol 42 transfers saved compositions for music edits. Linux retains Ubuntu 22.04
+Worker protocol 43 transfers saved H3 Takes for soundtrack edits as well as saved compositions for music edits. Linux retains Ubuntu 22.04
 compatibility (glibc requirements at most 2.35).
 
 ImageSR export uses the planar RGB interface in SlopFab API 1.58. Slopus
@@ -15,6 +15,13 @@ Video generation uses `slopfab_request_set_audio_refinement(request, steps, 0.08
 for an optional second pass of 1–64 steps on generated H3 audio. Zero disables
 refinement. Older projects start at zero because their audio steps controlled
 the original sampling schedule.
+
+The Generate menu also operates on completed H3 Takes. The Slopus CMake
+extension builds a DLL-local generation runner that enters SlopFab’s audio
+pass directly when `slopus_request_audio_upscale_v1` supplies a saved archive.
+Audio Upscale uses 2 or 8 steps at strength 0.08. Regenerate Audio uses 8
+steps at strength 1 with a fresh seed. Both use the selected base checkpoint
+without video adapters and write a separate Take with unchanged video latents.
 
 Drama 3 uses the desktop GPU backend for reference encoding, synthesis and decoding.
 To rebuild the bundled runtime, configure SlopFab with both GPU backends, the C API and

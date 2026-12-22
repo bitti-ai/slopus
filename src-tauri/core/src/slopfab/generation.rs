@@ -371,7 +371,7 @@ fn run_single_generation(
         canvas_height: item.request.canvas_height,
         reference_count: item.request.reference_count(),
         timing_profile: timing_profile.clone(),
-        planned_steps: plan.num_model_evaluations,
+        planned_steps: if item.request.audio_upscale_source.is_some() { item.request.audio_refine_steps.unwrap_or_default() } else { plan.num_model_evaluations },
     };
     let preview = item.configuration.preview_vae.as_ref()
         .filter(|path| path.is_file() && item.configuration.model_type == "minimax-h3" && item.request.music.is_none())

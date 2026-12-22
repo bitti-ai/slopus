@@ -680,6 +680,33 @@ fn moss_planning_uses_image_family_and_shared_request_pipeline() {
 }
 
 #[test]
+fn saved_take_audio_plans_only_the_requested_steps_and_uses_archive_geometry() {
+    use std::io::Write;
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    let header = serde_json::json!({"__metadata__":{"slopfab_latents":"h3-av-v1","fps":"24","sampled":"1",
+        "width":"128","height":"96","frames":"39"}}).to_string();
+    file.write_all(&(header.len() as u64).to_le_bytes()).unwrap();
+    file.write_all(header.as_bytes()).unwrap();
+    let dll = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/slopfab").join(super::DLL_FILE_NAME);
+    let settings = BTreeMap::from([("slopfab".into(), ProviderSetting { enabled: true, model: None,
+        options: BTreeMap::from([("dllPath".into(), ProviderOption::String(dll.to_string_lossy().into_owned())),
+            ("audioVae".into(), ProviderOption::String("audio-vae.safetensors".into()))]) })]);
+    for (steps, regenerate) in [(2, false), (8, false), (8, true)] {
+        let mut request = GenerationRequest { prompt:"Ocean waves".into(), frames:22, steps:5, seed:42,
+            canvas_width:64, canvas_height:32, audio_refine_steps:Some(steps),
+            audio_upscale_source:Some(super::types::AudioUpscaleSource { path:file.path().to_string_lossy().into_owned(), regenerate }),
+            ..Default::default() };
+        let plan = resolve_plan(&request, &settings, &ReferenceVideos::default()).unwrap();
+        assert_eq!((plan.canvas_width, plan.canvas_height, plan.aligned_frames, plan.model_evaluations), (128,96,39,steps));
+        request.audio_refine_steps = Some(if regenerate { 2 } else { 0 });
+        assert!(validate_generation_controls(&request).is_err());
+        request.audio_refine_steps = Some(8);
+        request.latent_upscale = true;
+        assert!(validate_generation_controls(&request).is_err());
+    }
+}
+
+#[test]
 fn audio_refinement_and_reset_reach_planning_and_execution() {
     let mut configuration = Configuration::from_settings(&BTreeMap::new());
     configuration.models[4].2 = Some("audio-vae.safetensors".into());

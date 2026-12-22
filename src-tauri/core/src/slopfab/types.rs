@@ -57,6 +57,8 @@ pub struct GenerationRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latent_upscale_source: Option<LatentUpscaleSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_upscale_source: Option<AudioUpscaleSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub single_shot: Option<SingleShotRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music: Option<super::music::MusicSettings>,
@@ -144,6 +146,13 @@ pub struct GenerationRequest {
     pub continuation_path: Option<PathBuf>,
     #[serde(skip)]
     pub save_latents_path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioUpscaleSource {
+    pub path: String,
+    pub regenerate: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

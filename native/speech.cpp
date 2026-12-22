@@ -1,4 +1,4 @@
-// Slopfab exposes Drama 3 and the H3 WAV destination through C++ only.
+// Slopus extensions to SlopFab's C API.
 #include "capi/internal.h"
 #include "drama3.h"
 #include "slopfab/safetensors.h"
@@ -12,6 +12,18 @@
 #else
 #define EXPORT __attribute__((visibility("default")))
 #endif
+
+// The DLL's generation runner validates both tensors against the requested
+// geometry and starts directly at the configured frozen-video audio pass.
+extern "C" EXPORT int slopus_request_audio_upscale_v1(slopfab_request* request,
+                                                    const char* path) noexcept {
+  if (!request || !path || !*path || !request->options.audio_refine_steps)
+    return SLOPFAB_ERR_INVALID_ARGUMENT;
+  return slopfab::capi::guarded([&] {
+    request->options.init_latents_path = path;
+    return SLOPFAB_OK;
+  });
+}
 
 // Slopfab uses the extension to skip video decoding. The C API's samples
 // hook consumes the audio in memory, so this path is never written.

@@ -656,12 +656,20 @@ impl Api {
     pub fn disable_latent_upscaler_for_test(&mut self) {
         self.set_latent_upscaler = None;
     }
-    pub fn set_audio_refinement(&self, r: *mut Request, steps: i32) -> Result<(), String> {
+    pub fn set_audio_refinement(&self, r: *mut Request, steps: i32, strength: f32) -> Result<(), String> {
         let Some(set) = self.set_audio_refinement else {
             return if steps == 0 { Ok(()) } else { Err("Audio refinement requires SlopFab API 1.57 or later. Update the generation runtime.".into()) };
         };
-        // SlopFab defaults for refinement strength and spatial downsampling.
-        self.error(unsafe { set(r, steps, 0.08, 1) })
+        self.error(unsafe { set(r, steps, strength, 1) })
+    }
+    pub fn set_audio_upscale_source(&self, r: *mut Request, path: &Path) -> Result<(), String> {
+        let path = path_cstring(path)?;
+        unsafe {
+            let set = self._library.get::<unsafe extern "C" fn(*mut Request, *const c_char) -> i32>(
+                b"slopus_request_audio_upscale_v1\0"
+            ).map_err(|_| "Update the SlopFab runtime to edit a saved Take’s audio.")?;
+            self.error(set(r, path.as_ptr()))
+        }
     }
     pub fn set_seed(&self, r: *mut Request, v: u64) -> Result<(), String> {
         self.error(unsafe { (self.set_seed)(r, v) })
