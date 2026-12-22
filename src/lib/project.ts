@@ -666,6 +666,7 @@ export const sceneGenerationVersionSchema = z.object({
   generatorName: z.string().optional(),
   generationSnapshot: z.string().nullish(), latentRelativePath: projectRelativePathSchema.nullish(),
   originalLatentRelativePath: projectRelativePathSchema.nullish(),
+  audioEdit: z.object({ steps: z.union([z.literal(2), z.literal(8)]), regenerate: z.boolean(), seed: z.number().int().nonnegative(), generatorTemplateId: idSchema }).optional(),
   upscaleFactor: z.number().refine(value => [1.5, 2, 4].includes(value)).optional(),
 });
 export type SceneGenerationVersion = z.infer<typeof sceneGenerationVersionSchema>;

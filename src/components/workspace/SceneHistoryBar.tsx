@@ -32,6 +32,7 @@ export function SceneHistoryBar({ job, assets, folderPath, onSelect, onMakePrima
   return <aside className="scene-history" aria-label={`Generation history for ${job.title}`}>
     {history.versions.map((version, index) => {
       const primary = version.id === history.primaryId;
+      const audio = version.audioEdit && (version.audioEdit.regenerate ? "New audio" : "Audio · " + version.audioEdit.steps + " steps");
       const open = (source: Parameters<typeof menu.open>[0]) => menu.open(source, [{ id: "primary", label: "Make Primary", disabled: busy || primary || !onMakePrimary,
         onSelect: () => onMakePrimary?.(job, version.id) }, { separator: true },
         { id: "remove", label: "Remove generation", icon: <Delete16 />, danger: true, disabled: busy && primary || !onRemove,
@@ -42,7 +43,8 @@ export function SceneHistoryBar({ job, assets, folderPath, onSelect, onMakePrima
         onClick={() => { if (!busy) onSelect?.(job, version.id); }} onContextMenu={open} onKeyDown={event => { if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) { event.preventDefault(); open(event); } }}>
         <span className="scene-history__picture"><TakePoster folderPath={folderPath} media={version.media} /></span>
         <span>{primary ? "Primary" : `Take ${index + 1}`}</span>
-        {version.upscaleFactor && <span>{version.upscaleFactor}x upscale</span>}
+        {audio && <span>{audio}</span>}
+        {!audio && version.upscaleFactor && <span>{version.upscaleFactor}x upscale</span>}
       </button>;
     })}
     {(history.draft || !history.versions.length) && <button type="button" className="scene-history__take scene-history__draft" disabled={busy || !onSelect}

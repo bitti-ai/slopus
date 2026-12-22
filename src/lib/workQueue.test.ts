@@ -24,7 +24,7 @@ import { compileImagePrompt } from "./imagePrompt";
 import { addImageNode, createImageEditScene } from "./imageScene";
 import { createEmptyImage, imageGenerationSnapshot, makeImagePrimary, restoreGeneratedImage } from "./imageHistory";
 import { sceneGenerationRequest } from "./sceneGeneration";
-import { sceneUpscaleSubmission } from "./sceneUpscale";
+import { AUDIO_ACTIONS, sceneAudioSubmission, sceneUpscaleSubmission } from "./sceneUpscale";
 import { completeSceneGeneration, sceneInput } from "./sceneHistory";
 import { newSong, newSpeech } from "./music";
 import { musicTemplates, drama3Template, saveInferenceBackend } from "./settings";
@@ -406,6 +406,41 @@ it("retries project persistence for a saved cancelled preview without encoding i
   expect(queue.getSnapshot()[0]).toMatchObject({ status: "cancelled", needsSave: false, error: null });
   expect(saveGenerationPreview).toHaveBeenCalledOnce();
   expect(first.getSnapshot().config.generationJobs[0].generationHistory!.versions).toHaveLength(1);
+});
+
+it.each(AUDIO_ACTIONS)("saves $label as a new Take with the selected generator", async action => {
+  const { queue, first } = setup();
+  const job = first.getSnapshot().config.generationJobs[0];
+  const path = "latents/source.safetensors";
+  first.update(config => completeSceneGeneration(config, job.id, { id: "original", scene: sceneInput(job), createdAt: config.createdAt,
+    latentRelativePath: path, generatorName: "Original", generationSnapshot: JSON.stringify({seed: 42}),
+    media: { id: "asset-" + job.id, kind: "generated", mimeType: "video/mp4", name: job.title, relativePath: "media/original.mp4",
+      createdAt: config.createdAt, width: 736, height: 416, durationMs: 5167,
+      sceneSegments: [{ sceneId: job.id, startFrame: 0, frameCount: 124, latentRelativePath: path }] } }));
+  const config = first.getSnapshot().config;
+  const template = { ...createGeneratorTemplate("Selected H3"), paths: { ...EMPTY_ENGINE_SETTINGS, transformer: "active.safetensors" } };
+  const submission = sceneAudioSubmission(config.generationJobs[0], config, "C:/project", action, template);
+  vi.mocked(resolveSlopfabPlan).mockResolvedValueOnce({ ...plan, alignedFrames: 124 } as Awaited<ReturnType<typeof resolveSlopfabPlan>>);
+  const [id] = queue.enqueue(first, [submission]);
+  await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
+  const [sent, captured] = vi.mocked(enqueueSlopfabGeneration).mock.calls[0];
+  expect(captured.providerSettings.slopfab.options.transformer).toBe("active.safetensors");
+  expect(sent.audioUpscaleSource).toEqual({ path, regenerate: action.regenerate });
+  expect(sent.audioRefineSteps).toBe(action.steps);
+  expect(sent.latentUpscaleSource).toBeUndefined();
+  expect(sent.seed).toBeGreaterThanOrEqual(0);
+  if (!action.regenerate) expect(sent.seed).toBe(42);
+  await finish(queue, id);
+  const result = parseProjectConfig(first.getSnapshot().config).generationJobs[0];
+  const history = result.generationHistory!;
+  expect(history.versions).toHaveLength(2);
+  expect(history.versions[0].latentRelativePath).toBe(path);
+  expect(history.selectedId).toBe(id);
+  expect(history.versions[1]).toMatchObject({ generatorName: template.name,
+    audioEdit: { seed: sent.seed, steps: action.steps, regenerate: action.regenerate, generatorTemplateId: template.id } });
+  expect(history.versions[1].upscaleFactor).toBeUndefined();
+  expect(result.latentRelativePath).toBe("latents/" + id + ".safetensors");
+  expect(history.versions[1].media.sceneSegments![0].latentRelativePath).toBe(result.latentRelativePath);
 });
 
 it("upscales selected Takes repeatedly without diffusion, preserving source lineage and joined scene ranges", async () => {

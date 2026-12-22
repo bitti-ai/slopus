@@ -270,6 +270,10 @@ fn validate_history(job: &mut GenerationJob) -> Result<(), String> {
         media.relative_path = Some(normalize_project_path(media.relative_path.as_deref().ok_or("Scene generation video path is missing.")?)?);
         version.latent_relative_path = version.latent_relative_path.as_deref().map(normalize_project_path).transpose()?;
         version.original_latent_relative_path = version.original_latent_relative_path.as_deref().map(normalize_project_path).transpose()?;
+        if version.audio_edit.as_ref().is_some_and(|edit| !matches!(edit.steps, 2 | 8) || edit.regenerate && edit.steps != 8
+            || edit.seed > (1u64 << 53) - 1 || edit.generator_template_id.is_empty()) {
+            return Err("Invalid Take audio edit.".into());
+        }
         if version.upscale_factor.is_some_and(|factor| ![1.5, 2.0, 4.0].contains(&factor)) { return Err("Invalid Take upscale factor.".into()); }
         if let Some(segments) = &mut media.scene_segments {
             let mut end = 0u64;
@@ -332,7 +336,7 @@ mod history_tests {
         job.generator_template_id = Some("generator-original".into());
         job.generation_history = Some(SceneGenerationHistory {
             versions: vec![SceneGenerationVersion { id: "take-one".into(), created_at: job.created_at.clone(), scene: input.clone(),
-                media: config.assets.iter().find(|a| a.kind == "generated").unwrap().clone(), generator_name: Some("Saved generator".into()), generation_snapshot: Some("saved-inputs".into()), latent_relative_path: Some("latents/one.safetensors".into()), original_latent_relative_path: None, upscale_factor: None }],
+                media: config.assets.iter().find(|a| a.kind == "generated").unwrap().clone(), generator_name: Some("Saved generator".into()), generation_snapshot: Some("saved-inputs".into()), latent_relative_path: Some("latents/one.safetensors".into()), original_latent_relative_path: None, audio_edit: None, upscale_factor: None }],
             primary_id: Some("take-one".into()), selected_id: None, draft: Some(input),
         });
         config
@@ -343,6 +347,9 @@ mod history_tests {
         let history = config.generation_jobs[0].generation_history.as_mut().unwrap();
         history.versions[0].original_latent_relative_path = Some("latents/original.safetensors".into());
         history.versions[0].upscale_factor = Some(1.5);
+        history.versions[0].audio_edit = Some(serde_json::from_value(serde_json::json!({
+            "steps":8, "regenerate":true, "seed":123, "generatorTemplateId":"h3"
+        })).unwrap());
         let version = history.versions[0].clone();
         for i in 2..=6 { let mut take = version.clone(); take.id = format!("take-{i}"); history.versions.push(take); }
         validate(&mut config).unwrap();

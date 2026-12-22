@@ -259,7 +259,17 @@ pub(crate) struct SceneGenerationHistory {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct SceneAudioEdit {
+    pub(crate) steps: u8,
+    pub(crate) regenerate: bool,
+    pub(crate) seed: u64,
+    pub(crate) generator_template_id: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct SceneGenerationVersion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) audio_edit: Option<SceneAudioEdit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) generator_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -193,7 +193,7 @@ mod tests {
         let version = |n| SceneGenerationVersion { id: format!("take-{n}"), created_at: config.created_at.clone(), scene: input.clone(),
             media: asset(&format!("take-{n}"), &format!("media/generated/take-{n}.mp4"), "generated"),
             latent_relative_path: Some(format!("latents/take-{n}.safetensors")), original_latent_relative_path: None,
-            generation_snapshot: None, generator_name: None, upscale_factor: None };
+            generation_snapshot: None, generator_name: None, audio_edit: None, upscale_factor: None };
         let fifth = version(5);
         config.generation_jobs[0].generation_history = Some(SceneGenerationHistory {
             versions: (1..=4).map(version).collect(), primary_id: Some("take-4".into()), selected_id: Some("take-4".into()), draft: None });

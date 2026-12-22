@@ -5,7 +5,7 @@ Changes since 0.4.4.
 ## What's new
 
 - **Weight streaming, lower memory use and faster generation.** Slopus now loads model layers into GPU memory as needed, so supported models can run even when their weights don’t all fit in VRAM at once. MiniMax H3 can also reuse reference calculations to speed up generation.
-- **Audio Refine Steps** controls a separate audio pass after MiniMax H3 video generation. Choose up to 64 steps in Advanced options. New and existing sessions start at zero.
+- **Audio Refine Steps** controls a separate audio pass after MiniMax H3 video generation. Choose up to 64 steps in Advanced options. New and existing sessions start at zero. For a Take with saved latents, open the Generate menu to refine the audio in 2 or 8 steps or regenerate the whole soundtrack. Each option saves a new Take and keeps the video fixed.
 - **Speech and dialogue** are now part of Audio, formerly Music. Write multi-speaker scripts for MiniMax H3 or Drama 3. MiniMax H3 supports up to 180 seconds per clip and adjustable step counts. Drama 3 runs on CUDA and Vulkan.
 - **Project speakers** can be reused across scripts. Mark an audio reference as Speaker to add a voice to the project. Choose a speaker for each line or create one without a recording. The editor translates emotion, delivery, pause and action tags for each model.
 - **Lipsync references** isolate vocals with HTDemucs and use Whisper Small to transcribe a full audio file or a video clip. Click a timestamp to hear the corresponding words or use the transcript to guide a voice.
@@ -27,4 +27,4 @@ Changes since 0.4.4.
 - MiniMax H3 now caches reference calculations by default on eligible CUDA jobs. Turn off reference caching under Performance to recalculate references at every step.
 - Local weight discovery checks Wan2GP and ComfyUI folders earlier. Diagnostics now offers separate VRAM and RAM limits for local CUDA generation.
 - Enlarged the startup splash, smoothed initial generation progress and improved recovery guidance after a speech generation failure.
-- Updated SlopFab to `c9cbaeea` and fixed a possible Windows hang during DirectStorage cleanup. LAN workers require protocol 42. Bundled license and notice files now live in `licenses/`.
+- Updated SlopFab to `c9cbaeea` and fixed a possible Windows hang during DirectStorage cleanup. LAN workers require protocol 43. Bundled license and notice files now live in `licenses/`.

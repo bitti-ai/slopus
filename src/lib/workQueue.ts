@@ -89,6 +89,7 @@ interface PendingWork {
   generatorName?: string;
   albumCoverSongId?: string;
   upscaleSource?: import("./project").SceneGenerationVersion;
+  audioEdit?: import("./project").SceneGenerationVersion["audioEdit"];
   music?: Pick<MusicSong, "id" | "title"> & { generation: NonNullable<MusicSong["generation"]> };
   sceneInput?: SceneInput;
   extend?: { sourceId: string; name: string; options: ExtendOptions };
@@ -267,10 +268,14 @@ export class WorkQueue {
     const ids: string[] = [];
     for (const submission of submissions) {
       if (this.items.some((item) => item.projectKey === projectKey && item.sceneId === submission.job.id && isWorkActive(item))) continue;
-      const chosen = template ?? submission.template ?? loadGeneratorTemplateSettings().templates.find(t => t.id === submission.job.generatorTemplateId) ?? defaultGeneratorTemplate(undefined, "video");
+      const selected = template ?? submission.template ?? loadGeneratorTemplateSettings().templates.find(t => t.id === submission.job.generatorTemplateId) ?? defaultGeneratorTemplate(undefined, "video");
+      const audioEdit = submission.request.audioUpscaleSource;
+      // SlopFab runs its frozen-video pass with the selected base model only.
+      const chosen = audioEdit ? { ...selected, loras: [], motionCache: false, referenceCache: false } : selected;
+      const overrides = audioEdit ? [] : submission.job.loraOverrides ?? [];
       if (!templateSupportsVideo(chosen)) throw new Error("Choose a generator that supports video generation.");
       const config = structuredClone({ ...current, providerSettings: { ...current.providerSettings,
-        slopfab: engineProviderSetting(chosen.paths, current.providerSettings.slopfab, chosen.attention, chosen.loras ?? [], chosen.mode ?? "prompt", chosen.additionalSafetensors ?? [], chosen.motionCache ?? false, chosen.sources ?? {}, chosen, submission.job.loraOverrides ?? []),
+        slopfab: engineProviderSetting(chosen.paths, current.providerSettings.slopfab, chosen.attention, chosen.loras ?? [], chosen.mode ?? "prompt", chosen.additionalSafetensors ?? [], chosen.motionCache ?? false, chosen.sources ?? {}, chosen, overrides),
       } });
       const captured = submission.upscaleSource ? submission.job : { ...submission.job, generatorTemplateId: chosen.id || undefined, steps: submission.request.steps, seed: submission.request.seed };
       config.generationJobs = config.generationJobs.map(j => j.id === captured.id ? structuredClone(captured) : j);
@@ -278,15 +283,16 @@ export class WorkQueue {
       ids.push(id);
       let finish!: () => void;
       const done = new Promise<void>((resolve) => { finish = resolve; });
-      const request = structuredClone({ ...submission.request, generatorMode: chosen.mode ?? "prompt", jobId: id, seed: submission.upscaleSource ? submission.request.seed : imageGenerationSeed(submission.request.seed), loraSnapshot: loraSnapshot(effectiveLoras(chosen.loras, submission.job.loraOverrides ?? [], chosen.modelType)), ...(!submission.upscaleSource ? { steps: generationStepsWithLoras(submission.request.steps, config),
+      const request = structuredClone({ ...submission.request, generatorMode: chosen.mode ?? "prompt", jobId: id, seed: submission.request.latentUpscaleSource ? submission.request.seed : imageGenerationSeed(submission.request.seed), loraSnapshot: loraSnapshot(effectiveLoras(chosen.loras, overrides, chosen.modelType)), ...(!submission.upscaleSource ? { steps: generationStepsWithLoras(submission.request.steps, config),
         ...generationSigmaShiftsWithLoras(submission.request, config) } : {}) });
       const snapshot = !submission.upscaleSource && (request.seed !== submission.request.seed || request.loraSnapshot.length || submission.request.loraSnapshot?.length)
         ? sceneGenerationSnapshot(captured, request) : submission.snapshot;
-      this.work.set(id, { id, generatorName: submission.upscaleSource ? submission.upscaleSource.generatorName : chosen.name, session, sceneId: submission.job.id, sceneInput: structuredClone(submission.upscaleSource?.scene ?? sceneInput(captured)), upscaleSource: submission.upscaleSource && structuredClone(submission.upscaleSource), request, config, snapshot, cancelled: false, submitted: false, done, finish });
+      this.work.set(id, { id, generatorName: submission.upscaleSource && !audioEdit ? submission.upscaleSource.generatorName : chosen.name,
+        audioEdit: audioEdit ? { steps: request.audioRefineSteps as 2 | 8, regenerate: audioEdit.regenerate, seed: request.seed, generatorTemplateId: chosen.id } : undefined, session, sceneId: submission.job.id, sceneInput: structuredClone(submission.upscaleSource?.scene ?? sceneInput(captured)), upscaleSource: submission.upscaleSource && structuredClone(submission.upscaleSource), request, config, snapshot, cancelled: false, submitted: false, done, finish });
       this.items = [...this.items, {
         id, projectKey, folderPath: session.record.folderPath, projectName: config.name,
         sceneId: submission.job.id, title: submission.job.title, submittedAt: new Date().toISOString(),
-        status: "queued", progress: 0, detail: submission.upscaleSource ? "Waiting to upscale" : "Waiting to generate", error: null, completionAt: null,
+        status: "queued", progress: 0, detail: audioEdit?.regenerate ? "Waiting to regenerate audio" : submission.upscaleSource ? "Waiting to upscale" : "Waiting to generate", error: null, completionAt: null,
         cancelling: false, needsSave: false,
         settings: { frames: request.frames, steps: request.steps, audioRefineSteps: request.audioRefineSteps, videoSigmaShift: request.videoSigmaShift, audioSigmaShift: request.audioSigmaShift, latentUpscale: request.latentUpscale, seed: request.seed, canvasWidth: request.canvasWidth, canvasHeight: request.canvasHeight },
       }];
@@ -794,7 +800,7 @@ export class WorkQueue {
           const plan = await resolveSlopfabPlan(work.request, work.config, next.folderPath);
           if (work.cancelled) continue;
           work.outputFrames = plan.alignedFrames;
-          this.patch(work.id, { status: "generating", detail: work.upscaleSource ? `Upscaling to ${plan.canvasWidth} × ${plan.canvasHeight}` : work.request.musicAbcOnly ? "Generating ABC" : work.music ? "Generating music" : `Generating ${work.image ? "image" : `${plan.alignedFrames} frames`} at ${plan.canvasWidth} × ${plan.canvasHeight}`,
+          this.patch(work.id, { status: "generating", detail: work.audioEdit ? (work.audioEdit.regenerate ? "Regenerating audio" : "Upscaling audio") : work.upscaleSource ? `Upscaling to ${plan.canvasWidth} × ${plan.canvasHeight}` : work.request.musicAbcOnly ? "Generating ABC" : work.music ? "Generating music" : `Generating ${work.image ? "image" : `${plan.alignedFrames} frames`} at ${plan.canvasWidth} × ${plan.canvasHeight}`,
             ...(work.upscaleSource ? { settings: { ...next.settings, frames: plan.alignedFrames, canvasWidth: plan.canvasWidth, canvasHeight: plan.canvasHeight } } : {}) });
           this.updateScene(work, { status: "generating", stage: "preparing" }, false);
           await enqueueSlopfabGeneration(work.request, work.config, next.folderPath);
@@ -1130,7 +1136,9 @@ export class WorkQueue {
       const assetId = generationAssetId(work.sceneId);
       const totalFrames = saved.durationMs ? Math.round(saved.durationMs * GENERATION_FRAME_RATE / 1000) : work.outputFrames ?? work.request.frames;
       const savesLatents = work.config.providerSettings.slopfab?.options.generationMode !== "pi-h3";
-      const sceneSegments = !savesLatents ? undefined : work.upscaleSource ? work.upscaleSource.media.sceneSegments : work.request.latentBridge
+      const sceneSegments = !savesLatents ? undefined : work.upscaleSource ? work.upscaleSource.media.sceneSegments?.map(segment =>
+        work.audioEdit && !work.upscaleSource?.originalLatentRelativePath && segment.sceneId === work.sceneId
+          ? { ...segment, latentRelativePath: generationLatentPath(work.id) } : segment) : work.request.latentBridge
         ? bridgedSceneSegments(work.sceneId, generationLatentPath(work.id), totalFrames, work.request.frames, work.request.latentBridge, work.bridgeSegments)
         : joinedSceneSegments(work.sceneId, generationLatentPath(work.id), totalFrames,
         Math.ceil(work.request.frames / 17) * 17, work.request.previousSceneId ? {
@@ -1143,8 +1151,9 @@ export class WorkQueue {
         generatorName: work.generatorName,
         media: { ...media, id: assetId, name: work.sceneInput!.title, createdAt: new Date().toISOString() },
         generationSnapshot: work.snapshot, latentRelativePath: savesLatents ? generationLatentPath(work.id) : null,
-        ...(work.upscaleSource ? { originalLatentRelativePath: work.upscaleSource.originalLatentRelativePath ?? work.upscaleSource.latentRelativePath,
-          upscaleFactor: work.request.latentUpscaleSource!.scale } : {}) };
+        audioEdit: work.audioEdit ?? work.upscaleSource?.audioEdit,
+        originalLatentRelativePath: work.upscaleSource?.originalLatentRelativePath ?? (work.request.latentUpscaleSource ? work.upscaleSource?.latentRelativePath : undefined),
+        upscaleFactor: work.request.latentUpscaleSource?.scale ?? work.upscaleSource?.upscaleFactor };
       work.session.update(sceneResultUpdate(work.sceneId, version, saved.note));
       try {
         await work.session.save();

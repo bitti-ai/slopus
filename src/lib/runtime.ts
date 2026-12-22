@@ -129,6 +129,7 @@ export interface SlopfabGenerationRequest {
   audioSigmaShift?: number;
   latentUpscale?: boolean;
   latentUpscaleSource?: { path: string; scale: number };
+  audioUpscaleSource?: { path: string; regenerate: boolean };
   seed: number;
   canvasWidth: number;
   canvasHeight: number;
