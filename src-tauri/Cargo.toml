@@ -6,6 +6,11 @@ version = "0.4.5"
 [workspace]
 members = ["core", "worker"]
 
+# Generation effects fingerprint multi-GB VAEs on the first cache miss.
+# Keep that streaming hash fast in desktop and worker development builds.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [package]
 name = "slopus"
 version.workspace = true
