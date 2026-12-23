@@ -27,4 +27,4 @@ Changes since 0.4.4.
 - MiniMax H3 now caches reference calculations by default on eligible CUDA jobs. Turn off reference caching under Performance to recalculate references at every step.
 - Local weight discovery checks Wan2GP and ComfyUI folders earlier. Diagnostics now offers separate VRAM and RAM limits for local CUDA generation.
 - Enlarged the startup splash, smoothed initial generation progress and improved recovery guidance after a speech generation failure.
-- Updated SlopFab to `c9cbaeea` and fixed a possible Windows hang during DirectStorage cleanup. LAN workers require protocol 43. Bundled license and notice files now live in `licenses/`.
+- The bundled runtime is based on SlopFab 0.4.0. Fixed a possible Windows hang during DirectStorage cleanup. LAN workers require protocol 43. Bundled license and notice files now live in `licenses/`.
