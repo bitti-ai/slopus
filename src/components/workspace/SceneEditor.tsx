@@ -279,7 +279,6 @@ const SCENE_TYPES: { value: SceneType; label: string }[] = [
   { value: "first-last-frame", label: "First & last frame" },
   { value: "backdrop", label: "Backdrop" },
   { value: "continue", label: "Continue" },
-  { value: "animate", label: "Animate" },
   { value: "remake", label: "Remake" },
   { value: "pose", label: "Pose" },
   { value: "character-replace", label: "Character replace" },
@@ -310,7 +309,7 @@ const SCENE_TYPE_DESCRIPTIONS: Record<SceneType, string> = {
   "long-shot": "Legacy scene type. Use Bridge to connect videos in new scenes.",
   continue: "Continue a previously generated scene from its saved beginning or ending, with adjustable overlap.",
   remake: "Swap characters or edit a video using one to four painted images. Optional timeline pins guide composition at chosen frames.",
-  animate: "Animate a repainted frame using a reference video's motion. Requires an Animate generator; output is limited to 14.375 seconds.",
+  animate: "Legacy scene type. Choose Remake to keep the driving video and repainted frame and describe changes in the shot.",
   pose: "Use a reference video's body poses, movement and timing while prompts and references define the subject and setting.",
   "character-replace": "Replace a character in a video while retaining the action and setting. Open each shot to choose its source video and new character.",
   extend: "Generate a new segment continuing from the end of a selected video, guided by shot descriptions.",
@@ -347,6 +346,7 @@ export function SceneInspector({ job, shots, references, folderPath = "", scenes
 }) {
   const animate = sceneType === "animate";
   const remake = sceneType === "remake";
+  const sceneTypeLabel = SCENE_TYPES.find((type) => type.value === sceneType)?.label ?? (animate ? "Animate (legacy)" : "Long Shot (legacy)");
   const fixedRecipe = isRemakeTemplate(template) || template?.mode === "pi-h3";
   const continuing = sceneType === "continue";
   const backdrop = sceneType === "backdrop";
@@ -377,11 +377,10 @@ export function SceneInspector({ job, shots, references, folderPath = "", scenes
   const forcedSteps = generationStepsForTemplate(0, template, job.loraOverrides ?? []);
   return <section className="scene-inspector" aria-label="This scene">
     <div role="region" aria-label="Scene" className="scene-settings">
-      <PropSection title="Scene" persistKey="generator.scene" summary={SCENE_TYPES.find((type) => type.value === sceneType)?.label ?? "Long Shot (legacy)"}>
+      <PropSection title="Scene" persistKey="generator.scene" summary={sceneTypeLabel}>
         <PropRow label="Scene type" htmlFor={`${id}-type`} tooltip={SCENE_TYPE_DESCRIPTIONS[sceneType]}>
-          <ComboBox id={`${id}-type`} aria-label="Scene type" value={sceneType} disabled={disabled} options={SCENE_TYPES} placeholder="Long Shot (legacy)"
-            onChange={(value) => onChange({ sceneType: value as SceneType, usePreviousSceneLastFrame: undefined,
-              ...(value === "animate" ? { endFrameReferenceId: undefined } : {}) })} />
+          <ComboBox id={`${id}-type`} aria-label="Scene type" value={sceneType} disabled={disabled} options={SCENE_TYPES} placeholder={sceneTypeLabel}
+            onChange={(value) => onChange({ sceneType: value as SceneType, usePreviousSceneLastFrame: undefined })} />
         </PropRow>
         {sceneType === "single-shot" && <>
           <PropRow label="Context video" htmlFor={`${id}-single-context`} tooltip="Select the first video in the sequence. Its latents keep the original appearance across continuations. The rear anchor locks after up to four video updates, automatically shortened for faster LoRA schedules.">
@@ -478,7 +477,7 @@ export function SceneInspector({ job, shots, references, folderPath = "", scenes
         </>}
         {!characterReplace && <>
           {(animate || remake) && <>
-            <PropRow label="Video" htmlFor={`${id}-animate-video`} tooltip="One driving video and one repainted frame of its scene. Turn on the video’s soundtrack under References to keep it.">
+            <PropRow label="Video" htmlFor={`${id}-animate-video`} tooltip="Choose the source video. Turn on its soundtrack under References to keep it.">
               <ComboBox id={`${id}-animate-video`} aria-label="Reference video for this scene" disabled={disabled}
                 value={videos.find((reference) => job.referenceIds.includes(reference.id))?.id ?? ""}
                 options={referenceOptions(videos, null, "None", "")}

@@ -374,7 +374,7 @@ it("has no selected generator when all templates still need downloads", () => {
   expect(screen.getByRole("combobox", { name: "Video generator template: No downloaded generators" })).toBeDisabled();
 });
 
-it("animates a blank scene only with a video and repainted frame", () => {
+it("keeps saved Animate scenes renderable but adds Remake scenes with the legacy generator selected", () => {
   const template = viggleAnimateTemplate();
   template.additionalSafetensors![0].downloadedPath = "conditioning.safetensors";
   template.paths = { transformer: "viggle.safetensors", textEncoder: "encoder", videoVae: "video", audioVae: "audio", tokenizer: "" };
@@ -414,6 +414,9 @@ it("animates a blank scene only with a video and repainted frame", () => {
   expect(generate).toBeEnabled();
   choose("Reference video for this scene", "None");
   expect(generate).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Add scene" }));
+  expect(comboValue(screen.getByRole("combobox", { name: "Scene type" }))).toBe("remake");
+  expect(templateSceneBlocker("remake", template)).toContain("Remake Swap or Edit");
 });
 
 const readyRuntime: SlopfabStatus = {
@@ -519,11 +522,15 @@ it("submits Pose from the scene panel with its video and optional prompt referen
   expect(templateSceneBlocker("pose", viggleAnimateTemplate())).toContain("MiniMax prompt");
 });
 
-it("keeps an explicitly selected scene type independent of the global generator", () => {
+it("keeps a legacy Animate scene independent of the global generator and offers only current types", () => {
   const initial = project();
   initial.generationJobs[0].sceneType = "animate";
   const state = setup(initial);
-  expect(comboValue(screen.getByRole("combobox", { name: "Scene type" }))).toBe("animate");
+  const picker = screen.getByRole("combobox", { name: "Scene type" });
+  expect(picker).toHaveTextContent("Animate (legacy)");
+  const options = optionNames(picker);
+  expect(options).not.toContain("Animate");
+  expect(options).toContain("Remake");
   expect(screen.getByLabelText("Reference video for this scene")).toBeInTheDocument();
   const first = within(screen.getByRole("region", { name: "First scene" })).getByRole("button", { name: "Generate" });
   expect(first).toHaveAttribute("data-tooltip", "Select an Animate generator for this scene.");
@@ -1561,14 +1568,26 @@ it("restores older takes and drafts, makes a take primary, removes history and d
 });
 
 
-it("keeps the active generator when changing to an incompatible scene type", async () => {
+it("keeps the active generator and painted inputs when changing Animate to Remake and editing the shot", async () => {
   vi.mocked(getEngineStatus).mockResolvedValue(readyRuntime);
   const prompt = { ...minimaxOriginalTemplate(), id: "prompt-template", name: "Prompt template", sources: {}, paths: { transformer: "prompt-transformer", textEncoder: "text", videoVae: "vae", audioVae: "audio", tokenizer: "tokens" } };
   const animate = { ...viggleAnimateTemplate(), id: "animate-template", name: "Animate template", sources: {}, loras: [], additionalSafetensors: [], paths: { transformer: "animate-transformer", textEncoder: "text", videoVae: "vae", audioVae: "audio", tokenizer: "tokens" } };
   saveGeneratorTemplateSettings({ templates: [prompt, animate], defaultTemplateId: prompt.id, catalogVersion: 17 });
-  const state = setup();
-  choose("Scene type", "Animate");
-  await waitFor(() => expect(state.latest().generationJobs[0]).toMatchObject({ sceneType: "animate" }));
+  const initial = project();
+  initial.references = [
+    { id: "motion", kind: "video", name: "Motion", description: "", intendedUse: [], sourcePath: "C:/motion.mp4",
+      video: { startSeconds: 0, durationSeconds: 8, includeAudio: true }, createdAt: initial.createdAt },
+    { id: "paint", kind: "image", name: "Painted frame", description: "", intendedUse: [], relativePath: "paint.png", createdAt: initial.createdAt },
+  ];
+  initial.generationJobs[0] = { ...initial.generationJobs[0], sceneType: "animate", referenceIds: ["motion"], startFrameReferenceId: "paint" };
+  const state = setup(initial);
+  choose("Scene type", "Remake");
+  await waitFor(() => expect(state.latest().generationJobs[0]).toMatchObject({ sceneType: "remake", referenceIds: ["motion", "paint"] }));
+  expect(comboValue(screen.getByRole("combobox", { name: "Reference video for this scene" }))).toBe("motion");
+  expect(screen.getByLabelText("Painted frame")).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Shot 1 of First scene" }));
+  typePrompt(screen.getByLabelText("Describe shot 1"), "A blue robot waves.");
+  expect(state.latest().generationJobs[0].referenceIds).toEqual(["motion", "paint"]);
   expect(screen.getByRole("combobox", { name: /Video generator template/ })).toHaveTextContent("Prompt template");
 });
 

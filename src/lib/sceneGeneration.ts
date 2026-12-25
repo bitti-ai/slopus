@@ -154,8 +154,8 @@ export function sendBlocker(job: GenerationJob, references: ProjectReference[], 
 export function templateSceneBlocker(type: SceneType, template: GeneratorTemplate): string | null {
   if (!templateSupportsVideo(template)) return "This model supports image generation only. Select a video generator.";
   if (type === "animate" && template.mode !== "animate") return "Select an Animate generator for this scene.";
-  if (type !== "animate" && template.mode === "animate") return "Select a MiniMax prompt generator for this scene.";
   if (type === "remake" && !isRemakeTemplate(template)) return "Select a Remake Swap or Edit generator for this scene.";
+  if (type !== "animate" && template.mode === "animate") return "Select a MiniMax prompt generator for this scene.";
   if (type !== "remake" && isRemakeTemplate(template)) return "Select the Remake scene type for this generator.";
   if (template.mode === "pi-h3" && type !== "prompt" && type !== "first-last-frame") return "pi-H3 supports Prompt and First & last frame scenes.";
   if ((type === "pose" || type === "character-replace" || type === "extend" || type === "bridge") && /fl2v/i.test(template.paths.transformer)) return `Select a References or Singularity generator for ${type === "pose" ? "Pose" : type === "character-replace" ? "Character Replace" : type === "extend" ? "Extend" : "Bridge"}.`;

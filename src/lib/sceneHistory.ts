@@ -171,12 +171,21 @@ export function completeSceneGeneration(config: ProjectConfig, sceneId: string, 
     timeline: { ...primary.timeline, tracks: primary.timeline.tracks.map(track => ({ ...track, clips: track.clips.map(clip => clip.assetId === generationAssetId(sceneId) ? { ...clip, status: "generated" as const } : clip) })) } };
 }
 
+/** Older Animate scenes stored the painted image either with the video or as a start frame. */
+export function remakeFromAnimate(source: GenerationJob): Partial<SceneInput> {
+  const ids = new Set(source.referenceIds);
+  if (source.startFrameReferenceId) ids.add(source.startFrameReferenceId);
+  return { sceneType: "remake", referenceIds: [...ids], startFrameReferenceId: undefined,
+    endFrameReferenceId: undefined, usePreviousSceneLastFrame: undefined, generatorTemplateId: undefined };
+}
+
 export function duplicateScene(config: ProjectConfig, sceneId: string): { config: ProjectConfig; id: string } | null {
   const source = config.generationJobs.find(j => j.id === sceneId); if (!source) return null;
   const id = `job-${crypto.randomUUID()}`;
   const base = createDraftGenerationJob("", { id, title: `${source.title} copy` });
   const job = applyInput(base, { ...sceneInput(source), title: `${source.title} copy`,
     ...(source.sceneType === "long-shot" ? { sceneType: "prompt" as const } : {}),
+    ...(source.sceneType === "animate" ? remakeFromAnimate(source) : {}),
     shots: sceneShots(source).map(shot => ({ ...structuredClone(shot), id: `shot-${crypto.randomUUID()}` })) });
   const index = config.generationJobs.indexOf(source);
   return { id, config: { ...config, generationJobs: [...config.generationJobs.slice(0, index + 1), job, ...config.generationJobs.slice(index + 1)] } };

@@ -1,6 +1,15 @@
 # Video references
 
-## Animate
+## Remake
+
+For new scenes, choose [Remake](scene-types.md) and a Viggle Remake Swap or
+Edit generator. Select the driving video and one to four painted images, then
+describe the desired changes in the shot. Duplicating an older Animate scene
+creates a Remake draft with the original video and painted frame selected.
+
+## Animate (legacy)
+
+Saved Animate scenes still support the original workflow.
 
 Download **Animate** in Settings → Generators, then select it in the Generator.
 Choose one **Reference video** and one **Repainted scene frame** in the scene

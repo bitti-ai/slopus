@@ -243,6 +243,23 @@ describe("scene generation history", () => {
     history.versions.push({ ...history.versions[0], id: "future" });
     expect(parseProjectConfig(JSON.parse(JSON.stringify(config))).generationJobs[0].generationHistory!.versions).toHaveLength(5);
   });
+  it.each([true, false])("copies saved Animate inputs into a Remake draft (separate frame: %s)", separate => {
+    const config = initial();
+    const source = config.generationJobs[0];
+    source.sceneType = "animate";
+    source.generatorTemplateId = "viggle-animate";
+    source.referenceIds = separate ? ["motion"] : ["motion", "paint"];
+    if (separate) source.startFrameReferenceId = "paint";
+    const saved = finish(config, "original");
+    const duplicated = duplicateScene(saved, source.id)!;
+    const [original, copy] = parseProjectConfig(JSON.parse(JSON.stringify(duplicated.config))).generationJobs;
+    expect(original.sceneType).toBe("animate");
+    expect(original.generationHistory?.versions[0].scene.sceneType).toBe("animate");
+    expect(copy).toMatchObject({ sceneType: "remake", status: "draft", referenceIds: ["motion", "paint"] });
+    expect(copy.startFrameReferenceId).toBeUndefined();
+    expect(copy.generatorTemplateId).toBeUndefined();
+    expect(copy.generationHistory).toBeUndefined();
+  });
   it.each(["prompt", "long-shot"] as const)("duplicates %s inputs as a Prompt scene with fresh identity and no output or history", (sceneType) => {
     const config = finish(edit(initial(), "First"), "one");
     config.generationJobs[0].sceneType = sceneType;

@@ -18,6 +18,7 @@ Changes since 0.4.4.
 
 ## Fixes and improvements
 
+- Remake replaces Animate in the scene type picker. Existing Animate scenes still render. Duplicating one creates a Remake draft with its video and painted frame selected.
 - Back, mouse Back and Alt+Left retrace project tabs, folders and Settings pages. Click the Slopus icon to return directly to Projects.
 - The scene and shot editor now shows a clickable path to the video above the board. Video, Scenes and References now use the same toolbar height as Image and Audio.
 - In References, Add file can create a reference directly. Right-click the library background for more actions. Audio, video and Lipsync previews now use themed playback controls.

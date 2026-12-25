@@ -2,7 +2,7 @@ import type { GenerationPreview } from "../../lib/generationPreview";
 import { generatorOptions } from "../generatorOptions";
 import { AUDIO_ACTIONS, audioUpscaleBlocker, sceneAudioSubmission, sceneUpscaleSubmission, selectedUpscaleTake } from "../../lib/sceneUpscale";
 import { GenerationMenu } from "./GenerationMenu";
-import { duplicateScene, makeSceneGenerationPrimary, removeSceneDraft, removeSceneGeneration, saveSceneDrafts, selectSceneGeneration, sceneUsedSeed } from "../../lib/sceneHistory";
+import { duplicateScene, makeSceneGenerationPrimary, remakeFromAnimate, removeSceneDraft, removeSceneGeneration, saveSceneDrafts, selectSceneGeneration, sceneUsedSeed } from "../../lib/sceneHistory";
 import { sceneLoraBlocker, sceneGenerationRequest, sendBlocker, templateSceneBlocker } from "../../lib/sceneGeneration";
 import { longShotBlocker, longShotDependencies, longShotPosition } from "../../lib/longShot";
 export { templateSceneBlocker } from "../../lib/sceneGeneration";
@@ -186,10 +186,11 @@ export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runti
   };
 
   // Keep saved bindings in sync with all shots, including chip replacement,
-  // shot removal and moves between scenes. Animate has separate input pickers.
+  // shot removal and moves between scenes. Remake and legacy Animate have separate input pickers.
   const mergeSceneUpdates = (job: GenerationJob, updates: Partial<GenerationJob>): GenerationJob => {
     const next: Partial<GenerationJob> = { ...updates, updatedAt: new Date().toISOString() };
-    if (updates.shots && (updates.sceneType ?? job.sceneType) !== "animate") {
+    const type = updates.sceneType ?? job.sceneType;
+    if (updates.shots && type !== "animate" && type !== "remake") {
       const referenceIds: string[] = [];
       for (const shot of updates.shots) {
         for (const id of shotReferenceIds(shot)) {
@@ -205,7 +206,7 @@ export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runti
     updateJob(job.id, mergeSceneUpdates(job, updates));
 
   const changeSceneSettings = (job: GenerationJob, updates: Partial<GenerationJob>) => {
-    updateScene(job, updates);
+    updateScene(job, job.sceneType === "animate" && updates.sceneType === "remake" ? remakeFromAnimate(job) : updates);
   };
 
   const addFrame = async (job: GenerationJob, edge: "start" | "end") => {
@@ -370,7 +371,7 @@ export function GeneratorView({ config, sceneIds, boardHeader, folderPath, runti
      references already named by its shots. */
   const newScene = () => {
     const job = createDraftGenerationJob("", { steps: defaultGenerationSteps,
-      sceneType: selectedTemplate.mode === "animate" ? "animate" : selectedTemplate.mode?.startsWith("remake-") ? "remake" : selected?.sceneType === "single-shot" ? "single-shot" : "prompt" });
+      sceneType: selectedTemplate.mode === "animate" || selectedTemplate.mode?.startsWith("remake-") ? "remake" : selected?.sceneType === "single-shot" ? "single-shot" : "prompt" });
     onChange({ ...config, generationJobs: [...config.generationJobs, job] });
     setSelection({ jobId: job.id, shotId: null });
   };
