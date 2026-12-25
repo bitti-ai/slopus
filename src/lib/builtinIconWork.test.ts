@@ -27,6 +27,25 @@ const setup = () => {
   return { work, session, writer, changed };
 };
 
+it("ramps the current icon's share of the batch until real progress overtakes it", async () => {
+  const { work, changed } = setup();
+  vi.useFakeTimers();
+  try {
+    const run = work.runNext(Promise.resolve(), () => false);
+    await vi.advanceTimersByTimeAsync(0);
+    const { jobId } = vi.mocked(enqueueSlopfabGeneration).mock.calls[0][0];
+    work.progressEvent({ jobId, step: 0, totalSteps: 20 });
+    expect(changed.mock.lastCall![0].progress).toBe(0);
+    vi.advanceTimersByTime(5_000);
+    expect(changed.mock.lastCall![0].progress).toBe(0.02);
+    work.progressEvent({ jobId, step: 10, totalSteps: 20 });
+    expect(changed.mock.lastCall![0].progress).toBe(0.25);
+    expect(vi.getTimerCount()).toBe(0);
+    work.event({ jobId, state: "framesReady", detail: "Ready" });
+    await run;
+  } finally { work.stop(); vi.useRealTimers(); }
+});
+
 it("interrupts a built-in icon for video work, retries it, and saves shared artwork without modifying the project", async () => {
   const { work, session, writer } = setup();
   const before = session.getSnapshot().config;

@@ -124,20 +124,18 @@ pub fn generate(
         &references,
     )?;
     api.resolve(&handle)?;
-    if !progress(0.03) {
+    if !progress(0.) {
         return Err("Speech generation cancelled.".into());
     }
-    let percent = Arc::new(AtomicU32::new(3));
+    let percent = Arc::new(AtomicU32::new(0));
     let current = percent.clone();
     let mut generation = handle.start(Some(Box::new(move |event| {
         let value = match event.stage {
-            1 => 5,
-            2 => 10,
-            3 => 20,
-            4 => 25 + 64 * event.step.max(0) / event.total_steps.max(1),
+            // The UI animates loading until the first completed denoising step.
+            4 if event.step >= 0 => 25 + 64 * event.step / event.total_steps.max(1),
             6 => 90,
             7 | 8 => 98,
-            _ => 3,
+            _ => 0,
         };
         current.fetch_max(value.min(98) as u32, Ordering::Relaxed);
     })))?;

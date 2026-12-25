@@ -1,5 +1,6 @@
 import { describeDiagnosticError } from "./diagnostics";
 import { releaseRendered } from "./generatedVideo";
+import { generationStepFraction, startProgressRamp, STARTUP_PROGRESS } from "./generationProgress";
 import { isTauri } from "./persistence";
 import type { ProjectSession } from "./projectSession";
 import { referenceImages, type ProjectReference } from "./project";
@@ -41,6 +42,7 @@ export class ReferenceIconWork {
   private timers = new Map<ProjectSession, ReturnType<typeof setTimeout>>();
   private active?: IconTask;
   private progress = 0;
+  private stopRamp?: () => void;
   private item?: WorkItem;
   private watches = new Map<ProjectSession, () => void>();
   private stopSettings?: () => void;
@@ -80,6 +82,7 @@ export class ReferenceIconWork {
   }
 
   stop() {
+    this.stopRamp?.();
     this.stopSettings?.();
     this.stopSettings = undefined;
     this.timers.forEach(clearTimeout);
@@ -144,6 +147,7 @@ export class ReferenceIconWork {
     const task = this.active;
     if (!task?.preset || task.status !== "generating" || task.cancelled || task.yielded) return;
     task.yielded = true;
+    this.stopRamp?.();
     if (task.submitted) void this.cancelForVideo(task);
     this.publish();
   }
@@ -266,6 +270,7 @@ export class ReferenceIconWork {
       if (this.item) { this.item = { ...this.item, settings: { ...this.item.settings, steps } }; this.publish(); }
       task.nativeId = `icon-${crypto.randomUUID()}`;
       const done = new Promise<void>((resolve) => { task.finish = resolve; });
+      this.stopRamp = startProgressRamp(progress => this.advance(progress));
       await enqueueSlopfabGeneration({
         jobId: task.nativeId, prompt: task.prompt, stillImage: true, frames: 1,
         steps, seed: -1, canvasWidth: REFERENCE_ICON_RENDER_SIZE, canvasHeight: REFERENCE_ICON_RENDER_SIZE, referencePaths: [],
@@ -279,6 +284,8 @@ export class ReferenceIconWork {
       task.status = task.cancelled ? "cancelled" : "failed";
       task.error = describeDiagnosticError(reason);
     } finally {
+      this.stopRamp?.();
+      this.stopRamp = undefined;
       if (task.cancelled) task.status = "cancelled";
       else if (task.yielded && task.status === "cancelled") { task.status = "queued"; task.error = undefined; }
       task.yielded = false;
@@ -293,10 +300,17 @@ export class ReferenceIconWork {
     }
   }
 
+  private advance(progress: number) {
+    if (progress <= this.progress || this.active?.status !== "generating" || this.active.cancelled || this.active.yielded) return;
+    if (progress >= STARTUP_PROGRESS) this.stopRamp?.();
+    this.progress = progress;
+    this.publish();
+  }
+
   progressEvent(event: { jobId: string; step: number; totalSteps: number }): boolean {
     if (!this.active || this.active.nativeId !== event.jobId) return false;
-    this.progress = Math.max(this.progress, event.totalSteps > 0 ? Math.min(0.9, 0.1 + event.step / event.totalSteps * 0.8) : 0.05);
-    this.publish();
+    const fraction = generationStepFraction(event);
+    if (fraction) this.advance(0.1 + fraction * 0.8);
     return true;
   }
 
@@ -305,6 +319,7 @@ export class ReferenceIconWork {
     if (!task || task.nativeId !== event.jobId) return false;
     if (task.status === "saving") return true;
     if (event.state === "framesReady") {
+      this.stopRamp?.();
       task.status = "saving";
       this.publish();
       void this.save(task);
@@ -353,6 +368,7 @@ export class ReferenceIconWork {
       if (task.status === "queued") { task.cancelled = true; task.status = "cancelled"; }
     }
     if (this.active && this.active.status !== "saving") {
+      this.stopRamp?.();
       this.active.cancelled = true;
       if (this.active.submitted) await this.cancelNative(this.active);
     }

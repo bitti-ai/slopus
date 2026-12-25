@@ -507,6 +507,9 @@ it.each([["yue2", "ace_music_v1_flash", "midpoint"], ["ace_music_v1_flash", "yue
     expect(config.providerSettings.slopfab.options).toMatchObject({ modelType: composer, transformer: `C:/weights/${composer}.safetensors`,
       musicRenderer: renderer, musicRendererTransformer: `C:/weights/${renderer}.safetensors` });
     expect(request).toMatchObject({ music: { flow_sampler: flow }, steps: 12, seed: 33 });
+    const beforeLoading = queue.getSnapshot()[0].progress;
+    emit("slopfab-progress", { jobId: request.jobId, stage: "musicCompose", step: 0, totalSteps: 10 });
+    expect(queue.getSnapshot()[0].progress).toBe(beforeLoading);
     emit("slopfab-progress", { jobId: request.jobId, stage: "musicCompose", step: 10, totalSteps: 10 });
     expect(queue.getSnapshot()[0]).toMatchObject({ detail: "Composing music (1 of 2)", progress: 0.5 });
     emit("slopfab-progress", { jobId: request.jobId, stage: "musicRender", step: 1, totalSteps: 12 });
@@ -693,6 +696,9 @@ it.each(["yue2", "ace_music_v1_flash"])("composes only ABC with %s and reuses it
   expect(request).toMatchObject({ musicAbcOnly: true, music: { abc: "", planning: "full" } });
   expect(config.providerSettings.slopfab?.options.musicRenderer).toBeUndefined();
   expect(first.getSnapshot().config.musicSongs![0].settings.abc).toBe(song.settings.abc);
+  const beforeLoading = queue.getSnapshot()[0].progress;
+  emit("slopfab-progress", { jobId: request.jobId, stage: "musicAbc", step: 0, totalSteps: 30 });
+  expect(queue.getSnapshot()[0].progress).toBe(beforeLoading);
   emit("slopfab-progress", { jobId: request.jobId, stage: "musicAbc", step: 10, totalSteps: 30 });
   expect(queue.getSnapshot()[0].detail).toBe("Generating ABC");
   const abc = "X:1\nK:D\nDEFG|";
@@ -1480,6 +1486,35 @@ describe("image generation work", () => {
     queue.enqueueImage(session, template);
     expect(queue.getSnapshot()).toHaveLength(4);
     await queue.cancel(queue.getSnapshot()[3].id);
+  });
+
+  it("ramps image edits with known totals, hands off early and starts the next edit job at zero", async () => {
+    const { queue } = setup();
+    const record = imageProject();
+    record.config.imageScene = createImageEditScene({ name: "Original", relativePath: "media/source.png", width: 640, height: 480 });
+    record.config.imageScene.nodes[0].description = "Add snow";
+    const session = queue.project(record);
+    vi.useFakeTimers();
+    try {
+      queue.enqueueImage(session, template, 2);
+      await vi.advanceTimersByTimeAsync(0);
+      const [first, second] = queue.getSnapshot();
+      const loading = { jobId: first.id, stage: "starting", step: 0, totalSteps: 12 };
+      emit("slopfab-progress", loading);
+      expect(queue.getSnapshot()[0]).toMatchObject({ progress: 0, detail: "Applying image edits (1 of 1)" });
+      vi.advanceTimersByTime(5_000);
+      emit("slopfab-progress", { ...loading, stage: "denoising" });
+      expect(queue.getSnapshot().map(item => item.progress)).toEqual([0.04, 0]);
+      emit("slopfab-progress", { ...loading, stage: "denoising", step: 3 });
+      vi.advanceTimersByTime(6_000);
+      expect(queue.getSnapshot()[0].progress).toBeCloseTo(0.31);
+      emit("slopfab-job", { jobId: first.id, state: "failed", detail: "Failed" });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(queue.getSnapshot()[1]).toMatchObject({ status: "generating", progress: 0.008 });
+      emit("slopfab-job", { jobId: second.id, state: "failed", detail: "Failed" });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(queue.getSnapshot()[1]).toMatchObject({ status: "failed", progress: 0.008 });
+    } finally { vi.useRealTimers(); }
   });
 
   it("keeps batched edits on the same source with frozen settings and independent cancellation", async () => {
@@ -2348,16 +2383,16 @@ describe("application work queue", () => {
 
   it("fills the first 8% over ten seconds even with repeated or silent loading updates", async () => {
     const { queue, first } = setup();
-    queue.enqueue(first, [submission(first)]);
-    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
-    const jobId = queue.getSnapshot()[0].id;
-    const loading = { jobId, stage: "starting", step: 0, totalSteps: 0 };
     vi.useFakeTimers();
+    const [jobId] = queue.enqueue(first, [submission(first)]);
+    const loading = { jobId, stage: "starting", step: 0, totalSteps: 0 };
     try {
-      emit("slopfab-progress", loading);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce();
       expect(queue.getSnapshot()[0].progress).toBe(0);
       vi.advanceTimersByTime(2_000);
-      emit("slopfab-progress", { ...loading, stage: "transformerLoad" });
+      expect(queue.getSnapshot()[0].progress).toBeCloseTo(0.016);
+      emit("slopfab-progress", { ...loading, stage: "transformerLoad", totalSteps: 12, step: -1 });
       vi.advanceTimersByTime(3_000);
       expect(queue.getSnapshot()[0].progress).toBeCloseTo(0.04, 5);
       expect(first.getSnapshot().config.generationJobs[0].progress).toBeCloseTo(0.04, 5);
@@ -2373,11 +2408,10 @@ describe("application work queue", () => {
 
   it("immediately hands off startup progress to counted steps and never rewinds", async () => {
     const { queue, first } = setup();
-    queue.enqueue(first, [submission(first)]);
-    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
-    const jobId = queue.getSnapshot()[0].id;
     vi.useFakeTimers();
+    const [jobId] = queue.enqueue(first, [submission(first)]);
     try {
+      await vi.advanceTimersByTimeAsync(0);
       emit("slopfab-progress", { jobId, stage: "starting", step: 0, totalSteps: 0 });
       vi.advanceTimersByTime(1_000);
       emit("slopfab-progress", { jobId, stage: "denoising", step: 1, totalSteps: 10 });
@@ -2391,11 +2425,10 @@ describe("application work queue", () => {
 
   it("stops the startup clock when a generation is cancelled", async () => {
     const { queue, first } = setup();
-    queue.enqueue(first, [submission(first)]);
-    await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
-    const jobId = queue.getSnapshot()[0].id;
     vi.useFakeTimers();
+    const [jobId] = queue.enqueue(first, [submission(first)]);
     try {
+      await vi.advanceTimersByTimeAsync(0);
       emit("slopfab-progress", { jobId, stage: "starting", step: 0, totalSteps: 0 });
       vi.advanceTimersByTime(1_000);
       await queue.cancel(jobId);
@@ -2665,6 +2698,34 @@ describe("speech generation", () => {
     expect(parseProjectConfig(first.getSnapshot().config).musicSongs![0].speech).toMatchObject({
       text, speakerNames: ["Host", "Guest"], voices: [{ speaker: 1, transcript: "Good evening." }],
     });
+  });
+
+  it("keeps speech progress moving through silent startup and delayed audio callbacks", async () => {
+    const { queue, first } = setup();
+    const draft = newSpeech("drama3");
+    draft.speech!.text = "Hello.";
+    first.update(current => ({ ...current, musicSongs: [draft] }));
+    let finish!: () => void;
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === "generate_speech") return new Promise(resolve => {
+        finish = () => resolve({ relativePath: "media/speech.wav", durationMs: 1200, truncated: false });
+      });
+    });
+    vi.useFakeTimers();
+    try {
+      queue.enqueueSpeech(first, draft.id, local());
+      await vi.advanceTimersByTimeAsync(5_000);
+      const item = queue.getSnapshot()[0];
+      expect(item.progress).toBe(0.04);
+      emit("progress-" + item.id, 0);
+      expect(queue.getSnapshot()[0].progress).toBe(0.04);
+      emit("progress-" + item.id, 0.5);
+      vi.advanceTimersByTime(6_000);
+      expect(queue.getSnapshot()[0].progress).toBe(0.49);
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(queue.getSnapshot()[0].progress).toBe(1);
+    } finally { vi.useRealTimers(); }
   });
 
   it("cancels a take without losing the script", async () => {
