@@ -24,9 +24,9 @@ export function compileImagePrompt(config: ProjectConfig, options: { modelType?:
   if (options.modelType === "ideogram4.6") {
     if (references.some((reference) => activeReferenceRefmods(reference).length)) throw new Error("Ideogram 4.6 does not support refmods.");
     const pictures = references.flatMap(referenceImages);
-    if (scene.rootType === "image" && pictures.length) throw new Error("Ideogram edits use the source image only. Remove additional image references from this edit prompt.");
     if (pictures.length > model.maxImageReferences) throw new Error(`Ideogram supports at most ${model.maxImageReferences} image references within its reference token budget.`);
-    let picture = 0;
+    // The native edit source precedes the separately submitted reference paths.
+    let picture = scene.rootType === "image" && scene.sourceImage ? 1 : 0;
     const descriptions = new Map(references.map((reference) => {
       const labels = referenceImages(reference).map(() => `image ${++picture}`);
       return [reference.id, `${reference.name}${labels.length ? ` (${labels.join(", ")})` : ""}${referenceDefinition(reference) ? `: ${referenceDefinition(reference)}` : ""}`];
@@ -38,7 +38,7 @@ export function compileImagePrompt(config: ProjectConfig, options: { modelType?:
       return description;
     }).join("");
     const look = SHOT_TAG_GROUPS.find((group) => group.id === "visualStyle")?.options.find((option) => option.id === imageSettings(config).defaultLook)?.label;
-    return { prompt: ideogramPrompt(scene, resolve, look), references };
+    return { prompt: ideogramPrompt(scene, resolve, look, pictures.length > 0), references };
   }
   if (options.modelType === "h3_image") {
     if (references.some((reference) => activeReferenceRefmods(reference).length)) throw new Error("MiniMax H3 Image does not support refmods.");

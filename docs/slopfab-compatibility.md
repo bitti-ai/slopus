@@ -235,9 +235,16 @@ reference chips inside string values are resolved before JSON serialization.
 Separate composition/style controls must be cleared when pasting a complete
 caption. No external prompt-expansion service is called.
 
-Generation supports up to nine ordered image references (the current C API
-limit). Single-source rectangular and lasso edits cannot take additional image
-references. Small edit crops are padded to the minimum 256-pixel canvas while
+Generation and each edit support up to nine cited pictures within the model's
+shared reference token budget. The Slopus CMake extension supplies the current
+edit source as image 1, followed by the cited pictures in prompt order starting
+at image 2. New images start numbering at image 1. Edits with cited pictures
+compile to Ideogram's `instruction_caption` schema unless the author supplies
+a complete JSON caption. Whole-image, rectangle, lasso and Zoom edits retain
+native strength and mask handling. Use the updated runtime on both the
+desktop and any LAN workers.
+
+Small edit crops are padded to the minimum 256-pixel canvas while
 preserving selection coordinates and merging only selected pixels. Output sides
 must be multiples of 16 in 256–8192, with at most 4096 × 4096 pixels and a 6:1
 aspect ratio. CFG, negative prompts, LoRAs, H3 effects, previews, latent features

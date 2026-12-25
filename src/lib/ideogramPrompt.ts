@@ -1,8 +1,8 @@
-import type { ImageNode, ImageScene } from "./imageScene";
+import { imageScenePromptParts, type ImageNode, type ImageScene } from "./imageScene";
 
 /** Ideogram's caption key order and [y0,x0,y1,x1] boxes are training contracts.
  * Keep Unicode and literal lettering intact; resolve references before serialization. */
-export function ideogramPrompt(scene: ImageScene, resolve: (text: string) => string, look?: string): string {
+export function ideogramPrompt(scene: ImageScene, resolve: (text: string) => string, look?: string, hasPictures = false): string {
   const root = scene.nodes.find((node) => node.kind === "root")!;
   const authored = root.description.trim();
   if (authored.startsWith("{")) {
@@ -19,6 +19,26 @@ export function ideogramPrompt(scene: ImageScene, resolve: (text: string) => str
     return authored.includes("@[ref:") ? JSON.stringify(resolveValues(caption)) : authored;
   }
   if (!scene.background.trim() && !scene.nodes.some((node) => node.description.trim() || node.kind === "text" && node.text)) return "";
+  if (scene.rootType === "image" && hasPictures) {
+    // Ideogram's multi-image edit schema uses ordered instructions. The
+    // native mask supplies placement, so no coordinates belong in the caption.
+    const instruction = resolve(authored);
+    const changes = [{ type: "general_edits", desc: instruction }];
+    const styles = [];
+    const style = imageScenePromptParts(scene, look)?.style;
+    if (style) styles.push({ type: "style_transfer", desc: resolve(style) });
+    for (const node of scene.nodes) {
+      if (node.kind === "text" && node.text) changes.push({ type: "text_add", desc: `Render the exact text "${node.text}".` });
+      if (node.colors.length) styles.push({ type: "color_palette", desc: node.colors.join(", ").toUpperCase() });
+    }
+    return JSON.stringify({ instruction_caption: {
+      high_level_instruction: instruction,
+      content_change_instructions: changes,
+      content_that_stay_the_same: [{ type: "background_reference", desc: "Keep everything else from image 1 unchanged." }],
+      style_change_instructions: styles,
+      style_that_stay_the_same: [],
+    } });
+  }
   const palette = (node: ImageNode, limit: number) => node.colors.length
     ? { color_palette: node.colors.slice(0, limit).map((color) => color.toUpperCase()) } : {};
   const style = scene.style;

@@ -167,7 +167,7 @@ it("preserves pasted JSON and safely expands numbered references inside JSON str
   expect(() => compileImagePrompt(config, { modelType })).toThrow("either a complete");
 });
 
-it("uses JSON for masked edits and rejects additional images without H3 picture syntax", () => {
+it("uses JSON for edits and numbers cited pictures after the implicit source", () => {
   const config = project();
   config.imageScene = createImageEditScene({ name: "Vase", relativePath: "vase.png", width: 512, height: 512 });
   config.imageScene.nodes[0].description = "Make the vase red";
@@ -178,8 +178,36 @@ it("uses JSON for masked edits and rejects additional images without H3 picture 
   config.imageScene.nodes[0].description = '{"high_level_description":"Red vase","compositional_deconstruction":{"background":"","elements":[]}}';
   expect(compileImageEdits(config, { modelType }).edits[0].prompt).toBe(config.imageScene.nodes[0].description);
   config.references = [{ id: "ref", kind: "image", name: "Ref", description: "", relativePath: "ref.png", intendedUse: [], createdAt: config.createdAt }];
-  config.imageScene.nodes[0].description = "Use @[ref:ref]";
-  expect(() => compileImageEdits(config, { modelType })).toThrow("source image only");
+  config.references[0].images = [{ id: "side", name: "Side", relativePath: "side.png" }];
+  config.imageScene.nodes[0].description = "Use @[ref:ref] and match @[ref:ref]";
+  const referenced = compileImageEdits(config, { modelType }).edits[0];
+  const caption = JSON.parse(referenced.prompt).instruction_caption;
+  expect(caption.high_level_instruction).toBe("Use Ref (image 2, image 3) and match Ref (image 2, image 3)");
+  expect(caption.content_change_instructions[0].desc).toBe(caption.high_level_instruction);
+  expect(caption.content_that_stay_the_same[0].desc).toContain("image 1");
+  expect(referenced.references).toEqual(config.references);
+  config.imageScene.nodes[0].description = '{"high_level_description":"Match @[ref:ref]"}';
+  expect(JSON.parse(compileImageEdits(config, { modelType }).edits[0].prompt).high_level_description).toBe("Match Ref (image 2, image 3)");
+  config.references[0].images = Array.from({ length: 9 }, (_, i) => ({ id: String(i), name: "Extra", relativePath: `${i}.png` }));
+  expect(() => compileImageEdits(config, { modelType })).toThrow("at most 9");
+});
+
+it("keeps literal lettering, style and palettes in a local edit with a picture", () => {
+  const config = project();
+  const scene = createImageEditScene({ name: "Poster", relativePath: "poster.png", width: 512, height: 512 });
+  scene.style = { mode: "art", medium: "ink", aesthetics: "", lighting: "", detail: "" };
+  config.imageScene = addImageNode(scene, "image-root", "text");
+  Object.assign(config.imageScene.nodes[1], { description: "Match @[ref:label]", text: 'Café "A"', colors: ["#aabbcc"] });
+  config.references = [{ id: "label", kind: "image", name: "Label", description: "", relativePath: "label.png", intendedUse: [], createdAt: config.createdAt }];
+  const { instruction_caption: caption } = JSON.parse(compileImageEdits(config, { modelType }).edits[0].prompt);
+  expect(caption.content_change_instructions).toEqual([
+    { type: "general_edits", desc: "Match Label (image 2)" },
+    { type: "text_add", desc: 'Render the exact text "Café "A"".' },
+  ]);
+  expect(caption.style_change_instructions).toEqual([
+    { type: "style_transfer", desc: expect.stringContaining("ink") },
+    { type: "color_palette", desc: "#AABBCC" },
+  ]);
 });
 
 it("validates Ideogram's lattice, side lengths, area and aspect ratio", () => {
