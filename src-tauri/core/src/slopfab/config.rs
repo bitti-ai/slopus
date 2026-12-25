@@ -265,10 +265,13 @@ impl Configuration {
         if features.requires_image_input && request.image_edit.is_none() && request.reference_paths.is_empty() {
             return Err(format!("{} requires a source image or image references.", features.label));
         }
-        if request.still_image && features.image_references && (request.reference_paths.len() > features.max_image_references
+        let fibo_edit = self.model_type == "fibo2" && request.image_edit.is_some();
+        let reference_limit = features.max_image_references - usize::from(fibo_edit);
+        if request.still_image && features.image_references && (request.reference_paths.len() > reference_limit
             || request.image_edit.as_ref().is_some_and(|edit| edit.edits.iter().any(|step|
-                step.reference_paths.as_ref().is_some_and(|paths| paths.len() > features.max_image_references)))) {
-            return Err(format!("{} supports at most {} reference images.", features.label, features.max_image_references));
+                step.reference_paths.as_ref().is_some_and(|paths| paths.len() > reference_limit)))) {
+            let qualifier = if fibo_edit { " in addition to the edit source" } else { "" };
+            return Err(format!("{} supports at most {reference_limit} reference images{qualifier}.", features.label));
         }
         if !features.refmods && (!request.refmods.is_empty() || request.image_edit.as_ref().is_some_and(|edit| edit.edits.iter().any(|step| step.refmods.as_ref().is_some_and(|items| !items.is_empty())))) {
             return Err(format!("{} does not support refmods.", features.label));

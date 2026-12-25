@@ -151,7 +151,7 @@ it("bounds lasso outlines and multiple local edits without moving their source p
   expect(edits[1]).toMatchObject({ x: 409, y: 307, width: 206, height: 154 });
 });
 
-it("uses plain Fibo edit instructions, preserves structured JSON and rejects extra pictures", () => {
+it("keeps Fibo edit instructions plain and numbers up to three pictures after the source", () => {
   const config = parseProjectConfig(fixture);
   config.imageScene = createImageEditScene({ name: "Source", relativePath: "media/source.png", width: 512, height: 512 });
   const compile = () => compileImageEdits(config, { modelType: "fibo2" });
@@ -162,5 +162,12 @@ it("uses plain Fibo edit instructions, preserves structured JSON and rejects ext
   expect(compile().edits[0].prompt).toBe(json);
   config.references = [{ id: "extra", kind: "image", name: "Extra", relativePath: "references/extra.png", description: "", intendedUse: [], createdAt: config.createdAt }];
   config.imageScene.nodes[0].description = "Use @[ref:extra]";
-  expect(compile).toThrow(/source image only/);
+  expect(compile().edits[0]).toMatchObject({ prompt: "Use Extra (image 2).", references: config.references });
+  config.references[0].name = 'A "quoted" vase';
+  config.imageScene.nodes[0].description = '{"edit_instruction":"Use @[ref:extra]"}';
+  expect(JSON.parse(compile().edits[0].prompt)).toEqual({ edit_instruction: 'Use A "quoted" vase (image 2)' });
+  config.references[0].images = ["side", "back"].map(id => ({ id, name: id, relativePath: `${id}.png`, sourcePath: null }));
+  expect(compile().edits[0].prompt).toContain("(image 2, image 3, image 4)");
+  config.references[0].images.push({ id: "front", name: "front", relativePath: "front.png", sourcePath: null });
+  expect(compile).toThrow(/at most 3 image references/);
 });

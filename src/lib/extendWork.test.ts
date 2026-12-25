@@ -215,14 +215,15 @@ it.each(["minimax-h3", "ideogram4.6"])("submits a contained crop for %s regenera
   expect(invoke).toHaveBeenCalledWith("save_extended_image", { folderPath: "C:/Extend", jobId: request.jobId });
 });
 
-it("submits Ideogram Zoom with a picture after the implicit canvas", async () => {
+it.each(["ideogram4.6", "fibo2"])("submits %s Zoom with a picture after the implicit canvas", async modelType => {
   const { queue, session } = setup();
   session.update(current => ({ ...current, references: [{ id: "woods", kind: "image", name: "Woods",
     relativePath: "woods.png", description: "", intendedUse: [], createdAt: current.createdAt }] }));
-  queue.enqueueExtendImage(session, { ...template, modelType: "ideogram4.6" }, "source", { ...options(), prompt: "Match @[ref:woods]" });
+  queue.enqueueExtendImage(session, { ...template, modelType }, "source", { ...options(), prompt: "Match @[ref:woods]" });
   const request = await submitted();
   expect(request.referencePaths).toEqual(["C:/Extend/woods.png"]);
-  expect(JSON.parse(request.prompt).instruction_caption.high_level_instruction).toContain("Match Woods (image 2)");
+  const prompt = modelType === "fibo2" ? request.prompt : JSON.parse(request.prompt).instruction_caption.high_level_instruction;
+  expect(prompt).toContain("Match Woods (image 2)");
   expect(request.imageEdit!.edits[0].maskContours).toHaveLength(2);
   await queue.cancel(request.jobId);
 });

@@ -1642,7 +1642,7 @@ describe("image generation work", () => {
     await queue.cancel(queue.getSnapshot()[0].id);
   });
 
-  it("sends each Ideogram edit's pictures in citation order without duplicating the source", async () => {
+  it.each(["ideogram4.6", "fibo2"])("sends each %s edit's pictures in citation order without duplicating the source", async modelType => {
     const { queue } = setup();
     const record = imageProject();
     let scene = createImageEditScene({ name: "Source", relativePath: "source.png", width: 512, height: 512 });
@@ -1652,14 +1652,15 @@ describe("image generation work", () => {
     record.config.imageScene = scene;
     record.config.references = ["Light", "Vase"].map(name => ({ id: name, name, kind: "image", description: "",
       relativePath: `${name}.png`, intendedUse: [], createdAt: record.config.createdAt }));
-    queue.enqueueImage(queue.project(record), { ...template, modelType: "ideogram4.6", attention: "flash2" });
+    queue.enqueueImage(queue.project(record), { ...template, modelType, attention: "flash2" });
     await waitFor(() => expect(enqueueSlopfabGeneration).toHaveBeenCalledOnce());
     const request = vi.mocked(enqueueSlopfabGeneration).mock.calls[0][0];
     expect(request.referencePaths).toEqual(["C:/Image/Light.png"]);
     const [whole, local] = request.imageEdit!.edits;
     expect(whole.referencePaths).toEqual(request.referencePaths);
     expect(local.referencePaths).toEqual(["C:/Image/Vase.png", "C:/Image/Light.png"]);
-    expect(JSON.parse(local.prompt).instruction_caption.high_level_instruction).toBe("Add Vase (image 2) lit like Light (image 3)");
+    if (modelType === "fibo2") expect(local.prompt).toBe("Add Vase (image 2) lit like Light (image 3).");
+    else expect(JSON.parse(local.prompt).instruction_caption.high_level_instruction).toBe("Add Vase (image 2) lit like Light (image 3)");
     await queue.cancel(request.jobId);
   });
 

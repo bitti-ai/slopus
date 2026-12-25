@@ -105,7 +105,7 @@
     "imageOutpainting": true,
     "characterSheets": false,
     "requiresImageInput": false,
-    "editImageReferences": false,
+    "editImageReferences": true,
     "maxImageReferences": 4,
     "refmods": false,
     "sigmaShifts": false,

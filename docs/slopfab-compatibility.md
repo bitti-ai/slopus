@@ -1068,20 +1068,25 @@ The `fibo2` model uses the Edit Turbo transformer, Qwen3-VL 4B text encoder and
 Flux2 VAE. The tokenizer is embedded, and no audio VAE is needed. The generator
 uses CUDA with Flash attention and four steps by default.
 
-Generate from text alone, use a source image with whole-image, box or lasso
-edits, or cite up to four image references in a prompt. Source edits pass the source only through the
-image-edit API, without duplicating it as a reference. Plain instructions and
-optional structured edit JSON pass through without H3 prompt sections. Lasso
-outlines use the same native masks as H3, including compound contours.
+Generation accepts text alone or up to four reference pictures. Fibo 2.0 Edit
+Turbo supports up to three additional pictures per whole-image, box, lasso or
+Zoom edit. Cite each reference with `@[ref:<id>]` in the relevant prompt. The
+source is image 1 and cited pictures follow in citation order. A reference with
+multiple pictures uses one slot per picture. Plain instructions and structured
+edit JSON both support citations. Lasso outlines support compound contours.
 
-Shared model capabilities disable video, extra references
-on source edits, character sheets, LoRAs/refmods, MotionCache, CFG, LCS and
+The bundled runtime uses `native/fibo_references.cmake` to feed the masked
+source followed by the cited pictures to both Qwen and the VAE. Planning counts
+all inputs toward the tensor indexing limit. LAN workers need this updated
+runtime for edits with references.
+
+Shared model capabilities disable video, character sheets, LoRAs/refmods, MotionCache, CFG, LCS and
 H3 sampling overrides. Native request validation enforces the same constraints
 for local and LAN jobs.
 
-Validation includes native whole-image/mask planning on both bundled libraries
-and a Windows CUDA four-step masked generation with the real Fibo weights,
-checking finite RGB output, exact unselected pixels and cancellation.
+Validation includes native edit planning on both bundled libraries and two
+four-step Windows CUDA edits with the same prompt and seed. Changing the color
+swatch changes the selected region and preserves all unselected pixels exactly.
 
 The Linux build needs to retain Fibo's `render_text` object from the generation
 archive, which is referenced by the CUDA archive later in the link. This bundle

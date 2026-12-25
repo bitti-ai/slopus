@@ -58,19 +58,25 @@ export function compileImagePrompt(config: ProjectConfig, options: { modelType?:
   if (options.modelType === FIBO_MODEL_TYPE) {
     const pictures = references.flatMap(referenceImages);
     if (references.some((reference) => activeReferenceRefmods(reference).length)) throw new Error("Fibo 2.0 does not support refmods.");
-    if (scene.rootType === "image" && pictures.length) throw new Error("Fibo edits use the source image only. Remove additional image references from this edit prompt.");
-    if (pictures.length > model.maxImageReferences) throw new Error(`Fibo 2.0 supports at most ${model.maxImageReferences} image references.`);
+    const editing = scene.rootType === "image" && Boolean(scene.sourceImage);
+    const limit = model.maxImageReferences - (editing ? 1 : 0);
+    if (pictures.length > limit) throw new Error(`Fibo 2.0 supports at most ${limit} image references${editing ? " in addition to the edit source" : ""}.`);
     const parts = imageScenePromptParts(scene);
     const rootPrompt = scene.nodes.find((node) => node.kind === "root")?.description.trim() ?? "";
     // Preserve optional structured edit JSON verbatim instead of adding prose punctuation.
     const structured = rootPrompt.startsWith("{") && scene.nodes.length === 1 && !scene.background.trim() && scene.style.mode === "none";
     const authored = structured ? rootPrompt : parts ? [parts.style, parts.composition].filter(Boolean).join("\n") : "";
-    let imageIndex = 0;
+    let imageIndex = editing ? 1 : 0;
     const descriptions = new Map(references.map((reference) => {
       const numbers = referenceImages(reference).map(() => `image ${++imageIndex}`);
       return [reference.id, `${reference.name}${numbers.length ? ` (${numbers.join(", ")})` : ""}${referenceDefinition(reference) ? `: ${referenceDefinition(reference)}` : ""}`];
     }));
-    return { prompt: splitActionText(authored).map((part) => part.kind === "text" ? part.value : descriptions.get(part.value)!).join(""), references };
+    const prompt = splitActionText(authored).map((part) => {
+      if (part.kind === "text") return part.value;
+      const description = descriptions.get(part.value)!;
+      return structured ? JSON.stringify(description).slice(1, -1) : description;
+    }).join("");
+    return { prompt, references };
   }
   if (options.modelType === MOSS_MODEL_TYPE || options.modelType === KREA_MODEL_TYPE) {
     const look = SHOT_TAG_GROUPS.find((group) => group.id === "visualStyle")?.options.find((option) => option.id === imageSettings(config).defaultLook)?.label;

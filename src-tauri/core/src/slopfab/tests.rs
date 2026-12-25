@@ -2363,6 +2363,46 @@ fn lasso_masks_survive_worker_serialization_and_reach_native_requests() {
 }
 
 #[test]
+#[ignore = "requires CUDA and Fibo Edit Turbo weights; set SLOPUS_FIBO_WEIGHTS and SLOPUS_FIBO_OUTPUT"]
+fn fibo_references_condition_only_the_selected_pixels() {
+    let weights = std::path::PathBuf::from(std::env::var("SLOPUS_FIBO_WEIGHTS").unwrap());
+    let output = std::path::PathBuf::from(std::env::var("SLOPUS_FIBO_OUTPUT").unwrap());
+    std::fs::create_dir_all(&output).unwrap();
+    let mut configuration = Configuration::from_settings(&BTreeMap::new());
+    configuration.model_type = "fibo2".into();
+    configuration.attention = "flash2";
+    configuration.models[0].2 = Some(weights.join("transformer/fibo2_edit_turbo_int8_convrot.safetensors"));
+    configuration.models[1].2 = Some(weights.join("text_encoder/qwen3vl_4b_int8_convrot.safetensors"));
+    configuration.models[3].2 = Some(weights.join("vae/flux2-vae.safetensors"));
+    let api = ffi::Api::load(&configuration.dll_path).unwrap();
+    let prompt = "Fill the center square in image 1 with the exact color of Swatch (image 2).";
+    for (name, color, channel) in [("red", [255u8, 0, 0], 0), ("green", [0, 255, 0], 1)] {
+        let reference = output.join(format!("{name}-reference.png"));
+        image::RgbImage::from_pixel(512, 512, image::Rgb(color)).save(&reference).unwrap();
+        let request = GenerationRequest { still_image: true, frames: 1, steps: 4, seed: 42, canvas_width: 512, canvas_height: 512,
+            prompt: prompt.into(), reference_paths: vec![reference.to_string_lossy().into_owned()],
+            image_edit: Some(serde_json::from_value(serde_json::json!({"sourceRelativePath":"source.png","edits":[
+                {"prompt":prompt,"x":128,"y":128,"width":256,"height":256,"feather":0}
+            ]})).unwrap()), image_edit_pixels: Some(vec![180; 512 * 512 * 3].into()), ..Default::default() };
+        let handle = RequestHandle::new(&api).unwrap();
+        configure_request(&api, &handle, &request, &configuration, ComputePlatform::Cuda13, RequestPurpose::Generate, &ReferenceVideos::default()).unwrap();
+        let mut generation = handle.start(None).unwrap();
+        assert!(generation.wait(-1).unwrap());
+        let pixels = generation.finish().unwrap().frame_rgba8(0, 512, 512).unwrap();
+        image::save_buffer(output.join(format!("{name}.png")), &pixels, 512, 512, image::ColorType::Rgba8).unwrap();
+        let mut center = [0u32; 3];
+        for (i, pixel) in pixels.chunks_exact(4).enumerate() {
+            if (128..384).contains(&(i % 512)) && (128..384).contains(&(i / 512)) {
+                for c in 0..3 { center[c] += u32::from(pixel[c]); }
+            } else {
+                assert_eq!(&pixel[..3], &[180; 3]);
+            }
+        }
+        assert!(center[channel] > center[1 - channel] && center[channel] > center[2], "{name}: {center:?}");
+    }
+}
+
+#[test]
 fn fibo_planning_and_execution_requests_keep_the_image_family_and_masks() {
     let mut configuration = Configuration::from_settings(&BTreeMap::new());
     configuration.model_type = "fibo2".into();
@@ -2394,6 +2434,7 @@ fn fibo_planning_and_execution_requests_keep_the_image_family_and_masks() {
             request.image_edit.as_mut().unwrap().edits[0].mask_contours = Some(contours);
         }
         request.image_edit_pixels = Some(std::sync::Arc::new(vec![100; 64 * 96 * 3]));
+        if mask != 0 { request.reference_paths = vec!["reference.png".into(); 3]; }
         for purpose in [RequestPurpose::Plan, RequestPurpose::Generate] {
             let handle = RequestHandle::new(&api).unwrap();
             configure_request(&api, &handle, &request, &configuration, ComputePlatform::Cuda13, purpose, &ReferenceVideos::default()).unwrap();
@@ -2433,8 +2474,14 @@ fn fibo_validates_image_inputs_and_rejects_unsupported_h3_controls() {
     request.image_edit = Some(serde_json::from_value(serde_json::json!({"sourceRelativePath":"source.png", "edits":[{
         "prompt":"Make it blue", "x":0, "y":0, "width":512, "height":512
     }]})).unwrap());
-    assert!(configuration.validate_inputs(&request).unwrap_err().contains("without additional image references"));
+    request.reference_paths = vec!["image.png".into(); 3];
+    configuration.validate_inputs(&request).unwrap();
+    request.reference_paths.push("extra.png".into());
+    assert!(configuration.validate_inputs(&request).unwrap_err().contains("at most 3"));
     request.reference_paths.clear();
+    request.image_edit.as_mut().unwrap().edits[0].reference_paths = Some(vec!["image.png".into(); 4]);
+    assert!(configuration.validate_inputs(&request).unwrap_err().contains("at most 3"));
+    request.image_edit.as_mut().unwrap().edits[0].reference_paths = Some(vec!["image.png".into(); 3]);
     configuration.validate_inputs(&request).unwrap();
     request.image_edit.as_mut().unwrap().edits[0].invert_mask = true;
     assert!(configuration.validate_inputs(&request).unwrap_err().contains("outpainting"));

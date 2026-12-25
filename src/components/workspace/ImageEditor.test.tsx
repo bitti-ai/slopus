@@ -116,7 +116,7 @@ it.each(["queued", "generating"] as const)("shows a separate empty %s entry with
   expect(current().assets[0]).toEqual(original);
 });
 
-it("allows Fibo text-to-image and editing while disabling unsupported templates", () => {
+it("allows Fibo text-to-image and editing with pictures while disabling unsupported templates", () => {
   vi.spyOn(persistence, "isTauri").mockReturnValue(true);
   const fibo = { ...fiboImageTemplate(), sources: {}, paths: { transformer: "fibo", textEncoder: "qwen", videoVae: "flux", tokenizer: "", audioVae: "" } };
   saveGeneratorTemplateSettings({ templates: [fibo], defaultTemplateId: fibo.id, catalogVersion: 17 });
@@ -129,7 +129,9 @@ it("allows Fibo text-to-image and editing while disabling unsupported templates"
   const source = { id: "source", kind: "image" as const, name: "Source", relativePath: "media/source.png", width: 512, height: 512, mimeType: "image/png", createdAt: initial.createdAt };
   initial.assets = [source];
   initial.imageScene = { ...createImageEditScene(source), outputAssetId: source.id };
-  initial.imageScene.nodes[0].description = "Make the sky blue";
+  initial.references = [{ id: "sky", kind: "image", name: "Sunset", description: "", intendedUse: [],
+    relativePath: "references/sky.png", createdAt: initial.createdAt }];
+  initial.imageScene.nodes[0].description = "Match the sky in @[ref:sky]";
   setup(initial);
   expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
   expect(screen.getByRole("radio", { name: "Edit Box" })).toBeEnabled();
